@@ -43,8 +43,11 @@ BODY=$(awk -v v="$VERSION" '
 NOTES_FILE=$(mktemp)
 { printf '%s\n' "$BODY"; printf '\n**Install:** `npm i -g @sqlanvil/cli@%s`\n' "$VERSION"; } > "$NOTES_FILE"
 
-# --- Release commit: the 'release: SQLAnvil X.Y.Z' bump, else HEAD ----------------------------------
-COMMIT=$(git log -1 --format=%H --grep="release: SQLAnvil $VERSION" --grep="SQLANVIL_VERSION.*$VERSION" || true)
+# --- Release commit: the newest 'release: SQLAnvil X.Y.Z' commit, else the newest ------------------
+# 'SQLANVIL_VERSION … X.Y.Z' commit, else HEAD. Two lookups, not one OR'd --grep: a later commit that
+# mentions SQLANVIL_VERSION and the version (the next bump) must not beat the release commit (E-014).
+COMMIT=$(git log -1 --format=%H --grep="release: SQLAnvil $VERSION" || true)
+[ -n "$COMMIT" ] || COMMIT=$(git log -1 --format=%H --grep="SQLANVIL_VERSION.*$VERSION" || true)
 [ -n "$COMMIT" ] || COMMIT=$(git rev-parse HEAD)
 
 echo "Version : $VERSION"
