@@ -821,8 +821,6 @@ T-038.8:
 T-038.9:
   ac: AC-038.9
   level: integration
-  known-failing: E-019
-  symptom: 'release_github passes --latest to gh release create and gh release edit for v9.8.6'
   refs: ["testing.md#Harness", "contracts/dependencies/github.yaml"]
   target: code:scripts/release_github
   environment: local
