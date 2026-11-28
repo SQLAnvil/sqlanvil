@@ -320,8 +320,6 @@ T-030.7:
 T-030.8:
   ac: AC-030.8
   level: integration
-  known-failing: E-017
-  symptom: 'the generator exits non-zero with a TypeError ("Cannot read properties of undefined") instead of the named missing-dependency error'
   refs: ["testing.md#Harness"]
   target: code://packages:gen-package-json-bin
   environment: local
