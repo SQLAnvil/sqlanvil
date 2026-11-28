@@ -240,13 +240,14 @@ Recurrence of: -
 
 ### E-019 release_github marks an older version's release as Latest
 Detected: 2026-11-26, release characterization suite, T-038.9 (scripts/release_github:70 @9cabe4e4)
-Classification: unclassified
+Classification: code bug
 Touches: FR-038
 Evidence: Run: release characterization suite, 2026-11-26, T-038.9 (tests/prd/release/release_github.spec.ts), at 9cabe4e4.
   Result: T-038.9 fail: with VERSION=9.8.6 and version.bzl at 9.8.7, the stub gh recorded `release create v9.8.6 ... --latest` (11 arguments); AC-038.9 expects no --latest.
   scripts/release_github lines 70 and 72 pass --latest on every edit and create, whatever VERSION is.
   AC-038.9 (owner, Q-16, 2026-11-25): a release for a version other than SQLANVIL_VERSION leaves GitHub's Latest unchanged.
-Diagnosis: -
+Explanation: I ran the release script twice for version 9.8.6 in a scratch copy of the repo, with version.bzl at 1.40.0, a fake GitHub command line that records what it is asked to do, and a local stand-in for origin. The first run created the 9.8.6 release and the second updated it, and both times the script asked GitHub to mark 9.8.6 as Latest. The PRD says a release for any version other than the one in version.bzl must leave Latest alone, so re-running the script to fix an old release's notes does not take Latest away from the current release. That is the rule you set on 2026-11-25 (Q-16). It is a code bug and not an invalid requirement because the PRD line is the behaviour you chose and the script ignores it: it asks for Latest on every create and edit, whatever the version.
+Diagnosis: Root cause: scripts/release_github lines 75 and 77 (@c82d09c1) pass `--latest` to `gh release edit` and `gh release create` unconditionally; nothing compares VERSION with the SQLANVIL_VERSION of version.bzl. AC-038.9: `When VERSION is set to a version other than the SQLANVIL_VERSION of version.bzl, release_github shall create or edit the release as AC-038.4 and AC-038.5 say but without --latest, so the release GitHub marks Latest does not change.` Probe in a scratch clone at c82d09c1 (stub gh on PATH logging its arguments, release view exiting 1 then 0; origin a local bare repo; WHATS_NEW holding a 9.8.6 section): `VERSION=9.8.6 scripts/release_github`, run twice, version.bzl at 1.40.0. Expected: no gh call holds `--latest`. Printed: `gh release create v9.8.6 --repo SQLAnvil/sqlanvil --verify-tag --latest --title v9.8.6 — Older --notes-file ...` then `gh release edit v9.8.6 --repo SQLAnvil/sqlanvil --title v9.8.6 — Older --notes-file ... --latest`. The tester suite this session (integration level, at 3d50c489, same script) gave `T-038.9: known-failing E-019`.
 Resolution: -
 Recurrence of: -
 
