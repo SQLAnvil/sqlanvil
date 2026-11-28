@@ -354,51 +354,38 @@ suite("release release_github", () => {
     });
   });
 
-  test("@prd T-038.9 known-failing E-019 an older VERSION creates and edits its release without --latest", async () => {
-    await strictKnownFailure("E-019", async () => {
-      await withTemp(async (T) => {
-        const repo = makeRepo(T);
-        writeGhStub(T, { view: [1, 0], create: 0, edit: 0 });
-        const first = await runReleaseGithub(repo, { VERSION: "9.8.6" });
-        const second = await runReleaseGithub(repo, { VERSION: "9.8.6" });
-        const calls = ghCalls(T);
-        const isCall = (c: GhCall, verb: string) =>
-          c.argv[0] === "release" && c.argv[1] === verb && c.argv[2] === "v9.8.6";
-        // The symptom, a state: --latest is passed to gh release create and to gh release edit for v9.8.6.
-        const create = calls.find((c) => isCall(c, "create"));
-        const edit = calls.find((c) => isCall(c, "edit"));
-        if (create && edit && create.argv.includes("--latest") && edit.argv.includes("--latest")) {
-          throw new KnownFailure(
-            "E-019",
-            "release_github passes --latest to gh release create and gh release edit for v9.8.6",
-          );
-        }
-        expect(
-          calls.length,
-          `gh calls ${JSON.stringify(calls.map((c) => c.argv))} (exits ${first.exitCode}, ${second.exitCode}: ${first.stderr} ${second.stderr})`,
-        ).equals(4);
-        const notes = RELEASE_NOTES["9.8.6"];
-        expectCall(calls[0], ["release", "view", "v9.8.6", "--repo", "SQLAnvil/sqlanvil"], notes, "call 1");
-        expectCall(
-          calls[1],
-          [
-            "release", "create", "v9.8.6", "--repo", "SQLAnvil/sqlanvil", "--verify-tag",
-            "--title", "v9.8.6 — Older", "--notes-file", NOTES_FILE,
-          ],
-          notes,
-          "call 2",
-        );
-        expectCall(calls[2], ["release", "view", "v9.8.6", "--repo", "SQLAnvil/sqlanvil"], notes, "call 3");
-        expectCall(
-          calls[3],
-          ["release", "edit", "v9.8.6", "--repo", "SQLAnvil/sqlanvil", "--title", "v9.8.6 — Older", "--notes-file", NOTES_FILE],
-          notes,
-          "call 4",
-        );
-        for (const call of calls) {
-          expect(call.argv, "no_call_has --latest").not.to.include("--latest");
-        }
-      });
+  test("@prd T-038.9 an older VERSION creates and edits its release without --latest", async () => {
+    await withTemp(async (T) => {
+      const repo = makeRepo(T);
+      writeGhStub(T, { view: [1, 0], create: 0, edit: 0 });
+      const first = await runReleaseGithub(repo, { VERSION: "9.8.6" });
+      const second = await runReleaseGithub(repo, { VERSION: "9.8.6" });
+      const calls = ghCalls(T);
+      expect(
+        calls.length,
+        `gh calls ${JSON.stringify(calls.map((c) => c.argv))} (exits ${first.exitCode}, ${second.exitCode}: ${first.stderr} ${second.stderr})`,
+      ).equals(4);
+      const notes = RELEASE_NOTES["9.8.6"];
+      expectCall(calls[0], ["release", "view", "v9.8.6", "--repo", "SQLAnvil/sqlanvil"], notes, "call 1");
+      expectCall(
+        calls[1],
+        [
+          "release", "create", "v9.8.6", "--repo", "SQLAnvil/sqlanvil", "--verify-tag",
+          "--title", "v9.8.6 — Older", "--notes-file", NOTES_FILE,
+        ],
+        notes,
+        "call 2",
+      );
+      expectCall(calls[2], ["release", "view", "v9.8.6", "--repo", "SQLAnvil/sqlanvil"], notes, "call 3");
+      expectCall(
+        calls[3],
+        ["release", "edit", "v9.8.6", "--repo", "SQLAnvil/sqlanvil", "--title", "v9.8.6 — Older", "--notes-file", NOTES_FILE],
+        notes,
+        "call 4",
+      );
+      for (const call of calls) {
+        expect(call.argv, "no_call_has --latest").not.to.include("--latest");
+      }
     });
   });
 });
