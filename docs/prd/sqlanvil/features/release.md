@@ -59,7 +59,7 @@ Tests: T-028.1 [integration], T-028.2 [integration]  (test-cases/release.yaml)
 Traces: `//packages/@sqlanvil/core:json`
 
 ### FR-029 Carry the shared npm metadata in every package manifest
-Status: approved
+Status: verified
 Source: packages/@sqlanvil/package.layer.json:2 @9cabe4e4
 Acceptance (EARS):
 - AC-029.1 The manifests of `@sqlanvil/cli`, `@sqlanvil/core` and `@sqlanvil/sample-extension` shall each have homepage `https://sqlanvil.com`, repository `{"type": "git", "url": "git+https://github.com/sqlanvil/sqlanvil.git"}`, bugs `{"url": "https://github.com/sqlanvil/sqlanvil/issues"}`, license `Apache-2.0`, keywords `["sqlanvil", "etl", "data-pipeline", "big-data", "data-modelling", "sql", "bigquery", "dataops", "postgres", "postgresql", "supabase", "mysql"]` and publishConfig `{"access": "public"}`.
