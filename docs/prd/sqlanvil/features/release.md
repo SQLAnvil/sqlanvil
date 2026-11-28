@@ -203,7 +203,7 @@ Tests: T-037.1 [integration], T-037.2 [integration]  (test-cases/release.yaml)
 Traces: FR-036
 
 ### FR-038 Tag the release commit and create or update the GitHub release
-Status: approved
+Status: verified
 Source: scripts/release_github:49 @3d50c489
 Flow: 1. release commit = the newest commit reachable from HEAD whose message matches `release: SQLAnvil <version>`, else the newest matching `SQLANVIL_VERSION.*<version>`, else HEAD → 2. annotated tag if missing → 3. `git push origin v<version>` → 4. `gh release view` → edit or create in SQLAnvil/sqlanvil, with `--latest` only when the version is the `SQLANVIL_VERSION` of `version.bzl`
 Acceptance (EARS):
