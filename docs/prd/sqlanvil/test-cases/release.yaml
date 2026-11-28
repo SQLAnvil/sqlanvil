@@ -645,8 +645,6 @@ T-036.6:
 T-036.7:
   ac: AC-036.7
   level: integration
-  known-failing: E-015
-  symptom: 'release_github exits 1 and prints nothing on stderr'
   refs: ["testing.md#Harness"]
   target: code:scripts/release_github
   environment: local
