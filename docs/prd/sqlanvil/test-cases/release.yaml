@@ -174,8 +174,6 @@ T-028.2:
 T-029.1:
   ac: AC-029.1
   level: integration
-  known-failing: E-018
-  symptom: 'the manifests'' keywords end at "dataops", without postgres, postgresql, supabase and mysql'
   refs: ["testing.md#Harness"]
   target: code://packages/@sqlanvil/cli:json
   environment: local
