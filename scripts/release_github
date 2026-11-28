@@ -68,11 +68,23 @@ fi
 git push origin "$TAG"
 
 # --- Create or update the release ------------------------------------------------------------------
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-  echo "Release $TAG exists — updating title/notes."
-  gh release edit "$TAG" --repo "$REPO" --title "$TITLE" --notes-file "$NOTES_FILE" --latest
+# --latest only for the SQLANVIL_VERSION of version.bzl: re-running for an older VERSION (to fix its
+# notes) must leave the release GitHub marks Latest unchanged (E-019).
+BZL_VERSION=$(grep -oE 'SQLANVIL_VERSION = "[^"]+"' version.bzl | sed -E 's/.*"([^"]+)".*/\1/' || true)
+if [ "$VERSION" = "$BZL_VERSION" ]; then
+  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    echo "Release $TAG exists — updating title/notes."
+    gh release edit "$TAG" --repo "$REPO" --title "$TITLE" --notes-file "$NOTES_FILE" --latest
+  else
+    gh release create "$TAG" --repo "$REPO" --verify-tag --latest --title "$TITLE" --notes-file "$NOTES_FILE"
+  fi
 else
-  gh release create "$TAG" --repo "$REPO" --verify-tag --latest --title "$TITLE" --notes-file "$NOTES_FILE"
+  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    echo "Release $TAG exists — updating title/notes."
+    gh release edit "$TAG" --repo "$REPO" --title "$TITLE" --notes-file "$NOTES_FILE"
+  else
+    gh release create "$TAG" --repo "$REPO" --verify-tag --title "$TITLE" --notes-file "$NOTES_FILE"
+  fi
 fi
 
 rm -f "$NOTES_FILE"
