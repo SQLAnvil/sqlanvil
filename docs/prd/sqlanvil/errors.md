@@ -241,6 +241,7 @@ Recurrence of: -
 ### E-019 release_github marks an older version's release as Latest
 Detected: 2026-11-26, release characterization suite, T-038.9 (scripts/release_github:70 @9cabe4e4)
 Classification: code bug
+Confirmed: 2026-11-28, "Confirm the class (form)"
 Touches: FR-038
 Evidence: Run: release characterization suite, 2026-11-26, T-038.9 (tests/prd/release/release_github.spec.ts), at 9cabe4e4.
   Result: T-038.9 fail: with VERSION=9.8.6 and version.bzl at 9.8.7, the stub gh recorded `release create v9.8.6 ... --latest` (11 arguments); AC-038.9 expects no --latest.
