@@ -232,13 +232,14 @@ Recurrence of: -
 
 ### E-018 The package manifests lack the postgres, postgresql, supabase and mysql keywords
 Detected: 2026-11-26, release characterization suite, T-029.1 (packages/@sqlanvil/package.layer.json @9cabe4e4)
-Classification: unclassified
+Classification: code bug
 Touches: FR-029
 Evidence: Run: release characterization suite, 2026-11-26, T-029.1 (tests/prd/release/tarballs.spec.ts), bazel test //tests/prd/... at 9cabe4e4 plus the uncommitted PRD.
   Result: T-029.1 fail: CLI manifest keywords end at "dataops", missing postgres, postgresql, supabase, mysql.
   AC-029.1 (corrected by the owner, Q-19, 2026-11-25) requires keywords ending "dataops", "postgres", "postgresql", "supabase", "mysql" in all three manifests.
   The shared layer packages/@sqlanvil/package.layer.json still holds the upstream eight keywords.
-Diagnosis: -
+Explanation: What was run: the suite test for this case, T-029.1, which reads the package.json inside each of the three built npm packages (cli, core and sample-extension); and a direct read of the keywords in those three built packages. What it printed: all three list the same eight keywords, sqlanvil, etl, data-pipeline, big-data, data-modelling, sql, bigquery, dataops, and stop there. The PRD (AC-029.1) says each of the three must list those eight followed by postgres, postgresql, supabase and mysql, so the npm listing names all four first-class warehouses. You corrected the AC to say this at adoption (Q-19, 2026-11-25), but the shared keyword list the three packages are built from was never updated, so it still holds the upstream eight. Why code bug: the PRD is right (it says what you chose) and the code is wrong (the shared list is stale). Not an invalid requirement, since you decided the four warehouse keywords belong there, and not a spec gap, since AC-029.1 gives the exact list. The other shared fields (homepage, repository, bugs, license, publishConfig) already match.
+Diagnosis: AC-029.1: `The manifests of @sqlanvil/cli, @sqlanvil/core and @sqlanvil/sample-extension shall each have ... keywords ["sqlanvil", "etl", "data-pipeline", "big-data", "data-modelling", "sql", "bigquery", "dataops", "postgres", "postgresql", "supabase", "mysql"] ...` Root cause: the shared layer packages/@sqlanvil/package.layer.json (FR-029 Source, line 2) still holds the eight upstream keywords ending at `dataops`; every manifest is generated from it, so all three inherit the short list. Runs at 6d443747: (1) `scripts/bazel-ci test //tests/prd/release:tarballs.spec --test_tag_filters=integration --build_tests_only --test_output=all --nocache_test_results`: T-029.1 printed `KNOWN-FAILING E-018: known failure E-018: the manifests' keywords end at "dataops", without postgres, postgresql, supabase and mysql`, the strict expected failure holding. (2) `tar -xzOf bazel-bin/<pkg>/package.tar.gz package/package.json` for packages/@sqlanvil/cli, packages/@sqlanvil/core and packages/sample-extension: expected keywords ending `postgres, postgresql, supabase, mysql`; each printed `[sqlanvil, etl, data-pipeline, big-data, data-modelling, sql, bigquery, dataops]`.
 Resolution: -
 Recurrence of: -
 
