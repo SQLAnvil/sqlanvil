@@ -7,7 +7,6 @@ import * as path from "path";
 
 import { suite, test } from "sa/testing";
 import { binary, childEnv, ProcessResult, run, withTemp, writeFile } from "./helpers";
-import { KnownFailure, strictKnownFailure } from "./known_failing";
 
 async function generate(T: string, argv: string[]): Promise<ProcessResult> {
   // T in an argv entry stands for the case's temporary directory.
@@ -82,6 +81,7 @@ suite("release gen-package-json-bin", () => {
   });
 
   test("@prd T-030.3 main and types are set only when non-empty", async () => {
+    // Each named run starts from its own fresh T (testing.md Harness).
     await withTemp(async (T) => {
       writeFile(path.join(T, "l1.json"), '{"main":"layer.js","dependencies":{}}');
       const empty = await generate(T, [
@@ -90,15 +90,18 @@ suite("release gen-package-json-bin", () => {
         "--output-path", "T/a.json", "--layer-paths", "T/l1.json",
         "--external-dependencies",
       ]);
+      const a = readOutput(T, "a.json", empty);
+      expect(a.main, "empty: main").equals("layer.js");
+      expect(has(a, "types"), "empty: types absent").equals(false);
+    });
+    await withTemp(async (T) => {
+      writeFile(path.join(T, "l1.json"), '{"main":"layer.js","dependencies":{}}');
       const given = await generate(T, [
         "--name", "n", "--description", "d", "--package-version", "1.0.0",
         "--main", "m.js", "--types", "m.d.ts",
         "--output-path", "T/b.json", "--layer-paths", "T/l1.json",
         "--external-dependencies",
       ]);
-      const a = readOutput(T, "a.json", empty);
-      expect(a.main, "empty: main").equals("layer.js");
-      expect(has(a, "types"), "empty: types absent").equals(false);
       const b = readOutput(T, "b.json", given);
       expect(b.main, "given: main").equals("m.js");
       expect(b.types, "given: types").equals("m.d.ts");
@@ -124,6 +127,7 @@ suite("release gen-package-json-bin", () => {
   });
 
   test("@prd T-030.5 dependencies hold only the named externals, in the order named", async () => {
+    // Each named run starts from its own fresh T (testing.md Harness).
     await withTemp(async (T) => {
       writeFile(path.join(T, "l1.json"), '{"dependencies":{"x":"^1.0.0","y":"~2.0.0","z":"3.0.0"}}');
       const listed = await generate(T, [
@@ -131,17 +135,18 @@ suite("release gen-package-json-bin", () => {
         "--output-path", "T/a.json", "--layer-paths", "T/l1.json",
         "--external-dependencies", "z", "x",
       ]);
-      expect(listed.exitCode, `listed: ${listed.stderr}`).equals(0);
+      const a = readOutput(T, "a.json", listed);
+      expect(a.dependencies, "listed: dependencies").deep.equals({ z: "3.0.0", x: "^1.0.0" });
+      expect(Object.keys(a.dependencies), "listed: dependency_key_order").deep.equals(["z", "x"]);
+    });
+    await withTemp(async (T) => {
+      writeFile(path.join(T, "l1.json"), '{"dependencies":{"x":"^1.0.0","y":"~2.0.0","z":"3.0.0"}}');
       const none = await generate(T, [
         "--name", "n", "--description", "d", "--package-version", "1.0.0",
         "--output-path", "T/b.json", "--layer-paths", "T/l1.json",
         "--external-dependencies",
       ]);
-      expect(none.exitCode, `none: ${none.stderr}`).equals(0);
-      const a = readJson(path.join(T, "a.json"));
-      expect(a.dependencies, "listed: dependencies").deep.equals({ z: "3.0.0", x: "^1.0.0" });
-      expect(Object.keys(a.dependencies), "listed: dependency_key_order").deep.equals(["z", "x"]);
-      const b = readJson(path.join(T, "b.json"));
+      const b = readOutput(T, "b.json", none);
       expect(b.dependencies, "none: dependencies").deep.equals({});
     });
   });
@@ -178,33 +183,18 @@ suite("release gen-package-json-bin", () => {
     });
   });
 
-  test("@prd T-030.8 known-failing E-017 no layer with a dependencies object and a named external fails with the named error", async () => {
-    await strictKnownFailure("E-017", async () => {
-      await withTemp(async (T) => {
-        writeFile(path.join(T, "l1.json"), '{"name":"x"}');
-        const r = await generate(T, [
-          "--name", "n", "--description", "d", "--package-version", "1.0.0",
-          "--output-path", "T/out.json", "--layer-paths", "T/l1.json",
-          "--external-dependencies", "q",
-        ]);
-        const named = "Dependency does not appear to be installed in root package.json: q";
-        // The symptom: a non-zero exit with a TypeError ("Cannot read properties of undefined")
-        // instead of the named missing-dependency error.
-        if (
-          r.exitCode !== 0 &&
-          r.stderr.includes("TypeError") &&
-          r.stderr.includes("Cannot read properties of undefined") &&
-          !r.stderr.includes(named)
-        ) {
-          throw new KnownFailure(
-            "E-017",
-            'the generator exits non-zero with a TypeError ("Cannot read properties of undefined") instead of the named missing-dependency error',
-          );
-        }
-        expect(r.exitCode, "exit code").not.equals(0);
-        expect(r.stderr).to.include(named);
-        expect(fs.existsSync(path.join(T, "out.json")), "T/out.json does not exist").equals(false);
-      });
+  test("@prd T-030.8 no layer with a dependencies object and a named external fails with the named error", async () => {
+    await withTemp(async (T) => {
+      writeFile(path.join(T, "l1.json"), '{"name":"x"}');
+      const r = await generate(T, [
+        "--name", "n", "--description", "d", "--package-version", "1.0.0",
+        "--output-path", "T/out.json", "--layer-paths", "T/l1.json",
+        "--external-dependencies", "q",
+      ]);
+      const named = "Dependency does not appear to be installed in root package.json: q";
+      expect(r.exitCode, "exit code").not.equals(0);
+      expect(r.stderr).to.include(named);
+      expect(fs.existsSync(path.join(T, "out.json")), "T/out.json does not exist").equals(false);
     });
   });
 });
