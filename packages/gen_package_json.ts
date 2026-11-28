@@ -41,11 +41,12 @@ if (argv.types) {
 delete result.devDependencies;
 delete result.packageManager;
 delete result.pnpm;
+const declaredDependencies = result.dependencies || {};
 result.dependencies = externalDependencies.reduce((acc, key) => {
-  if (!result.dependencies[key]) {
+  if (!declaredDependencies[key]) {
     throw new Error("Dependency does not appear to be installed in root package.json: " + key);
   }
-  return { ...acc, [key]: result.dependencies[key] };
+  return { ...acc, [key]: declaredDependencies[key] };
 }, {});
 
 const resultString = JSON.stringify(result, null, 4);
