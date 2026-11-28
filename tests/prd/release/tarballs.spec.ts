@@ -8,7 +8,6 @@ import * as path from "path";
 
 import { nodePath, suite, test } from "sa/testing";
 import { fileLines, licenseHeader, run, runfile, source, versions, withTemp, writeFile } from "./helpers";
-import { KnownFailure, strictKnownFailure } from "./known_failing";
 import { CLI_TAR, CORE_TAR, entry, extractTarGz, manifest, readTarGz, SAMPLE_TAR } from "./tar";
 
 function byteOrder(a: string, b: string): number {
@@ -200,28 +199,12 @@ suite("release tarballs", () => {
     }
   });
 
-  test("@prd T-029.1 known-failing E-018 every package manifest carries the shared npm metadata", async () => {
-    await strictKnownFailure("E-018", async () => {
-      const tars = [CLI_TAR, CORE_TAR, SAMPLE_TAR];
-      const manifests = tars.map((tar) => manifest(runfile(tar)));
-      // The symptom, a state: the manifests' keywords end at "dataops", without the four.
-      const missing = ["postgres", "postgresql", "supabase", "mysql"];
-      const symptomSeen = manifests.every(
-        (m) =>
-          Array.isArray(m.keywords) &&
-          m.keywords[m.keywords.length - 1] === "dataops" &&
-          missing.every((k) => !m.keywords.includes(k)),
-      );
-      if (symptomSeen) {
-        throw new KnownFailure(
-          "E-018",
-          'the manifests\' keywords end at "dataops", without postgres, postgresql, supabase and mysql',
-        );
-      }
-      for (let i = 0; i < tars.length; i++) {
-        expectSharedMetadata(tars[i], manifests[i]);
-      }
-    });
+  test("@prd T-029.1 every package manifest carries the shared npm metadata", async () => {
+    const tars = [CLI_TAR, CORE_TAR, SAMPLE_TAR];
+    const manifests = tars.map((tar) => manifest(runfile(tar)));
+    for (let i = 0; i < tars.length; i++) {
+      expectSharedMetadata(tars[i], manifests[i]);
+    }
   });
 
   function expectSharedMetadata(tar: string, m: any) {
