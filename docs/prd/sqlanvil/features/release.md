@@ -203,9 +203,9 @@ Tests: T-037.1 [integration], T-037.2 [integration]  (test-cases/release.yaml)
 Traces: FR-036
 
 ### FR-038 Tag the release commit and create or update the GitHub release
-Status: built
+Status: approved
 Source: scripts/release_github:49 @3d50c489
-Flow: 1. release commit = the newest commit reachable from HEAD whose message matches `release: SQLAnvil <version>` or `SQLANVIL_VERSION.*<version>`, else HEAD → 2. annotated tag if missing → 3. `git push origin v<version>` → 4. `gh release view` → edit or create in SQLAnvil/sqlanvil, always `--latest`
+Flow: 1. release commit = the newest commit reachable from HEAD whose message matches `release: SQLAnvil <version>`, else the newest matching `SQLANVIL_VERSION.*<version>`, else HEAD → 2. annotated tag if missing → 3. `git push origin v<version>` → 4. `gh release view` → edit or create in SQLAnvil/sqlanvil, with `--latest` only when the version is the `SQLANVIL_VERSION` of `version.bzl`
 Acceptance (EARS):
 - AC-038.1 When one or more commits reachable from HEAD have a message matching `release: SQLAnvil <version>`, release_github shall use the newest of them as the release commit, even when a later commit's message matches `SQLANVIL_VERSION.*<version>`.
 - AC-038.2 When no commit reachable from HEAD has a message matching either pattern, release_github shall use HEAD as the release commit.
