@@ -16,7 +16,11 @@
     "data-modelling",
     "sql",
     "bigquery",
-    "dataops"
+    "dataops",
+    "postgres",
+    "postgresql",
+    "supabase",
+    "mysql"
   ],
   "publishConfig": {
     "access": "public"
