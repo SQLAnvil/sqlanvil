@@ -69,12 +69,12 @@ Tests: T-029.1 [integration]  (test-cases/release.yaml)
 Traces: FR-027, FR-028, FR-035
 
 ### FR-030 Generate a package manifest from layers
-Status: approved
+Status: verified
 Source: packages/gen_package_json.ts:21 @9cabe4e4
   packages/gen_package_json.ts:30 @9cabe4e4
   packages/gen_package_json.ts:41 @9cabe4e4
-  packages/gen_package_json.ts:44 @9cabe4e4
-  packages/gen_package_json.ts:51 @9cabe4e4
+  packages/gen_package_json.ts:44 @c7823e68
+  packages/gen_package_json.ts:52 @3ea15af6
   packages/index.bzl:20 @9cabe4e4
 Flow: 1. `gen-package-json-bin --name --description --package-version [--main] [--types] --output-path --layer-paths … [--external-dependencies …]` → 2. reads each layer as JSON and merges them → 3. applies the overrides → 4. strips workspace fields → 5. keeps the listed dependencies → 6. writes the output path
 Acceptance (EARS):

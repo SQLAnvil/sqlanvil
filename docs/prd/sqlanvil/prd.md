@@ -175,7 +175,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-027 | Stamp the CLI package manifest | live | features/release.md | 2.3.0 |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
 | FR-029 | Carry the shared npm metadata in every package manifest | approved | features/release.md |  |
-| FR-030 | Generate a package manifest from layers | approved | features/release.md |  |
+| FR-030 | Generate a package manifest from layers | verified | features/release.md |  |
 | FR-031 | Bundle the CLI with rollup | live | features/release.md | 2.3.0 |
 | FR-032 | Bundle core with webpack | live | features/release.md | 2.3.0 |
 | FR-033 | Publish a package with its publish target | live | features/release.md | 2.3.0 |
