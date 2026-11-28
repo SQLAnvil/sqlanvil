@@ -7,7 +7,6 @@ import * as path from "path";
 
 import { suite, test } from "sa/testing";
 import { fileLines, withTemp, writeFile } from "./helpers";
-import { KnownFailure, strictKnownFailure } from "./known_failing";
 import {
   GhCall,
   ghCalls,
@@ -166,20 +165,14 @@ suite("release release_github", () => {
     });
   });
 
-  test("@prd T-036.7 known-failing E-015 version.bzl with no SQLANVIL_VERSION stops with its error and creates nothing", async () => {
-    await strictKnownFailure("E-015", async () => {
-      await withTemp(async (T) => {
-        const repo = makeRepo(T, { versionBzl: 'DF_VERSION = "3.1.8"\n' });
-        writeGhStub(T, { view: [0] });
-        const r = await runReleaseGithub(repo, { VERSION: undefined });
-        // The symptom: release_github exits 1 and prints nothing on stderr.
-        if (r.exitCode === 1 && r.stderr === "") {
-          throw new KnownFailure("E-015", "release_github exits 1 and prints nothing on stderr");
-        }
-        expect(r.exitCode, "exit code").equals(1);
-        expect(fileLines(r.stderr), "stderr_line").to.include("could not read SQLANVIL_VERSION from version.bzl");
-        expectNoTagNoCall(repo);
-      });
+  test("@prd T-036.7 version.bzl with no SQLANVIL_VERSION stops with its error and creates nothing", async () => {
+    await withTemp(async (T) => {
+      const repo = makeRepo(T, { versionBzl: 'DF_VERSION = "3.1.8"\n' });
+      writeGhStub(T, { view: [0] });
+      const r = await runReleaseGithub(repo, { VERSION: undefined });
+      expect(r.exitCode, "exit code").equals(1);
+      expect(fileLines(r.stderr), "stderr_line").to.include("could not read SQLANVIL_VERSION from version.bzl");
+      expectNoTagNoCall(repo);
     });
   });
 
