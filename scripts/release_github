@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 
 REPO="SQLAnvil/sqlanvil"
 WHATS_NEW="${WHATS_NEW:-../sqlanvil-com/src/content/docs/docs/whats-new.md}"
-VERSION="${VERSION:-$(grep -oE 'SQLANVIL_VERSION = "[^"]+"' version.bzl | sed -E 's/.*"([^"]+)".*/\1/')}"
+VERSION="${VERSION:-$(grep -oE 'SQLANVIL_VERSION = "[^"]+"' version.bzl | sed -E 's/.*"([^"]+)".*/\1/' || true)}"
 [ -n "$VERSION" ] || { echo "could not read SQLANVIL_VERSION from version.bzl" >&2; exit 1; }
 TAG="v$VERSION"
 
