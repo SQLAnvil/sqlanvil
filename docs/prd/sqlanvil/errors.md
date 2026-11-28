@@ -233,6 +233,7 @@ Recurrence of: -
 ### E-018 The package manifests lack the postgres, postgresql, supabase and mysql keywords
 Detected: 2026-11-26, release characterization suite, T-029.1 (packages/@sqlanvil/package.layer.json @9cabe4e4)
 Classification: code bug
+Confirmed: 2026-11-28, "Confirm the class (form)"
 Touches: FR-029
 Evidence: Run: release characterization suite, 2026-11-26, T-029.1 (tests/prd/release/tarballs.spec.ts), bazel test //tests/prd/... at 9cabe4e4 plus the uncommitted PRD.
   Result: T-029.1 fail: CLI manifest keywords end at "dataops", missing postgres, postgresql, supabase, mysql.
