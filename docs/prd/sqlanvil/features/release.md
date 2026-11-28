@@ -168,9 +168,9 @@ Tests: T-035.1 [integration], T-035.2 [integration], T-035.3 [integration], T-03
 Traces: core extension tests (`core/main_test.ts`, outside the boundary); E-013
 
 ### FR-036 Build the GitHub release title and notes from whats-new
-Status: approved
+Status: verified
 Source: scripts/release_github:21 @9cabe4e4
-  scripts/release_github:22 @9cabe4e4
+  scripts/release_github:22 @ce64ced2
   scripts/release_github:26 @9cabe4e4
   scripts/release_github:30 @9cabe4e4
   scripts/release_github:33 @9cabe4e4

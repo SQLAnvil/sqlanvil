@@ -181,7 +181,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-033 | Publish a package with its publish target | live | features/release.md | 2.3.0 |
 | FR-034 | Run the CLI from source with the dev entry point | live | features/release.md | 2.3.0 |
 | FR-035 | Build the sample extension package | approved | features/release.md |  |
-| FR-036 | Build the GitHub release title and notes from whats-new | approved | features/release.md |  |
+| FR-036 | Build the GitHub release title and notes from whats-new | verified | features/release.md |  |
 | FR-037 | Preview a GitHub release with DRY_RUN | live | features/release.md | 2.3.0 |
 | FR-038 | Tag the release commit and create or update the GitHub release | verified | features/release.md |  |
 | FR-039 | Bump DF_VERSION's patch with update_version | removed | features/release.md | 2.3.0 |
