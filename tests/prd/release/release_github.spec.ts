@@ -215,27 +215,18 @@ suite("release release_github", () => {
     });
   });
 
-  test("@prd T-038.1 known-failing E-014 the newest release: commit wins over a later SQLANVIL_VERSION commit", async () => {
-    await strictKnownFailure("E-014", async () => {
-      await withTemp(async (T) => {
-        const c1 = "release: SQLAnvil 9.8.7 — Test headline";
-        const c2 = "chore: bump SQLANVIL_VERSION 9.8.7 -> 9.8.8";
-        const repo = makeRepo(T, { commits: [c1, c2, "docs: unrelated"] });
-        writeGhStub(T, { view: [1] });
-        const r = await runReleaseGithub(repo);
-        // The symptom, a state: the tag v9.8.7 is put on C2, not on C1.
-        if (tagCommitOrUndefined(repo, "R", "v9.8.7") === repo.shas[c2]) {
-          throw new KnownFailure(
-            "E-014",
-            'the tag v9.8.7 is put on the later "chore: bump SQLANVIL_VERSION 9.8.7 -> 9.8.8" commit, not on the "release: SQLAnvil 9.8.7" commit',
-          );
-        }
-        expect(r.exitCode, r.stderr).equals(0);
-        expect(tagCommitOrUndefined(repo, "R", "v9.8.7"), "tag v9.8.7 in R points at C1").equals(repo.shas[c1]);
-        expect(tagCommitOrUndefined(repo, "origin", "v9.8.7"), "tag v9.8.7 in T/origin.git points at C1").equals(
-          repo.shas[c1],
-        );
-      });
+  test("@prd T-038.1 the newest release: commit wins over a later SQLANVIL_VERSION commit", async () => {
+    await withTemp(async (T) => {
+      const c1 = "release: SQLAnvil 9.8.7 — Test headline";
+      const c2 = "chore: bump SQLANVIL_VERSION 9.8.7 -> 9.8.8";
+      const repo = makeRepo(T, { commits: [c1, c2, "docs: unrelated"] });
+      writeGhStub(T, { view: [1] });
+      const r = await runReleaseGithub(repo);
+      expect(r.exitCode, r.stderr).equals(0);
+      expect(tagCommitOrUndefined(repo, "R", "v9.8.7"), "tag v9.8.7 in R points at C1").equals(repo.shas[c1]);
+      expect(tagCommitOrUndefined(repo, "origin", "v9.8.7"), "tag v9.8.7 in T/origin.git points at C1").equals(
+        repo.shas[c1],
+      );
     });
   });
 
