@@ -702,8 +702,6 @@ T-037.2:
 T-038.1:
   ac: AC-038.1
   level: integration
-  known-failing: E-014
-  symptom: 'the tag v9.8.7 is put on the later "chore: bump SQLANVIL_VERSION 9.8.7 -> 9.8.8" commit, not on the "release: SQLAnvil 9.8.7" commit'
   refs: ["testing.md#Harness", "contracts/dependencies/github.yaml"]
   target: code:scripts/release_github
   environment: local
