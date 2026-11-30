@@ -3379,4 +3379,32 @@ publish("shared", { type: "table" }).query("SELECT 1");
       expect(asPlainObject(graph.targets)).deep.equals([]);
     });
   });
+
+  // Upstream #2508: a file referenced explicitly (from actions.yaml, getContents or require) is
+  // transpiled by its extension whatever its case; auto-discovery stays case-sensitive.
+  suite("uppercase file extensions", () => {
+    test("an uppercase .SQL file referenced from actions.yaml is transpiled as SQL", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      const write = (file: string, content: string) => {
+        fs.ensureFileSync(path.join(projectDir, file));
+        fs.writeFileSync(path.join(projectDir, file), content);
+      };
+      write("workflow_settings.yaml", VALID_WORKFLOW_SETTINGS_YAML);
+      write("definitions/actions.yaml", "actions:\n- table:\n    filename: upper_query.SQL\n");
+      write("definitions/upper_query.SQL", `global.__upper_sql_ran_as_js = "RAN";\nSELECT 1 AS id`);
+      write(
+        "definitions/probe.sqlx",
+        `config { type: "view" }\nSELECT '\${global.__upper_sql_ran_as_js || "SAFE"}' AS status`,
+      );
+
+      const graph = runMainInVm(coreExecutionRequestFromPath(projectDir)).compile.compiledGraph;
+
+      expect(graph.graphErrors.compilationErrors).deep.equals([]);
+      const byName = new Map(graph.tables.map((table) => [table.target.name, table]));
+      expect(byName.get("upper_query").query).equals(
+        `global.__upper_sql_ran_as_js = "RAN";\nSELECT 1 AS id`,
+      );
+      expect(byName.get("probe").query).equals("\nSELECT 'SAFE' AS status");
+    });
+  });
 });
