@@ -40,3 +40,35 @@ export function stripProjectDomainPrefix(database: string): string {
   const colonIndex = database.indexOf(":");
   return colonIndex > 0 ? database.slice(colonIndex + 1) : database;
 }
+
+export const invalidDependencyInputMessage =
+  "Invalid dependency. Accepted inputs include: a string of the form 'name', 'dataset.name' or " +
+  "'project.dataset.name', or a target object.";
+
+// sqlanvil has no Lakehouse (4-part) targets, so a reference has at most three parts.
+export function isResolvableArray(parts: any[]): parts is [string, string?, string?] {
+  if (parts.some((part) => typeof part !== "string")) {
+    return false;
+  }
+  return parts.length > 0 && parts.length <= 3;
+}
+
+export function resolvableAsActionConfigTarget(
+  resolvable: string | object,
+): sqlanvil.ActionConfig.ITarget {
+  if (typeof resolvable === "string") {
+    const parts = resolvable.split(".").reverse();
+    if (!isResolvableArray(parts)) {
+      throw new Error(invalidDependencyInputMessage);
+    }
+
+    const [name, schema, database] = parts;
+    return {
+      name,
+      dataset: schema,
+      project: database,
+    };
+  }
+
+  return resolvable as sqlanvil.ActionConfig.ITarget;
+}

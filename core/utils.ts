@@ -12,6 +12,7 @@ import { View } from "sa/core/actions/view";
 import { Contextable, Resolvable } from "sa/core/contextables";
 import * as Path from "sa/core/path";
 import { Session } from "sa/core/session";
+import { isResolvableArray } from "sa/core/targets";
 import { sqlanvil } from "sa/protos/ts";
 
 declare var __webpack_require__: any;
@@ -168,13 +169,6 @@ export function toResolvable(ref: Resolvable | string[], rest: string[] = []): R
   return { database, schema, name };
 }
 
-function isResolvableArray(parts: any[]): parts is [string, string?, string?] {
-  if (parts.some((part) => typeof part !== "string")) {
-    return false;
-  }
-  return parts.length > 0 && parts.length <= 3;
-}
-
 export function resolvableAsTarget(
   resolvable: Resolvable | sqlanvil.ActionConfig.Target,
 ): sqlanvil.Target {
@@ -197,26 +191,6 @@ export function resolvableAsTarget(
     });
   }
   return sqlanvil.Target.create(resolvable);
-}
-
-export function resolvableAsActionConfigTarget(
-  resolvable: string | object,
-): sqlanvil.ActionConfig.ITarget {
-  if (typeof resolvable === "string") {
-    const parts = resolvable.split(".").reverse();
-    if (!isResolvableArray(parts)) {
-      throw new Error(invalidRefInputMessage);
-    }
-
-    const [name, schema, database] = parts;
-    return {
-      name,
-      dataset: schema,
-      project: database,
-    };
-  }
-
-  return resolvable as sqlanvil.ActionConfig.ITarget;
 }
 
 export function stringifyResolvable(res: Resolvable) {
