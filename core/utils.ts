@@ -37,7 +37,9 @@ export const nativeRequire =
 // everything else is literal text, e.g. "mrd*" -> /^mrd.*$/ and
 // "*features*" -> /^.*features.*$/.
 //
-// Splitting on "*" first is what keeps the rest simple: every "*" in a pattern is a
+// Splitting on "*" first (after collapsing adjacent "*"s, so that ".*.*" is never emitted and
+// can't backtrack catastrophically on a non-matching input; upstream #2500) is what keeps the
+// rest simple: every "*" in a pattern is a
 // wildcard by definition, so the pieces between them are pure literal text and can be
 // escaped wholesale, then rejoined with ".*".
 //
@@ -56,7 +58,7 @@ export const nativeRequire =
 // name length varies by warehouse (Postgres/MySQL give two parts, BigQuery three).
 function globToRegExp(pattern: string): RegExp {
   const escapeLiteral = (literal: string) => literal.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^${pattern.split("*").map(escapeLiteral).join(".*")}$`);
+  return new RegExp(`^${pattern.replace(/\*+/g, "*").split("*").map(escapeLiteral).join(".*")}$`);
 }
 
 export function matchPatterns(patterns: string[], values: string[]) {

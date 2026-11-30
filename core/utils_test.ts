@@ -437,6 +437,15 @@ suite("sqlanvil Utility Validations", () => {
       const tricky = ["schema.mrd_a", "schemaXmrd_b"];
       expect(matchPatterns(["schema.*"], tricky)).to.deep.equal(["schema.mrd_a"]);
     });
+
+    // Upstream #2500: adjacent "*"s collapse to one, so that ".*.*" is never emitted.
+    test("consecutive wildcards are collapsed and avoid catastrophic backtracking", () => {
+      expect(matchPatterns(["**features**"], values)).to.deep.equal([
+        "schema.mrd_features_inference",
+        "schema.mrd_features_training",
+      ]);
+      expect(matchPatterns(["**********zzz"], [`schema.${"a".repeat(50)}`])).to.deep.equal([]);
+    });
   });
 
   suite("getCallerFile", () => {
