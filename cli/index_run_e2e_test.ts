@@ -129,7 +129,7 @@ select 1 as \${sqlanvil.projectConfig.vars.testVar2}
       targets: [
         {
           database: DEFAULT_DATABASE,
-          schema: "sqlanvil",
+          schema: "sqlanvil_test_schema_suffix",
           name: "example",
         },
       ],

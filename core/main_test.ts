@@ -1155,12 +1155,12 @@ select 1 AS \${sqlanvil.projectConfig.vars.columnVar}`,
             targets: [
               {
                 database: "databaseVal",
-                name: "tableSchema_file_assertions_rowConditions",
+                name: "file",
                 schema: "tableSchema",
               },
               {
                 database: "databaseVal",
-                name: "file",
+                name: "tableSchema_file_assertions_rowConditions",
                 schema: "tableSchema",
               },
             ],
@@ -3310,5 +3310,73 @@ suite("inline assertion placement on Postgres", ({ afterEach }) => {
         `config { type: "table", schema: "marts", assertions: { nonNull: ["id"] } }\nSELECT 1 AS id`,
       ),
     ).deep.equals([{ name: "marts_orders_assertions_rowConditions", schema: "marts" }]);
+  });
+
+  // Upstream #2506: compiledGraph.targets carries the same suffixes and prefix as the actions'
+  // own targets.
+  suite("compiledGraph targets", () => {
+    const write = (projectDir: string, files: { [path: string]: string }) => {
+      for (const [file, content] of Object.entries(files)) {
+        fs.ensureFileSync(path.join(projectDir, file));
+        fs.writeFileSync(path.join(projectDir, file), content);
+      }
+    };
+    const compileWith = (projectDir: string, overrides: sqlanvil.IProjectConfig) =>
+      runMainInVm(
+        coreExecutionRequestFromPath(projectDir, sqlanvil.ProjectConfig.create(overrides)),
+      ).compile.compiledGraph;
+
+    test("applies schemaSuffix, databaseSuffix and tablePrefix to non-declaration targets", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      write(projectDir, {
+        "workflow_settings.yaml": `
+defaultProject: defaultProject
+defaultDataset: defaultDataset
+defaultAssertionDataset: defaultAssertions
+defaultLocation: US
+`,
+        "definitions/source.sqlx": `config { type: "declaration", name: "ext_source" }`,
+        "definitions/tbl.sqlx": `config { type: "table", assertions: { nonNull: ["id"] } }\nSELECT 1 AS id`,
+        "definitions/op.sqlx": `config { type: "operations", hasOutput: true }\nSELECT 1`,
+        "definitions/orders_in.sqlx": `config { type: "import", import: { location: "gs://b/orders/*.parquet", format: "parquet" } }`,
+      });
+
+      const graph = compileWith(projectDir, {
+        databaseSuffix: "db",
+        schemaSuffix: "ds",
+        tablePrefix: "pre",
+      });
+
+      expect(graph.graphErrors.compilationErrors).deep.equals([]);
+      expect(asPlainObject(graph.targets)).deep.equals([
+        { database: "defaultProject_db", schema: "defaultDataset_ds", name: "pre_tbl" },
+        {
+          database: "defaultProject_db",
+          schema: "defaultAssertions_ds",
+          name: "pre_defaultDataset_tbl_assertions_rowConditions",
+        },
+        { database: "defaultProject_db", schema: "defaultDataset_ds", name: "pre_op" },
+        { database: "defaultProject", schema: "defaultDataset", name: "ext_source" },
+        { database: "defaultProject_db", schema: "defaultDataset_ds", name: "pre_orders_in" },
+      ]);
+      // Each entry is the action's own target.
+      expect(asPlainObject(graph.targets[0])).deep.equals(asPlainObject(graph.tables[0].target));
+    });
+
+    test("omits actions removed for duplicate canonical targets", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      write(projectDir, {
+        "workflow_settings.yaml": VALID_WORKFLOW_SETTINGS_YAML,
+        "definitions/actions.js": `
+declare({ name: "shared" });
+publish("shared", { type: "table" }).query("SELECT 1");
+`,
+      });
+
+      const graph = compileWith(projectDir, { schemaSuffix: "dev" });
+
+      expect(graph.graphErrors.compilationErrors.length).equals(2);
+      expect(asPlainObject(graph.targets)).deep.equals([]);
+    });
   });
 });

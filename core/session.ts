@@ -338,13 +338,7 @@ export class Session {
       if (resolved instanceof Declaration) {
         return this.compilationSql().resolveTarget(resolved.getTarget());
       }
-      return this.compilationSql().resolveTarget({
-        ...resolved.getTarget(),
-        database:
-          resolved.getTarget().database && this.finalizeDatabase(resolved.getTarget().database),
-        schema: resolved.getTarget().schema && this.finalizeSchema(resolved.getTarget().schema),
-        name: this.finalizeName(resolved.getTarget().name),
-      });
+      return this.compilationSql().resolveTarget(this.finalizeTarget(resolved.getTarget()));
     }
 
     this.compileError(new Error(`Could not resolve ${JSON.stringify(ref)}`));
@@ -839,7 +833,6 @@ export class Session {
       scripts: this.compileGraphChunk(this.actions.filter((action) => action instanceof Script)),
       graphErrors: this.graphErrors,
       sqlanvilCoreVersion,
-      targets: this.actions.map((action) => action.getTarget()),
       jitData: this.jitContextData,
     });
 
@@ -896,6 +889,25 @@ export class Session {
 
     this.removeNonUniqueActionsFromCompiledGraph(compiledGraph);
 
+    // Built from the compiled actions, after alterActionName, so that each entry carries the
+    // schema suffix and table prefix exactly as the action's own target does (upstream #2506).
+    // Before, `targets` held the unsuffixed targets, so it didn't match the actions it lists.
+    compiledGraph.targets = []
+      .concat(
+        compiledGraph.tables,
+        compiledGraph.assertions,
+        compiledGraph.operations,
+        compiledGraph.declarations,
+        compiledGraph.notebooks,
+        compiledGraph.dataPreparations,
+        compiledGraph.exports,
+        compiledGraph.imports,
+        compiledGraph.extracts,
+        compiledGraph.scripts,
+        compiledGraph.tests,
+      )
+      .map((action) => action.target);
+
     this.checkTestNameUniqueness(compiledGraph.tests);
 
     this.checkCircularity(
@@ -934,6 +946,15 @@ export class Session {
 
   public finalizeName(name: string): string {
     return `${this.getTablePrefixWithUnderscore()}${name}`;
+  }
+
+  public finalizeTarget(target: sqlanvil.ITarget): sqlanvil.Target {
+    return sqlanvil.Target.create({
+      ...target,
+      database: target.database ? this.finalizeDatabase(target.database) : undefined,
+      schema: target.schema ? this.finalizeSchema(target.schema) : undefined,
+      name: target.name ? this.finalizeName(target.name) : undefined,
+    });
   }
 
   private getDatabaseSuffixWithUnderscore() {
@@ -1097,14 +1118,10 @@ export class Session {
     );
 
     actions.forEach((action) => {
-      newTargetByOriginalTarget.set(targetStringifier.stringify(action.target), {
-        ...action.target,
-        database: action.target.database
-          ? this.finalizeDatabase(action.target.database)
-          : undefined,
-        schema: action.target.schema ? this.finalizeSchema(action.target.schema) : undefined,
-        name: this.finalizeName(action.target.name),
-      });
+      newTargetByOriginalTarget.set(
+        targetStringifier.stringify(action.target),
+        this.finalizeTarget(action.target),
+      );
       action.target = newTargetByOriginalTarget.get(targetStringifier.stringify(action.target));
     });
 

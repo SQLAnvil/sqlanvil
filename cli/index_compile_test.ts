@@ -466,13 +466,13 @@ SELECT 1 as id
     targets: [
       {
         database: DEFAULT_DATABASE,
-        name: "sqlanvil_example_table_assertions_uniqueKey_0",
-        schema: "sqlanvil_assertions",
+        name: "example_table",
+        schema: "sqlanvil",
       },
       {
         database: DEFAULT_DATABASE,
-        name: "example_table",
-        schema: "sqlanvil",
+        name: "sqlanvil_example_table_assertions_uniqueKey_0",
+        schema: "sqlanvil_assertions",
       },
       {
         database: DEFAULT_DATABASE,
@@ -598,6 +598,30 @@ suite("compile node selection", ({ afterEach }) => {
     );
     expect(result.exitCode, result.stderr).equals(0);
     expect(tableNames(result.stdout)).deep.equals(["midstream"]);
+  });
+
+  // Upstream #2506: `targets` is pruned by the same suffixed names as the actions, so selecting
+  // an action with a schema suffix keeps its target instead of dropping every target.
+  test("--actions with --schema-suffix keeps the suffixed target of the selected action", async () => {
+    const projectDir = await setupSelectionProject();
+    const result = await getProcessResult(
+      execFile(nodePath, [
+        cliEntryPointPath,
+        "compile",
+        projectDir,
+        "--schema-suffix",
+        "dev",
+        "--actions",
+        "midstream",
+        "--json",
+      ]),
+    );
+    expect(result.exitCode, result.stderr).equals(0);
+    const compiledGraph = JSON.parse(result.stdout);
+    const midstreamTarget = compiledGraph.tables[0].target;
+    expect(midstreamTarget.name).equals("midstream");
+    expect(midstreamTarget.schema).to.match(/_dev$/);
+    expect(compiledGraph.targets).deep.equals([midstreamTarget]);
   });
 
   // Upstream #2435.
