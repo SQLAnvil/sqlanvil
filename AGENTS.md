@@ -32,7 +32,7 @@ below before authoring a `warehouse: mysql` project.
 warehouse: postgres            # flat string ("postgres" or "supabase") — NOT nested
 defaultDataset: public         # the Postgres SCHEMA
 defaultAssertionDataset: sqlanvil_assertions
-sqlanvilCoreVersion: 1.40.0    # sqlanvil's OWN SemVer line (NOT dataformCoreVersion); pin the current release
+sqlanvilCoreVersion: 1.41.0    # sqlanvil's OWN SemVer line (NOT dataformCoreVersion); pin the current release
 vars:
   someVar: value
 ```
@@ -199,7 +199,7 @@ delta #10.)
 sqlanvil init      <projectDir> --warehouse postgres   # or supabase/mysql — scaffolds workflow_settings.yaml + a .df-credentials.json template (BigQuery is the default; it needs a GCP project, and the location is optional since 1.38. With no location, >=1.40 creates a new dataset in the location of the data its first action reads; older releases create it in US. From 1.40 `run` creates a missing BigQuery dataset when the first action writing to it runs; an operation creates one only with `hasOutput: true`, otherwise put `CREATE SCHEMA IF NOT EXISTS` in it). --bare skips the sample project (>=1.23); --interactive (>=1.23) is a guided Q&A (fresh OR convert-a-Dataform-project) incl. the credentials file — for humans at a terminal; agents should use the flags
 sqlanvil compile   <projectDir>                         # --json for the graph; --mermaid (>=1.39) or --dot draws it
 sqlanvil run       <projectDir> --credentials <projectDir>/.df-credentials.json
-sqlanvil run       <projectDir> --credentials ... --full-refresh
+sqlanvil run       <projectDir> --credentials ... --full-refresh   # skips tables marked `protected: true`; add --override-protected (>=1.41) to rebuild those too (drops their data)
 sqlanvil run       <projectDir> --credentials ... --actions <name> --include-deps
 sqlanvil validate  <projectDir> --credentials ...      # EXPLAIN-validate the whole DAG without executing
 sqlanvil test      <projectDir> --credentials ...
@@ -265,6 +265,10 @@ config { type: "declaration", schema: "raw", name: "orders" }   // one per .sqlx
 declare({ schema: "raw", name: "orders" });                     // many per .js file
 declare({ schema: "raw", name: "customers" });
 ```
+`schema:` and `dataset:` are two names for one field (as are `database:`/`project:`,
+`dependencies:`/`dependencyTargets:` and `fileName:`/`filename:`): set one of each pair. From
+**1.41** setting both is a compile error (`'schema' is a legacy alias for 'dataset'; cannot specify
+both at the same time`); before, the legacy name silently won.
 **Declarations are exempt from `--schema-suffix` / `tablePrefix` / `datasetSuffix` — by design**
 (`session.ts` passes declarations separately from the actions it renames). The suffix is not
 applied to a declaration's own target, and `${ref()}` to a declared source resolves to the real
