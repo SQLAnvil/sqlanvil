@@ -9,7 +9,7 @@ import {
   actionConfigToCompiledGraphTarget,
   checkAssertionsForDependency,
   configTargetToCompiledGraphTarget,
-  nativeRequire,
+  requireActionsConfigFile,
   resolvableAsTarget,
   resolveActionsConfigFilename,
   toResolvable,
@@ -64,8 +64,10 @@ export class DataPreparation extends ActionBuilder<sqlanvil.DataPreparation> {
     const extension = Path.fileExtension(config.filename).toLowerCase();
     if (extension === "yaml") {
       this.configureYaml(session, config, configPath);
-    } else if (extension === "sqlx") {
+    } else if (extension === "sqlx" && !configPath) {
       this.configureSqlx(session, config);
+    } else {
+      throw new Error("Only YAML and SQLX files are supported");
     }
   }
 
@@ -303,7 +305,7 @@ export class DataPreparation extends ActionBuilder<sqlanvil.DataPreparation> {
     configPath?: string,
   ) {
     config.filename = resolveActionsConfigFilename(config.filename, configPath);
-    const dataPreparationAsJson = nativeRequire(config.filename).asJson;
+    const dataPreparationAsJson = requireActionsConfigFile(config.filename, session, "yaml").asJson;
 
     // Find targets
     const targets = this.getTargets(
@@ -391,7 +393,6 @@ export class DataPreparation extends ActionBuilder<sqlanvil.DataPreparation> {
     if (config.disabled) {
       this.proto.disabled = config.disabled;
     }
-    this.query(nativeRequire(config.filename).query);
   }
 
   // The type of onSchemaChange depends on the source file:

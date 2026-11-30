@@ -16,9 +16,9 @@ import {
   checkAssertionsForDependency,
   checkExcessProperties,
   configTargetToCompiledGraphTarget,
-  nativeRequire,
   normalizeMysqlOptions,
   normalizePostgresOptions,
+  requireActionsConfigFile,
   resolvableAsTarget,
   resolveActionsConfigFilename,
   strictKeysOf,
@@ -163,7 +163,7 @@ export class View extends ActionBuilder<sqlanvil.Table> {
 
     if (configPath) {
       config.filename = resolveActionsConfigFilename(config.filename, configPath);
-      this.query(nativeRequire(config.filename).query);
+      this.query(requireActionsConfigFile(config.filename, session, "sql").query);
     }
     if (config.filename) {
       this.proto.fileName = config.filename;

@@ -24,10 +24,10 @@ import {
   getEffectiveTableFolderSubpath,
   getFileFormatValueForIcebergTable,
   getStorageUriForIcebergTable,
-  nativeRequire,
   normalizeMysqlOptions,
   normalizePostgresOptions,
   normalizeSupabaseOptions,
+  requireActionsConfigFile,
   resolvableAsTarget,
   resolveActionsConfigFilename,
   strictKeysOf,
@@ -151,7 +151,7 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
 
     if (configPath) {
       config.filename = resolveActionsConfigFilename(config.filename, configPath);
-      this.query(nativeRequire(config.filename).query);
+      this.query(requireActionsConfigFile(config.filename, session, "sql").query);
     }
     if (config.filename) {
       this.proto.fileName = config.filename;

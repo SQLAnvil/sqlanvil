@@ -7,7 +7,7 @@ import {
   actionConfigToCompiledGraphTarget,
   checkAssertionsForDependency,
   configTargetToCompiledGraphTarget,
-  nativeRequire,
+  requireActionsConfigFile,
   resolveActionsConfigFilename,
 } from "sa/core/utils";
 import { sqlanvil } from "sa/protos/ts";
@@ -108,7 +108,7 @@ export class Notebook extends ActionBuilder<sqlanvil.Notebook> {
       this.proto.disabled = config.disabled;
     }
 
-    const notebookContents = nativeRequire(config.filename).asJson;
+    const notebookContents = requireActionsConfigFile(config.filename, session, "ipynb").asJson;
     this.proto.notebookContents = JSON.stringify(
       stripNotebookOutputsAndMetadata(notebookContents, config.filename),
     );

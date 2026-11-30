@@ -8,7 +8,7 @@ import {
   actionConfigToCompiledGraphTarget,
   checkAssertionsForDependency,
   configTargetToCompiledGraphTarget,
-  nativeRequire,
+  requireActionsConfigFile,
   resolvableAsTarget,
   rejectJitCompilation,
   resolveActionsConfigFilename,
@@ -137,7 +137,7 @@ export class Operation extends ActionBuilder<sqlanvil.Operation> {
 
     if (configPath) {
       config.filename = resolveActionsConfigFilename(config.filename, configPath);
-      this.queries(nativeRequire(config.filename).query);
+      this.queries(requireActionsConfigFile(config.filename, session, "sql").query);
     }
 
     if (config.dependOnDependencyAssertions) {

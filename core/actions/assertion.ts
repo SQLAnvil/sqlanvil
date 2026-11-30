@@ -6,7 +6,7 @@ import { Session } from "sa/core/session";
 import {
   actionConfigToCompiledGraphTarget,
   configTargetToCompiledGraphTarget,
-  nativeRequire,
+  requireActionsConfigFile,
   resolvableAsTarget,
   rejectJitCompilation,
   resolveActionsConfigFilename,
@@ -144,7 +144,7 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
 
     if (configPath) {
       config.filename = resolveActionsConfigFilename(config.filename, configPath);
-      this.query(nativeRequire(config.filename).query);
+      this.query(requireActionsConfigFile(config.filename, session, "sql").query);
     }
 
     if (config.dependencyTargets) {

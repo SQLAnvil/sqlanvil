@@ -15,9 +15,6 @@ import { Session } from "sa/core/session";
 import { isResolvableArray } from "sa/core/targets";
 import { sqlanvil } from "sa/protos/ts";
 
-declare var __webpack_require__: any;
-declare var __non_webpack_require__: any;
-
 type actionsWithDependencies =
   | Table
   | View
@@ -29,9 +26,11 @@ type actionsWithDependencies =
   | Import
   | Script;
 
-// This side-steps webpack's require in favour of the real require.
-export const nativeRequire =
-  typeof __webpack_require__ === "function" ? __non_webpack_require__ : require;
+export {
+  nativeRequire,
+  requireActionsConfigFile,
+  resolveActionsConfigFilename,
+} from "sa/core/project_files";
 
 // Turns a selector pattern into an anchored RegExp in which "*" is a wildcard and
 // everything else is literal text, e.g. "mrd*" -> /^mrd.*$/ and
@@ -729,10 +728,6 @@ export function actionConfigToCompiledGraphTarget(
     compiledGraphTarget.schema = actionConfig.dataset;
   }
   return compiledGraphTarget;
-}
-
-export function resolveActionsConfigFilename(configFilename: string, configPath: string) {
-  return Path.normalize(Path.join(Path.dirName(configPath), configFilename));
 }
 
 export function checkAssertionsForDependency(

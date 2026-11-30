@@ -893,8 +893,6 @@ FROM x
       const projectDir = tmpDirFixture.createNewTmpDir();
       const appendSqlxPath = path.join(projectDir, "append_dp.sqlx");
       const mergeSqlxPath = path.join(projectDir, "merge_dp.sqlx");
-      fs.writeFileSync(appendSqlxPath, 'module.exports = { query: "FROM x\\n|> SELECT *" };');
-      fs.writeFileSync(mergeSqlxPath, 'module.exports = { query: "FROM x\\n|> SELECT *" };');
 
       const session = new Session(
         projectDir,
@@ -912,7 +910,7 @@ FROM x
             mode: "APPEND",
           },
         }),
-      );
+      ).query("FROM x\n|> SELECT *");
       const mergeDp = new DataPreparation(
         session,
         sqlanvil.ActionConfig.DataPreparationConfig.fromObject({
@@ -923,7 +921,7 @@ FROM x
             uniqueKey: ["id"],
           },
         }),
-      );
+      ).query("FROM x\n|> SELECT *");
 
       expect(asPlainObject([appendDp.compile(), mergeDp.compile()])).deep.equals(
         asPlainObject([

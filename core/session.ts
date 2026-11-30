@@ -37,7 +37,7 @@ import { Test } from "sa/core/actions/test";
 import { View } from "sa/core/actions/view";
 import { CompilationSql } from "sa/core/compilation_sql";
 import { Contextable, IActionContext, ITableContext, Resolvable } from "sa/core/contextables";
-import * as Path from "sa/core/path";
+import { requireProjectMarkdownFile } from "sa/core/project_files";
 import { targetAsReadableString, targetStringifier } from "sa/core/targets";
 import * as utils from "sa/core/utils";
 import { ResolvableMap, toResolvable } from "sa/core/utils";
@@ -122,31 +122,13 @@ export class Session {
     return new CompilationSql(this.projectConfig, sqlanvilCoreVersion);
   }
 
+  /**
+   * Reads a `.md` file inside the project directory (resolved relative to the caller file) and
+   * returns its contents as a string for `description` fields (upstream #2517: the path is
+   * resolved project-relative before anything is required, and only .md files are read).
+   */
   public getContents(filePath: string): string {
-    const callerFile = utils.getCallerFile(this.rootDir);
-    const callerDir = Path.dirName(callerFile);
-    const rootDir = Path.toPosixPath(this.rootDir);
-    // Keep the root's leading slashes verbatim: "/" for POSIX, "//" for UNC (\\server\share) and
-    // none for drive-letter paths (C:/...). Path.join and Path.normalize strip them.
-    const rootPrefix = /^\/*/.exec(rootDir)[0];
-    const absolutePath =
-      rootPrefix + Path.normalize(Path.join(rootDir.slice(rootPrefix.length), callerDir, filePath));
-
-    if (!Path.startsWithPath(absolutePath, rootDir)) {
-      throw new Error(`Cannot read "${filePath}": path resolves outside the project directory.`);
-    }
-
-    let module: any;
-    try {
-      module = utils.nativeRequire(absolutePath);
-    } catch {
-      throw new Error(`Cannot read "${filePath}": file not found.`);
-    }
-
-    if (!module || typeof module.contents !== "string") {
-      throw new Error(`Cannot read "${filePath}": only .md files are supported.`);
-    }
-    return module.contents;
+    return requireProjectMarkdownFile(utils.getCallerFile(this.rootDir), filePath, this.rootDir);
   }
 
   public sqlxAction(actionOptions: {
