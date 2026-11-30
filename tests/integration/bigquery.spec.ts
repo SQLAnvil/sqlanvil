@@ -516,44 +516,6 @@ integrationSuite("@sqlanvil/integration/bigquery", { parallel: true }, ({ before
     });
   });
 
-  test("search", async () => {
-    const compiledGraph = await compile("tests/integration/bigquery_project", "search");
-
-    // Drop all the tables before we do anything.
-    await cleanWarehouse(compiledGraph, dbadapter);
-
-    // Run the project.
-    const executionGraph = await dfapi.build(
-      compiledGraph,
-      {
-        actions: ["example_view"],
-        includeDependencies: true,
-      },
-      dbadapter,
-    );
-    const runResult = await dfapi.run(dbadapter, executionGraph).result();
-    expect(sqlanvil.RunResult.ExecutionStatus[runResult.status]).eql(
-      sqlanvil.RunResult.ExecutionStatus[sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL],
-    );
-
-    const [fullSearch, partialSearch, columnSearch] = await Promise.all([
-      dbadapter.search("sa_integration_test_search"),
-      dbadapter.search("test_sear"),
-      dbadapter.search("val"),
-    ]);
-
-    // Only count tables in this test's own schema: other runs may leave behind datasets with
-    // similar names (e.g. with a per-run suffix) that also match the search text.
-    const testSchema = compiledGraph.tables.find((table) => table.target.name === "example_view")
-      .target.schema;
-    const inTestSchema = (results: sqlanvil.ITableMetadata[]) =>
-      results.filter((result) => result.target.schema === testSchema);
-
-    expect(inTestSchema(fullSearch).length).equals(2);
-    expect(inTestSchema(partialSearch).length).equals(2);
-    expect(columnSearch.length).greaterThan(0);
-  });
-
   suite("validate", { parallel: false }, () => {
     const SHADOW = "sa_integration_validate";
     const ref = (name: string) => `\`${PROJECT_ID}.${SHADOW}.${name}\``;

@@ -1,6 +1,5 @@
 import { BigQuery, Dataset, Table, TableField, TableMetadata } from "@google-cloud/bigquery";
 import { expect } from "chai";
-import { EventEmitter } from "events";
 import { AuthClient, gaxios, Impersonated } from "google-auth-library";
 import { anything, instance, mock, verify, when } from "ts-mockito";
 
@@ -287,6 +286,14 @@ suite("BigQueryDbAdapter", () => {
       expect(opts.credentials).to.be.undefined;
     });
 
+    // Upstream #2510: Drive-backed external tables are only read.
+    test("requests read-only Drive access, not full Drive access", () => {
+      const credentials = sqlanvil.BigQuery.create({ projectId: "p", location: "US" });
+      expect(bigQueryClientOptions(credentials, "p").scopes).to.deep.equal([
+        "https://www.googleapis.com/auth/drive.readonly",
+      ]);
+    });
+
     test("accessToken takes precedence over impersonateServiceAccount", () => {
       const credentials = sqlanvil.BigQuery.create({
         projectId: "p",
@@ -362,7 +369,7 @@ suite("BigQueryDbAdapter", () => {
         delegates: [],
         scope: [
           "https://www.googleapis.com/auth/cloud-platform",
-          "https://www.googleapis.com/auth/drive",
+          "https://www.googleapis.com/auth/drive.readonly",
         ],
         lifetime: "3600s",
       },
@@ -583,63 +590,5 @@ suite("BigQueryDbAdapter", () => {
     );
 
     expect(schema).to.deep.equal([{ name: "id", type: "INTEGER", description: "id desc" }]);
-  });
-
-  test("search() filters out tables whose metadata is not found", async () => {
-    const projectId = "project1";
-    const liveSchema = "live_schema";
-    const deletedSchema = "deleted_schema";
-    const tableName = "table1";
-
-    const mockBigQuery: any = {
-      createQueryStream: () => {
-        const stream = new EventEmitter();
-        process.nextTick(() => {
-          stream.emit("data", {
-            table_catalog: projectId,
-            table_schema: liveSchema,
-            table_name: tableName,
-          });
-          stream.emit("data", {
-            table_catalog: projectId,
-            table_schema: deletedSchema,
-            table_name: tableName,
-          });
-          stream.emit("end");
-        });
-        return stream;
-      },
-      dataset: (schema: string) => ({
-        table: (name: string) => ({
-          getMetadata: () => {
-            if (schema === deletedSchema) {
-              return Promise.reject({ errors: [{ reason: "notFound" }] });
-            }
-            return Promise.resolve([
-              {
-                type: "TABLE",
-                tableReference: { projectId, datasetId: schema, tableId: name },
-                schema: { fields: [{ name: "col1", type: "STRING" }] },
-                lastModifiedTime: "123456789",
-              },
-            ]);
-          },
-        }),
-      }),
-    };
-
-    const credentials = sqlanvil.BigQuery.create({ projectId, location: "US" });
-    const adapter = new BigQueryDbAdapter(credentials, {
-      clientProvider: () => mockBigQuery,
-    });
-
-    const result = await adapter.search("schema");
-
-    expect(result.length).to.equal(1);
-    expect(result[0].target).to.eql({
-      database: projectId,
-      schema: liveSchema,
-      name: tableName,
-    });
   });
 });

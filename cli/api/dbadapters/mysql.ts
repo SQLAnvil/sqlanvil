@@ -177,35 +177,6 @@ export class MySqlDbAdapter implements IDbAdapter {
     return await Promise.all(targets.map((target) => this.table(target)));
   }
 
-  public async search(
-    searchText: string,
-    options: { limit: number } = { limit: 1000 },
-  ): Promise<sqlanvil.ITableMetadata[]> {
-    const results = await this.execute(
-      `select tables.table_schema as table_schema, tables.table_name as table_name
-       from information_schema.tables as tables
-       left join information_schema.columns columns
-         on tables.table_schema = columns.table_schema
-         and tables.table_name = columns.table_name
-       where tables.table_schema like ?
-          or tables.table_name like ?
-          or columns.column_name like ?
-       group by 1, 2`,
-      {
-        params: [`%${searchText}%`, `%${searchText}%`, `%${searchText}%`],
-        rowLimit: options.limit,
-      },
-    );
-    return await Promise.all(
-      results.rows.map((row) =>
-        this.table({
-          schema: row.table_schema,
-          name: row.table_name,
-        }),
-      ),
-    );
-  }
-
   public async table(target: sqlanvil.ITarget): Promise<sqlanvil.ITableMetadata> {
     const params = [target.schema, target.name];
     const [tableResults, columnResults] = await Promise.all([

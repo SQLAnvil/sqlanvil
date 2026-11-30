@@ -609,34 +609,6 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     ]);
   });
 
-  test("search", async () => {
-    const compiledGraph = await compile("tests/integration/postgres_project", "search");
-
-    // Run the project.
-    const executionGraph = await dfapi.build(
-      compiledGraph,
-      {
-        actions: ["example_view"],
-        includeDependencies: true,
-      },
-      dbadapter,
-    );
-    const runResult = await dfapi.run(dbadapter, executionGraph).result();
-    expect(sqlanvil.RunResult.ExecutionStatus[runResult.status]).eql(
-      sqlanvil.RunResult.ExecutionStatus[sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL],
-    );
-
-    const [fullSearch, partialSearch, columnSearch] = await Promise.all([
-      dbadapter.search("sa_integration_test_search"),
-      dbadapter.search("test_sear"),
-      dbadapter.search("val"),
-    ]);
-
-    expect(fullSearch.length).equals(2);
-    expect(partialSearch.length).equals(2);
-    expect(columnSearch.length).greaterThan(0);
-  });
-
   test(
     "postgres storage options + indexes apply on real Postgres",
     { timeout: 60000 },

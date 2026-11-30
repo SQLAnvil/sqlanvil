@@ -25,7 +25,11 @@ import { retry } from "sa/common/promises";
 import { sqlanvil } from "sa/protos/ts";
 
 const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
-const EXTRA_GOOGLE_SCOPES = ["https://www.googleapis.com/auth/drive"];
+// Needed to query BigQuery external tables backed by Google Drive (Sheets, CSV files); they are
+// only read, so read-only access is enough (upstream #2510).
+export const BIGQUERY_EXTRA_SCOPES: readonly string[] = [
+  "https://www.googleapis.com/auth/drive.readonly",
+];
 
 /**
  * An AuthClient that delegates to a client resolved only when it's needed, e.g. Application Default
@@ -61,7 +65,7 @@ export function createImpersonatedClient(
   return new Impersonated({
     sourceClient,
     targetPrincipal,
-    targetScopes: [CLOUD_PLATFORM_SCOPE, ...EXTRA_GOOGLE_SCOPES],
+    targetScopes: [CLOUD_PLATFORM_SCOPE, ...BIGQUERY_EXTRA_SCOPES],
   });
 }
 
@@ -105,7 +109,7 @@ export function bigQueryClientOptions(
 ): BigQueryOptions {
   const base: BigQueryOptions = {
     projectId,
-    scopes: EXTRA_GOOGLE_SCOPES,
+    scopes: [...BIGQUERY_EXTRA_SCOPES],
     // Empty string is not a valid BigQuery location; omit it so the client/job auto-detects the
     // location from the referenced tables (e.g. a runner-extract source with no location set).
     location: credentials.location || undefined,
@@ -345,37 +349,6 @@ export class BigQueryDbAdapter implements IDbAdapter {
     );
 
     return tablesMetadata;
-  }
-
-  public async search(
-    searchText: string,
-    options: { limit: number; location?: string } = { limit: 1000 },
-  ): Promise<sqlanvil.ITableMetadata[]> {
-    const location = options.location || this.bigQueryCredentials.location || "US";
-    const results = await this.execute(
-      `select table_catalog, table_schema, table_name
-       from region-${location}.INFORMATION_SCHEMA.COLUMN_FIELD_PATHS
-       where regexp_contains(table_schema, @searchText) or regexp_contains(table_name, @searchText) or regexp_contains(field_path, @searchText)
-       group by 1, 2, 3`,
-      {
-        params: {
-          searchText: `(?i)${searchText}`,
-        },
-        interactive: true,
-        rowLimit: options.limit,
-        bigquery: { location },
-      },
-    );
-    const tables = await Promise.all(
-      results.rows.map((row) =>
-        this.table({
-          database: row.table_catalog,
-          schema: row.table_schema,
-          name: row.table_name,
-        }),
-      ),
-    );
-    return tables.filter((table) => Boolean(table));
   }
 
   public async table(target: sqlanvil.ITarget): Promise<sqlanvil.ITableMetadata> {
