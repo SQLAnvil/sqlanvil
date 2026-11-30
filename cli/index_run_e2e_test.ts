@@ -193,6 +193,7 @@ select 1 as \${sqlanvil.projectConfig.vars.testVar2}
       },
       runConfig: {
         fullRefresh: false,
+        overrideProtected: false,
         tags: ["someTag", "someOtherTag"],
         actions: ["example", "someOtherAction"],
       },
@@ -327,6 +328,7 @@ SELECT 1 as id
       runConfig: {
         actions: ["test_assertion", "example_table"],
         fullRefresh: false,
+        overrideProtected: false,
       },
       warehouseState: {},
     };
@@ -825,6 +827,7 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
             runConfig: {
               actions: ["example_incremental"],
               fullRefresh: false,
+              overrideProtected: false,
             },
             actions: [
               {
