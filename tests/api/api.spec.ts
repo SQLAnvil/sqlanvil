@@ -942,6 +942,7 @@ suite("@sqlanvil/api", () => {
           tasks: [
             {
               status: sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL,
+              compiledSql: "SELECT foo FROM bar",
               metadata: {
                 bigquery: {
                   jobId: "abc",
@@ -952,6 +953,7 @@ suite("@sqlanvil/api", () => {
             },
             {
               status: sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL,
+              compiledSql: "SELECT 42",
               metadata: {},
             },
           ],
@@ -962,6 +964,7 @@ suite("@sqlanvil/api", () => {
           tasks: [
             {
               status: sqlanvil.TaskResult.ExecutionStatus.FAILED,
+              compiledSql: "SELECT bar FROM baz",
               metadata: {},
               errorMessage: "bigquery error: bad statement",
             },
@@ -1195,6 +1198,7 @@ suite("@sqlanvil/api", () => {
                 tasks: [
                   {
                     status: sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL,
+                    compiledSql: "SELECT bar FROM baz",
                     metadata: {},
                   },
                 ],
@@ -1521,6 +1525,7 @@ suite("@sqlanvil/api", () => {
             },
             tasks: [
               {
+                compiledSql: "some statement",
                 errorMessage: "Error setting metadata: Error during setMetadata",
                 metadata: {},
                 status: "FAILED",

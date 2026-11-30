@@ -776,7 +776,7 @@ export class Runner {
 
   /**
    * Executes the given task. If set, `statementOverride` is executed instead of the task's
-   * statement, and reported as its compiled SQL, so that error positions refer to what is shown.
+   * statement. Whichever runs is reported as the task's compiled SQL.
    *
    * If `dryRunValidationQuery` is also set (in dry runs, for tasks wrapped in a script creating a
    * missing dataset, which BigQuery only syntax-checks), it is dry-run right after to fully check
@@ -796,12 +796,13 @@ export class Runner {
       status: sqlanvil.TaskResult.ExecutionStatus.RUNNING,
       timing: timer.current(),
       metadata: {},
+      // What was actually sent (a statement wrapped in a script creating its missing dataset, for
+      // instance), so that the run result carries it and error positions refer to it. Set for
+      // every task that reaches execution (upstream #2514), not only when it differs.
+      compiledSql: statementOverride ?? task.statement,
     };
     parentAction.tasks.push(taskResult);
     this.notifyListeners();
-    if (statementOverride !== undefined) {
-      taskResult.compiledSql = statementOverride;
-    }
     if (options.bigquery?.dryRun && task.type === "assertion") {
       taskResult.status = sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL;
     } else if (task.type === "export") {

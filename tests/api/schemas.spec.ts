@@ -334,7 +334,7 @@ suite("schema creation", () => {
     expect(executedStatements).to.have.members([wrapped("new_ds", "CREATE TABLE a"), "OPERATION"]);
   });
 
-  test("in dry runs, wraps every action writing to a missing dataset and reports the SQL sent for wrapped tasks", async () => {
+  test("in dry runs, wraps every action writing to a missing dataset and reports the SQL sent for every task", async () => {
     const graph = sqlanvil.ExecutionGraph.create({
       projectConfig,
       runConfig: {},
@@ -365,12 +365,12 @@ suite("schema creation", () => {
     ).to.have.deep.members([
       ["a", wrapped("new_ds", "CREATE TABLE a")],
       ["b", wrapped("new_ds", "CREATE TABLE b")],
-      // sqlanvil only reports the SQL sent when it differs from the task's statement.
-      ["c", undefined],
+      // Every executed task reports the SQL sent (upstream #2514).
+      ["c", "CREATE TABLE c"],
     ]);
   });
 
-  test("in real runs, reports the SQL sent for wrapped tasks only", async () => {
+  test("in real runs, reports the SQL sent for both wrapped and unwrapped tasks", async () => {
     const graph = sqlanvil.ExecutionGraph.create({
       projectConfig,
       runConfig: {},
@@ -387,10 +387,8 @@ suite("schema creation", () => {
     expect(
       result.actions.map((action) => [action.target.name, action.tasks[0].compiledSql]),
     ).to.have.deep.members([
-      // Error positions refer to the wrapped SQL, so it's what is shown.
       ["a", wrapped("new_ds", "CREATE TABLE a")],
-      // Unwrapped tasks show their own statement, as before.
-      ["c", undefined],
+      ["c", "CREATE TABLE c"],
     ]);
   });
 

@@ -192,8 +192,8 @@ message TaskResult {
   string error_message = 2;
   Timing timing = 3;
   ExecutionMetadata metadata = 4;
-  // SQL that was executed, populated only when it differs from the task's statement (for example
-  // when wrapped in `create schema if not exists`), so that error positions refer to it.
+  // SQL that was executed, including any runtime wrapper such as a script creating the missing
+  // target dataset. Set for all tasks that reached execution (missing for skipped tasks).
   string compiled_sql = 5;
 }
 

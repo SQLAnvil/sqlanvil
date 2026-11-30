@@ -665,8 +665,9 @@ function printExecutedActionErrors(
     if (task.status !== sqlanvil.TaskResult.ExecutionStatus.FAILED) {
       return;
     }
-    // compiledSql is the SQL actually sent when it differs from the task's statement (e.g. wrapped
-    // in a script creating the missing target dataset, upstream #2408); error positions refer to it.
+    // compiledSql is the SQL actually sent (e.g. wrapped in a script creating the missing target
+    // dataset, upstream #2408); error positions refer to it. The planned statement is a fallback
+    // for results written before every task carried it (upstream #2514).
     const statement = task.compiledSql || executionAction.tasks[i]?.statement;
     if (statement) {
       statement.split("\n").forEach((line) => {
