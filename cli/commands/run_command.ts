@@ -44,7 +44,7 @@ import {
   warnAboutSetDatasetIdWithoutLocation,
 } from "sa/cli/util";
 import { ICommand, option } from "sa/cli/yargswrapper";
-import { targetStringifier } from "sa/core/targets";
+import { targetAsReadableString, targetStringifier } from "sa/core/targets";
 import { version as sqlanvilVersion } from "sa/core/version";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -58,6 +58,7 @@ interface RunArgv extends ProjectConfigArgv {
   artifacts: boolean;
   credentials: string;
   "full-refresh": boolean;
+  "override-protected": boolean;
   graph?: string;
   "include-deps"?: boolean;
   "include-dependents"?: boolean;
@@ -72,10 +73,72 @@ interface RunArgv extends ProjectConfigArgv {
 }
 
 const fullRefreshOption = option("full-refresh", {
-  describe: "Rebuild incremental tables from scratch.",
+  describe:
+    "Rebuild incremental tables from scratch, except those marked protected (see " +
+    "--override-protected).",
   type: "boolean",
   default: false,
 });
+
+// Upstream #2464.
+const overrideProtectedOption = option(
+  "override-protected",
+  {
+    describe:
+      "Also rebuild incremental tables marked protected from scratch. This deletes the data in " +
+      "every protected incremental table the run selects (narrow it with --actions or --tags), " +
+      "which can be permanent. Requires --full-refresh.",
+    type: "boolean",
+    default: false,
+  },
+  (argv) => {
+    if (argv[overrideProtectedOption.name] && !argv[fullRefreshOption.name]) {
+      throw new Error(
+        `The --${overrideProtectedOption.name} flag can only be supplied along with ` +
+          `--${fullRefreshOption.name}.`,
+      );
+    }
+  },
+);
+
+/**
+ * Warns before a run that will drop and recreate protected incremental tables that exist in the
+ * warehouse, listing them (upstream #2464).
+ */
+export function warnAboutOverrideProtectedFullRefresh(
+  executionGraph: sqlanvil.IExecutionGraph,
+  compiledTables: sqlanvil.ITable[] = [],
+) {
+  const existingTableTargets = new Set(
+    (executionGraph.warehouseState?.tables ?? [])
+      .filter((table) => table.target && table.type !== sqlanvil.TableMetadata.Type.VIEW)
+      .map((table) => targetStringifier.stringify(table.target)),
+  );
+  const protectedTargets = new Set(
+    compiledTables
+      .filter((table) => table.protected && table.target)
+      .map((table) => targetStringifier.stringify(table.target)),
+  );
+  const affectedTables = (executionGraph.actions ?? [])
+    .filter(
+      (action) =>
+        action.type === "table" &&
+        action.tableType === "incremental" &&
+        (action.tasks?.length ?? 0) > 0 &&
+        !!action.target &&
+        existingTableTargets.has(targetStringifier.stringify(action.target)) &&
+        protectedTargets.has(targetStringifier.stringify(action.target)),
+    )
+    .map((action) => `  ${targetAsReadableString(action.target)}`);
+  if (affectedTables.length === 0) {
+    return;
+  }
+  printWarning(
+    `Warning: --${fullRefreshOption.name} and --${overrideProtectedOption.name} are both set. ` +
+      `The following protected incremental tables will be dropped and recreated: \n` +
+      affectedTables.join("\n"),
+  );
+}
 
 const graphFileOption = option("graph", {
   describe:
@@ -190,6 +253,7 @@ export const runCommand: ICommand = {
     actionsOption,
     credentialsOption,
     fullRefreshOption,
+    overrideProtectedOption,
     graphFileOption,
     includeDepsOption,
     includeDependentsOption,
@@ -319,6 +383,7 @@ export const runCommand: ICommand = {
       compiledGraph,
       {
         fullRefresh: argv[fullRefreshOption.name],
+        overrideProtected: argv[overrideProtectedOption.name],
         actions: argv[actionsOption.name],
         includeDependencies: argv[includeDepsOption.name],
         includeDependents: argv[includeDependentsOption.name],
@@ -327,6 +392,10 @@ export const runCommand: ICommand = {
       },
       dbadapter,
     );
+
+    if (argv[fullRefreshOption.name] && argv[overrideProtectedOption.name]) {
+      warnAboutOverrideProtectedFullRefresh(executionGraph, compiledGraph.tables);
+    }
 
     if (buildOnly) {
       printExecutionGraph(executionGraph, isJsonOutput);

@@ -324,4 +324,19 @@ SELECT  1  as   test
       );
     });
   });
+
+  // Upstream #2464.
+  suite("run command", () => {
+    test("--override-protected without --full-refresh is rejected", async () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      await runCli("init", [projectDir, DEFAULT_DATABASE, DEFAULT_LOCATION]);
+
+      const result = await runCli("run", [projectDir, "--override-protected"]);
+
+      expect(result.exitCode).not.equals(0);
+      expect(result.stderr).contains(
+        "The --override-protected flag can only be supplied along with --full-refresh.",
+      );
+    });
+  });
 });

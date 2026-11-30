@@ -348,7 +348,8 @@ Before 1.38.0, `--json` required `--dry-run` and printed the execution graph. Sc
 | `--action-retry-limit` | number | `0` | Retry failed idempotent actions up to this many times. |
 | `--actions` | array | — | Action names or patterns to select, space- or comma-separated. A bare name matches the unqualified name (and errors if it's ambiguous), a qualified schema.name matches exactly, and \* wildcards are allowed. |
 | `--credentials` | string | `.df-credentials.json` | Path to the credentials file, relative to the project directory. An explicit --credentials beats the environment's credentials:, which beats the default. |
-| `--full-refresh` | boolean | `false` | Rebuild incremental tables from scratch. |
+| `--full-refresh` | boolean | `false` | Rebuild incremental tables from scratch, except those marked protected (see --override-protected). |
+| `--override-protected` | boolean | `false` | Also rebuild incremental tables marked protected from scratch. This deletes the data in every protected incremental table the run selects (narrow it with --actions or --tags), which can be permanent. Requires --full-refresh. |
 | `--graph` | string | — | Run a stored compiled graph (the output of compile --json) instead of compiling. What runs is exactly what was compiled, including any environment overrides baked in at compile time. |
 | `--include-deps` | boolean | — | Also select everything the selected actions depend on, transitively. Requires --actions or --tags. |
 | `--include-dependents` | boolean | — | Also select everything downstream of the selected actions, transitively. Requires --actions or --tags. |

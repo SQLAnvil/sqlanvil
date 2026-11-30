@@ -1400,3 +1400,49 @@ suite("ExecutionSql default uniqueIdGenerator", () => {
     expect(firstId).to.not.equal(secondId);
   });
 });
+
+// Upstream #2464: --full-refresh rebuilds a protected incremental table only with
+// --override-protected. Checked on every warehouse; MySQL used to ignore `protected`.
+suite("ExecutionSql protected incremental tables", () => {
+  const tableMetadata: sqlanvil.ITableMetadata = {
+    type: sqlanvil.TableMetadata.Type.TABLE,
+    fields: [{ name: "id", primitive: sqlanvil.Field.Primitive.INTEGER }],
+  };
+  const table = (isProtected: boolean): sqlanvil.ITable => ({
+    type: "incremental",
+    enumType: sqlanvil.TableType.INCREMENTAL,
+    target: { database: "db", schema: "sch", name: "inc" },
+    query: "select 1 as id",
+    incrementalQuery: "select 2 as id",
+    protected: isProtected,
+  });
+
+  for (const warehouse of ["bigquery", "postgres", "supabase", "mysql"]) {
+    const executionSql = new ExecutionSql(
+      { warehouse, defaultDatabase: "db", defaultSchema: "sch" },
+      "2.0.0",
+      () => "test_uuid",
+    );
+    const sql = (isProtected: boolean, runConfig: sqlanvil.IRunConfig) =>
+      executionSql
+        .publishTasks(table(isProtected), runConfig, tableMetadata)
+        .build()
+        .map((task) => task.statement)
+        .join("\n;\n");
+    const append = sql(false, { fullRefresh: false });
+    const rebuild = sql(false, { fullRefresh: true });
+
+    test(`${warehouse}: a full refresh appends to a protected table`, () => {
+      expect(append).to.not.equal(rebuild);
+      expect(sql(true, { fullRefresh: true })).to.equal(append);
+    });
+
+    test(`${warehouse}: a full refresh with overrideProtected rebuilds a protected table`, () => {
+      expect(sql(true, { fullRefresh: true, overrideProtected: true })).to.equal(rebuild);
+    });
+
+    test(`${warehouse}: overrideProtected without a full refresh changes nothing`, () => {
+      expect(sql(true, { fullRefresh: false, overrideProtected: true })).to.equal(append);
+    });
+  }
+});

@@ -195,7 +195,9 @@ export class MysqlExecutionSql implements IExecutionSql {
     tableMetadata?: sqlanvil.ITableMetadata,
   ): boolean {
     return (
-      !runConfig.fullRefresh &&
+      // A protected table is appended to even on a full refresh, unless --override-protected.
+      // (Before, MySQL ignored `protected`, so --full-refresh rebuilt protected tables.)
+      (!runConfig.fullRefresh || (table.protected && !runConfig.overrideProtected)) &&
       !!tableMetadata &&
       tableMetadata.type === sqlanvil.TableMetadata.Type.TABLE
     );

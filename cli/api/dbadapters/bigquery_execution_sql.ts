@@ -93,7 +93,8 @@ from ${source}`;
     tableMetadata?: sqlanvil.ITableMetadata,
   ) {
     return (
-      (!runConfig.fullRefresh || table.protected) &&
+      // A protected table is appended to even on a full refresh, unless --override-protected.
+      (!runConfig.fullRefresh || (table.protected && !runConfig.overrideProtected)) &&
       tableMetadata &&
       tableMetadata.type !== sqlanvil.TableMetadata.Type.VIEW
     );
