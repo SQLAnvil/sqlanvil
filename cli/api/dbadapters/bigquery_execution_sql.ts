@@ -1,3 +1,4 @@
+import * as crypto from "crypto";
 import * as semver from "semver";
 
 import { IExecutionSql } from "sa/cli/api/dbadapters/execution_sql";
@@ -8,14 +9,22 @@ import { CompilationSql } from "sa/core/compilation_sql";
 import { tableTypeEnumToString } from "sa/core/utils";
 import { sqlanvil } from "sa/protos/ts";
 
+const QUOTED_TOP_LEVEL_COLUMN_REGEX = /^`([^`]+)`(?:\s*\.\s*(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*))*$/;
+const UNQUOTED_TOP_LEVEL_COLUMN_REGEX =
+  /^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\.\s*(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*))*$/;
+
+// Temp table names are built from this ID, so it must not be guessable (upstream #2505).
+function generateDefaultUniqueId(): string {
+  return crypto.randomBytes(8).toString("hex");
+}
+
 export class BigQueryExecutionSql implements IExecutionSql {
   private readonly CompilationSql: CompilationSql;
 
   constructor(
     private readonly project: sqlanvil.IProjectConfig,
     private readonly sqlanvilCoreVersion: string,
-    private readonly uniqueIdGenerator: () => string = () =>
-      Math.random().toString(36).substring(2),
+    private readonly uniqueIdGenerator: () => string = generateDefaultUniqueId,
   ) {
     this.CompilationSql = new CompilationSql(project, sqlanvilCoreVersion);
   }
@@ -45,7 +54,7 @@ export class BigQueryExecutionSql implements IExecutionSql {
 
   /**
    * With `columns`, a static INSERT. Without, the column list is only known inside the
-   * onSchemaChange procedure (after its ALTERs), so the statement is built there and run with
+   * onSchemaChange script (after its ALTERs), so the statement is built there and run with
    * EXECUTE IMMEDIATE (upstream #2320).
    */
   private insertInto(target: sqlanvil.ITarget, columns: string[] | undefined, source: string) {
@@ -167,11 +176,12 @@ from ${source}`;
   }
 
   /**
-   * An incremental append with onSchemaChange FAIL / EXTEND / SYNCHRONIZE runs entirely inside a
-   * stored procedure (upstream #2320): pre-operations, the schema comparison and ALTERs, the DML
-   * (built from the column list as it is after the ALTERs) and post-operations. Before, the DML ran
-   * after the procedure with the column list read before the run, so added columns stayed NULL
-   * for the rows of that run and a SYNCHRONIZE that dropped a column failed it.
+   * An incremental append with onSchemaChange FAIL / EXTEND / SYNCHRONIZE runs as one script block
+   * (upstream #2320, a stored procedure until #2503): pre-operations, the schema comparison, the
+   * staged incremental query (#2511), the ALTERs, the DML (built from the column list as it is
+   * after the ALTERs) and post-operations. Before #2320, the DML ran after the procedure with the
+   * column list read before the run, so added columns stayed NULL for the rows of that run and a
+   * SYNCHRONIZE that dropped a column failed it.
    */
   private buildIncrementalTasks(
     table: sqlanvil.ITable,
@@ -183,11 +193,11 @@ from ${source}`;
     const tasks = new Tasks();
 
     const writesIncrementally = this.shouldWriteIncrementally(table, runConfig, tableMetadata);
-    const usesSchemaChangeProcedure =
+    const usesSchemaChangeScript =
       writesIncrementally &&
       (table.onSchemaChange ?? sqlanvil.OnSchemaChange.IGNORE) !== sqlanvil.OnSchemaChange.IGNORE;
 
-    if (!usesSchemaChangeProcedure) {
+    if (!usesSchemaChangeScript) {
       preOpTasks.forEach((statement) => tasks.add(statement));
     }
 
@@ -225,7 +235,7 @@ from ${source}`;
       }
     }
 
-    if (!usesSchemaChangeProcedure) {
+    if (!usesSchemaChangeScript) {
       postOpTasks.forEach((statement) => tasks.add(statement));
     }
 
@@ -328,8 +338,7 @@ from ${source}`;
       name: `${table.target.name}_sa_temp_${uniqueId}_empty`,
     };
 
-    const procedureName = this.createProcedureName(table.target, uniqueId);
-    const procedureBody = this.incrementalSchemaChangeBody(
+    const body = this.incrementalSchemaChangeBody(
       table,
       this.resolveTarget(table.target),
       emptyTempTableTarget,
@@ -337,37 +346,18 @@ from ${source}`;
       postOpTasks,
     );
 
-    const createProcedureSql = `CREATE OR REPLACE PROCEDURE ${procedureName}()
-OPTIONS(strict_mode=false)
-BEGIN
-${procedureBody}
-END;`;
-
-    const callProcedureSql = this.safeCallAndDropProcedure(
-      procedureName,
-      this.resolveTarget(emptyTempTableTarget),
-    );
-    tasks.add(Task.statement(createProcedureSql));
-    tasks.add(Task.statement(callProcedureSql));
-  }
-
-  private createProcedureName(target: sqlanvil.ITarget, uniqueId: string): string {
-    return this.resolveTarget({
-      ...target,
-      name: `sa_osc_${uniqueId}`,
-    });
-  }
-
-  private safeCallAndDropProcedure(procedureName: string, emptyTempTableName: string): string {
-    return `
-BEGIN
-  CALL ${procedureName}();
+    // The body runs in its own block, so that its DECLARE statements are at the start of a block
+    // even when other statements precede it in the script, and so that the empty temp table is
+    // dropped if the body fails before reaching its own cleanup. (Upstream #2503: no procedure, so
+    // nothing is created in the target dataset and nothing is left behind if the run is killed.)
+    tasks.add(
+      Task.statement(`BEGIN
+${body}
 EXCEPTION WHEN ERROR THEN
-  DROP TABLE IF EXISTS ${emptyTempTableName};
-  DROP PROCEDURE IF EXISTS ${procedureName};
+  DROP TABLE IF EXISTS ${this.resolveTarget(emptyTempTableTarget)};
   RAISE;
-END;
-DROP PROCEDURE IF EXISTS ${procedureName};`;
+END;`),
+    );
   }
 
   private createEmptyTempTableSql(emptyTempTableName: string, query: string): string {
@@ -379,10 +369,10 @@ CREATE OR REPLACE TABLE ${emptyTempTableName} AS (
 );`;
   }
 
-  // BigQuery only allows DECLARE at the start of a block, so every variable the procedure uses is
+  // BigQuery only allows DECLARE at the start of a block, so every variable the script uses is
   // declared here, ahead of the temp-table CREATE (upstream dataform-co/dataform#2307).
   // Every variable is prefixed sqlanvil_, so it can't collide with one a pre- or post-operation
-  // declares in the same procedure (upstream #2320).
+  // declares in the same script (upstream #2320).
   private declareSchemaChangeVariablesSql(table: sqlanvil.ITable): string {
     const onSchemaChange = table.onSchemaChange || sqlanvil.OnSchemaChange.IGNORE;
 
@@ -436,13 +426,13 @@ SET sqlanvil_columns_removed = (
 );`;
   }
 
-  private applySchemaChangeStrategySql(
+  private validateSchemaChangeStrategySql(
     table: sqlanvil.ITable,
     qualifiedTargetTableName: string,
   ): string {
     const onSchemaChange = table.onSchemaChange || sqlanvil.OnSchemaChange.IGNORE;
     let sql = `
--- Apply schema change strategy (${sqlanvil.OnSchemaChange[onSchemaChange]}).`;
+-- Validate schema change strategy (${sqlanvil.OnSchemaChange[onSchemaChange]}).`;
 
     switch (onSchemaChange) {
       case sqlanvil.OnSchemaChange.FAIL:
@@ -453,8 +443,7 @@ IF ARRAY_LENGTH(sqlanvil_columns_added) > 0 OR ARRAY_LENGTH(sqlanvil_columns_rem
     sqlanvil_columns_added,
     sqlanvil_columns_removed
   );
-END IF;
-`;
+END IF;`;
         break;
       case sqlanvil.OnSchemaChange.EXTEND:
         sql += `
@@ -463,16 +452,13 @@ IF ARRAY_LENGTH(sqlanvil_columns_removed) > 0 THEN
     "Column removals are not allowed when on_schema_change = 'EXTEND'. Removed columns: %T",
     sqlanvil_columns_removed
   );
-END IF;
-
-${this.alterTableAddColumnsSql(qualifiedTargetTableName)}
-`;
+END IF;`;
         break;
       case sqlanvil.OnSchemaChange.SYNCHRONIZE:
-        const uniqueKeys = table.uniqueKey || [];
+        const uniqueKeyColumnNames = this.normalizeUniqueKeyColumnNames(table.uniqueKey);
         sql += `
 SET sqlanvil_invalid_removed_columns = (
-  SELECT IFNULL(ARRAY_AGG(col), []) FROM UNNEST(sqlanvil_columns_removed) AS col WHERE col IN UNNEST(${JSON.stringify(uniqueKeys)})
+  SELECT IFNULL(ARRAY_AGG(col), []) FROM UNNEST(sqlanvil_columns_removed) AS col WHERE LOWER(col) IN UNNEST(${JSON.stringify(uniqueKeyColumnNames)})
 );
 
 IF ARRAY_LENGTH(sqlanvil_invalid_removed_columns) > 0 THEN
@@ -480,23 +466,58 @@ IF ARRAY_LENGTH(sqlanvil_invalid_removed_columns) > 0 THEN
     "Cannot drop columns %T as they are part of the unique key for table ${qualifiedTargetTableName}",
     sqlanvil_invalid_removed_columns
   );
-END IF;
+END IF;`;
+        break;
+    }
+    return sql;
+  }
 
+  private applySchemaChangesSql(
+    table: sqlanvil.ITable,
+    qualifiedTargetTableName: string,
+  ): string | undefined {
+    const onSchemaChange = table.onSchemaChange || sqlanvil.OnSchemaChange.IGNORE;
+    const comment = `-- Apply schema changes (${sqlanvil.OnSchemaChange[onSchemaChange]}).`;
+    switch (onSchemaChange) {
+      case sqlanvil.OnSchemaChange.EXTEND:
+        return `${comment}\n${this.alterTableAddColumnsSql(qualifiedTargetTableName)}`;
+      case sqlanvil.OnSchemaChange.SYNCHRONIZE:
+        return `${comment}
 IF ARRAY_LENGTH(sqlanvil_columns_removed) > 0 THEN
   EXECUTE IMMEDIATE (
     "ALTER TABLE ${qualifiedTargetTableName} " ||
     (
-      SELECT STRING_AGG(FORMAT("DROP COLUMN IF EXISTS %s", col), ", ")
+      SELECT STRING_AGG(FORMAT("DROP COLUMN IF EXISTS \`%s\`", col), ", ")
       FROM UNNEST(sqlanvil_columns_removed) AS col
     )
   );
 END IF;
 
-${this.alterTableAddColumnsSql(qualifiedTargetTableName)}
-`;
-        break;
+${this.alterTableAddColumnsSql(qualifiedTargetTableName)}`;
+      default:
+        return undefined;
     }
-    return sql;
+  }
+
+  /**
+   * Extracts lowercased top-level column names from `uniqueKey` entries (handling backticks and
+   * dotted struct paths such as `` "`My-Rec`.`sub-id`" `` -> `"my-rec"`) for case-insensitive
+   * matching against `INFORMATION_SCHEMA.COLUMNS`.
+   */
+  private normalizeUniqueKeyColumnNames(uniqueKeys?: string[] | null): string[] {
+    const normalized = (uniqueKeys || []).map((key) => {
+      const trimmed = key.trim();
+      const quotedTopLevel = QUOTED_TOP_LEVEL_COLUMN_REGEX.exec(trimmed);
+      if (quotedTopLevel) {
+        return quotedTopLevel[1].toLowerCase();
+      }
+      const unquotedTopLevel = UNQUOTED_TOP_LEVEL_COLUMN_REGEX.exec(trimmed);
+      if (unquotedTopLevel) {
+        return unquotedTopLevel[1].toLowerCase();
+      }
+      return trimmed.toLowerCase();
+    });
+    return Array.from(new Set(normalized));
   }
 
   private alterTableAddColumnsSql(qualifiedTargetTableName: string): string {
@@ -504,7 +525,7 @@ ${this.alterTableAddColumnsSql(qualifiedTargetTableName)}
   EXECUTE IMMEDIATE (
     "ALTER TABLE ${qualifiedTargetTableName} " ||
     (
-      SELECT STRING_AGG(FORMAT("ADD COLUMN IF NOT EXISTS %s %s", column_info.column_name, column_info.data_type), ", ")
+      SELECT STRING_AGG(FORMAT("ADD COLUMN IF NOT EXISTS \`%s\` %s", column_info.column_name, column_info.data_type), ", ")
       FROM UNNEST(sqlanvil_columns_added) AS column_info
     )
   );
@@ -512,8 +533,7 @@ END IF;`;
   }
 
   private prepareDynamicColumnsSql(table: sqlanvil.ITable): string {
-    let sql = `
--- Prepare dynamic column lists for DML.
+    let sql = `-- Prepare dynamic column lists for DML.
 SET sqlanvil_columns_list = (
   SELECT STRING_AGG(FORMAT("\`%s\`", column_info.column_name), ", ")
   FROM UNNEST(sqlanvil_temp_table_columns) AS column_info
@@ -548,18 +568,30 @@ DROP TABLE IF EXISTS ${emptyTempTableName};
     const query = this.getIncrementalQuery(table);
     const coreBody = [
       this.declareSchemaChangeVariablesSql(table),
+      // Create a throwaway empty table to validate the new schema.
       this.createEmptyTempTableSql(emptyTempTableName, query),
       this.compareSchemasSql(table.target, emptyTempTableTarget),
       this.cleanupSql(emptyTempTableName),
-      this.applySchemaChangeStrategySql(table, qualifiedTargetTableName),
-      this.prepareDynamicColumnsSql(table),
-      this.getIncrementalDmlStatement(table),
+      // Check that the new schema is permitted under the onSchemaChange policy.
+      this.validateSchemaChangeStrategySql(table, qualifiedTargetTableName),
+      // Before altering the real table, build a staging table holding the new rows (upstream
+      // #2511), so that a query that fails at run time stops the script before the schema change.
+      // If the insert or merge itself fails, the schema change stays applied.
+      this.withTempStagingTable(query, (stagingTable) =>
+        [
+          this.applySchemaChangesSql(table, qualifiedTargetTableName),
+          this.prepareDynamicColumnsSql(table),
+          this.getDynamicIncrementalDmlStatement(table, stagingTable),
+        ]
+          .filter((part): part is string => Boolean(part))
+          .join("\n\n"),
+      ),
     ].join("\n\n");
 
     const preOpsSql = terminateStatements(preOpTasks.map((t) => t.getStatement()));
     const postOpsSql = terminateStatements(postOpTasks.map((t) => t.getStatement()));
 
-    // Whenever user-provided operations share the procedure scope, the core body is wrapped in its
+    // Whenever user-provided operations share the block scope, the core body is wrapped in its
     // own block. This places its DECLARE statements at the start of a block when they follow
     // pre-operations, and takes the internal variables out of scope before post-operations run.
     // Post-operations are left unwrapped so that comment-only operations don't produce an empty
@@ -615,48 +647,45 @@ DROP TABLE IF EXISTS ${emptyTempTableName};
    * plain INSERT when there is no key. INSERT_OVERWRITE replaces whole partitions instead — the
    * right shape when a run recomputes a date range rather than upserting rows.
    *
-   * Without `columns` the statement runs inside the onSchemaChange procedure: the incremental
-   * query is staged in a temp table, and the DML is built from the post-ALTER column list
-   * (sqlanvil_columns_list / sqlanvil_columns_merge) and run with EXECUTE IMMEDIATE.
+   * With `columns` (onSchemaChange IGNORE) the column list is the target table's. Under the other
+   * onSchemaChange policies the statement is built by getDynamicIncrementalDmlStatement instead.
    */
-  private getIncrementalDmlStatement(table: sqlanvil.ITable, columns?: string[]): string {
+  private getIncrementalDmlStatement(table: sqlanvil.ITable, columns: string[]): string {
+    const incrementalQuery = this.getIncrementalQuery(table);
     switch (table.incrementalStrategy) {
       case sqlanvil.IncrementalStrategy.INSERT_OVERWRITE:
-        return this.withTempStagingTable(this.getIncrementalQuery(table), (stagingTable) =>
+        return this.withTempStagingTable(incrementalQuery, (stagingTable) =>
           this.insertOverwrite(table.target, columns, stagingTable, table.bigquery),
         );
       case sqlanvil.IncrementalStrategy.MERGE:
       default:
         return this.isMergeStrategy(table)
-          ? this.getMergeIncrementalDmlStatement(table, columns)
-          : this.getInsertIncrementalDmlStatement(table, columns);
+          ? this.mergeInto(
+              table.target,
+              columns,
+              `(${incrementalQuery}\n)`,
+              table.uniqueKey,
+              table.bigquery,
+            )
+          : this.insertInto(table.target, columns, `(${incrementalQuery}\n) as insertions`);
     }
   }
 
-  private getMergeIncrementalDmlStatement(table: sqlanvil.ITable, columns?: string[]): string {
-    const incrementalQuery = this.getIncrementalQuery(table);
-    if (!columns) {
-      return this.withTempStagingTable(incrementalQuery, (stagingTable) =>
-        this.mergeInto(table.target, undefined, stagingTable, table.uniqueKey, table.bigquery),
-      );
+  /**
+   * The DML run inside the onSchemaChange script: it reads the staged incremental query, and is
+   * built from the post-ALTER column list (sqlanvil_columns_list / sqlanvil_columns_merge) and run
+   * with EXECUTE IMMEDIATE.
+   */
+  private getDynamicIncrementalDmlStatement(table: sqlanvil.ITable, stagingTable: string): string {
+    switch (table.incrementalStrategy) {
+      case sqlanvil.IncrementalStrategy.INSERT_OVERWRITE:
+        return this.insertOverwrite(table.target, undefined, stagingTable, table.bigquery);
+      case sqlanvil.IncrementalStrategy.MERGE:
+      default:
+        return this.isMergeStrategy(table)
+          ? this.mergeInto(table.target, undefined, stagingTable, table.uniqueKey, table.bigquery)
+          : this.insertInto(table.target, undefined, stagingTable);
     }
-    return this.mergeInto(
-      table.target,
-      columns,
-      `(${incrementalQuery}\n)`,
-      table.uniqueKey,
-      table.bigquery,
-    );
-  }
-
-  private getInsertIncrementalDmlStatement(table: sqlanvil.ITable, columns?: string[]): string {
-    const incrementalQuery = this.getIncrementalQuery(table);
-    if (!columns) {
-      return this.withTempStagingTable(incrementalQuery, (stagingTable) =>
-        this.insertInto(table.target, undefined, stagingTable),
-      );
-    }
-    return this.insertInto(table.target, columns, `(${incrementalQuery}\n) as insertions`);
   }
 
   private escapeSqlString(str: string): string {

@@ -796,7 +796,7 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
           );
 
           // Run the incremental table in dry-run mode.
-          // sqlanvil will detect the table exists and generate the dynamic procedural SQL.
+          // sqlanvil will detect the table exists and generate the dynamic schema-change script.
           const runResult = await getProcessResult(
             execFile(nodePath, [
               cliEntryPointPath,
@@ -849,7 +849,9 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
           };
 
           expect(executionGraph).deep.equals(expectedRunResult);
-          expect(statement).to.include("CREATE OR REPLACE PROCEDURE");
+          // One script block, no stored procedure (upstream #2503).
+          expect(statement).to.match(/^BEGIN\n/);
+          expect(statement).to.not.include("PROCEDURE");
           expect(statement).to.include(
             "Column removals are not allowed when on_schema_change = 'EXTEND'.",
           );
@@ -871,7 +873,7 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
       },
     );
 
-    // Upstream #2320: the DML runs inside the schema-change procedure, after its ALTERs, so it uses
+    // Upstream #2320: the DML runs inside the schema-change script, after its ALTERs, so it uses
     // the new column list. These run the real thing against BigQuery and check the data.
     const runActions = (...actions: string[]) =>
       getProcessResult(
@@ -926,6 +928,122 @@ SELECT 2 AS id, 'new' AS field1`,
           expect((await runActions("setup_table")).exitCode).equals(0);
           const result = await runActions("example_incremental");
           expect(result.exitCode, result.stdout + result.stderr).equals(0);
+        } finally {
+          await runActions("teardown_schema");
+        }
+      },
+    );
+
+    // An assertion that fails unless the table's columns, in order, are exactly `columns`.
+    const columnsAssertion = (table: string, columns: string[]) =>
+      `config { type: "assertion", schema: "${uniqueDataset}" }
+SELECT cols FROM (
+  SELECT STRING_AGG(column_name, ',' ORDER BY ordinal_position) AS cols
+  FROM \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.projectConfig.defaultSchema}.INFORMATION_SCHEMA.COLUMNS\`
+  WHERE table_name = '${table}'
+) WHERE cols IS NULL OR cols != '${columns.join(",")}'`;
+
+    // Upstream #2498: added and dropped column names are quoted, and the SYNCHRONIZE unique-key
+    // guard matches a backticked key case-insensitively.
+    test(
+      "adds, merges and drops reserved-word and hyphenated column names and guards a backticked uniqueKey",
+      { timeout: 360000 },
+      async () => {
+        const writeIncremental = (onSchemaChange: string, query: string) =>
+          writeDefinition(
+            "quoted_columns.sqlx",
+            `config { type: "incremental", uniqueKey: ["\`My-Id\`"], onSchemaChange: "${onSchemaChange}" }
+${query}`,
+          );
+        try {
+          writeDefinition(
+            "setup_table.sqlx",
+            `config { type: "operations" }
+CREATE SCHEMA IF NOT EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.projectConfig.defaultSchema}\`;
+CREATE OR REPLACE TABLE ${qualified("quoted_columns")} AS SELECT 1 AS \`my-id\`, 'v1' AS val`,
+          );
+          expect((await runActions("setup_table")).exitCode).equals(0);
+
+          writeIncremental(
+            "EXTEND",
+            "SELECT 1 AS `my-id`, 'v2' AS val, 'ord' AS `order`, 'flex' AS `my-col`",
+          );
+          writeDefinition(
+            "check_extended.sqlx",
+            columnsAssertion("quoted_columns", ["my-id", "val", "order", "my-col"]),
+          );
+          writeDefinition(
+            "check_extended_rows.sqlx",
+            `config { type: "assertion", schema: "${uniqueDataset}" }
+SELECT * FROM ${qualified("quoted_columns")}
+WHERE NOT (\`my-id\` = 1 AND val = 'v2' AND \`order\` = 'ord' AND \`my-col\` = 'flex')
+UNION ALL
+SELECT * FROM ${qualified("quoted_columns")} WHERE (SELECT COUNT(*) FROM ${qualified("quoted_columns")}) != 1`,
+          );
+          let result = await runActions("quoted_columns");
+          expect(result.exitCode, result.stdout + result.stderr).equals(0);
+          result = await runActions("check_extended", "check_extended_rows");
+          expect(result.exitCode, result.stdout + result.stderr).equals(0);
+
+          writeIncremental("SYNCHRONIZE", "SELECT 1 AS `my-id`, 'v3' AS val");
+          writeDefinition(
+            "check_synced.sqlx",
+            columnsAssertion("quoted_columns", ["my-id", "val"]),
+          );
+          result = await runActions("quoted_columns");
+          expect(result.exitCode, result.stdout + result.stderr).equals(0);
+          result = await runActions("check_synced");
+          expect(result.exitCode, result.stdout + result.stderr).equals(0);
+
+          writeIncremental("SYNCHRONIZE", "SELECT 'v4' AS val");
+          result = await runActions("quoted_columns");
+          expect(result.exitCode).equals(1);
+          expect(result.stdout + result.stderr).to.include(
+            'Cannot drop columns ["my-id"] as they are part of the unique key',
+          );
+          result = await runActions("check_synced");
+          expect(result.exitCode, result.stdout + result.stderr).equals(0);
+        } finally {
+          await runActions("teardown_schema");
+        }
+      },
+    );
+
+    // Upstream #2511: the incremental query is staged before the ALTERs, so a query that fails at
+    // run time stops the script before the table's schema changes.
+    test(
+      "a query that fails at run time leaves the table's columns and rows untouched",
+      { timeout: 360000 },
+      async () => {
+        try {
+          expect((await runActions("setup_table")).exitCode).equals(0);
+          writeDefinition(
+            "check_untouched.sqlx",
+            columnsAssertion("example_incremental", ["id", "field1"]),
+          );
+          writeDefinition(
+            "check_untouched_rows.sqlx",
+            `config { type: "assertion", schema: "${uniqueDataset}" }
+SELECT * FROM ${qualified("example_incremental")} WHERE NOT (id = 1 AND field1 = 'old')
+UNION ALL
+SELECT * FROM ${qualified("example_incremental")} WHERE (SELECT COUNT(*) FROM ${qualified("example_incremental")}) != 1`,
+          );
+          for (const onSchemaChange of ["EXTEND", "SYNCHRONIZE"]) {
+            writeDefinition(
+              "example_incremental.sqlx",
+              `config { type: "incremental", uniqueKey: ["id"], onSchemaChange: "${onSchemaChange}" }
+SELECT 1 AS id, IF(1 = 1, ERROR('query runtime failure'), 'x') AS added_col`,
+            );
+            let result = await runActions("example_incremental");
+            expect(result.exitCode, onSchemaChange).equals(1);
+            expect(result.stdout + result.stderr, onSchemaChange).to.include(
+              "query runtime failure",
+            );
+            result = await runActions("check_untouched", "check_untouched_rows");
+            expect(result.exitCode, `${onSchemaChange}: ${result.stdout}${result.stderr}`).equals(
+              0,
+            );
+          }
         } finally {
           await runActions("teardown_schema");
         }
