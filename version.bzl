@@ -938,4 +938,76 @@ SQLANVIL_VERSION = "1.40.0"
 #     BREAKING (BigQuery): an operation without hasOutput no longer gets a missing target dataset
 #     created for it.
 #
-DF_VERSION = "3.1.8"
+# 3.1.9 reviewed (2026-11-30); 27 upstream commits past 3.1.8. Tracking issue: SQLAnvil/sqlanvil#72.
+#
+#   * #2498, #2503, #2511 BigQuery onSchemaChange: quoted ADD/DROP COLUMN names and a
+#     case-insensitive SYNCHRONIZE unique-key guard (#2498); no stored procedure, the body runs in
+#     a BEGIN ... EXCEPTION block that drops the empty temp table (#2503); the incremental query is
+#     staged before the ALTERs, so a failing query leaves the table untouched (#2511). TAKEN,
+#     applied by hand over our #2320 port; goldens match upstream's apart from the T/S aliases and
+#     sqlanvil_ names. Two live tests added (quoted columns; a failing query changes nothing).
+#
+#   * #2505 temp table IDs from crypto.randomBytes; unused IDbAdapter.search() removed. TAKEN.
+#     sqlanvil also removes the Postgres and MySQL search() and the two integration tests calling
+#     it. Postgres/MySQL accept a uniqueIdGenerator but never call it.
+#
+#   * #2510 drive.readonly instead of full Drive scope for BigQuery clients. TAKEN. Its lineage
+#     half doesn't apply (no lineage client here).
+#
+#   * #2486 format refuses files whose real path leaves the project; #2517 actions.yaml filenames
+#     and getContents resolved project-relative (no escape, no node_modules, extension checked).
+#     TAKEN. #2517's core/project_files.ts is taken whole; script actions are unchanged (their file
+#     must already be a project file).
+#
+#   * #2487 --dot escapes its strings and drops ANSI colours. TAKEN (--mermaid already escaped).
+#
+#   * #2494 run skips the whole chain below a failed action, fails actions stranded by a cycle,
+#     tolerates actions without `tasks`. TAKEN, by hand over our run.ts (prepareAllSchemas, no JiT).
+#
+#   * #2497 prune and run index actions by exact target (targetStringifier), matchCandidatePatterns.
+#     TAKEN; prune keeps our exports/imports/extracts/scripts lists.
+#
+#   * #2500 '*' wildcards. Already supported here; only the collapse of adjacent '*'s is TAKEN.
+#     There is no --output-actions here (compile takes --actions).
+#
+#   * #2504 data preparation targets finalized once. TAKEN.
+#
+#   * #2481 `fix(core)!` a field and its legacy alias set together is a compile error. TAKEN,
+#     BREAKING (decided on #72 2026-11-30). Normalizers live on ActionBuilder in
+#     core/actions/base.ts; resolvableAsActionConfigTarget moves to core/targets.ts without the
+#     Lakehouse branch. No config in the acuantia corpora sets both names.
+#   * #2499 legacy names converted for JS API configs without `type`. TAKEN.
+#
+#   * #2506 `fix(core)!` compiledGraph.targets carries the suffixed/prefixed targets and follows
+#     the compiled lists' order. TAKEN, BREAKING (decided on #72): our list adds exports, imports,
+#     extracts and scripts. Fixes prune dropping every target with a schema suffix. VS Code's ref()
+#     completion reads `targets`, so it now offers suffixed names when a suffix is set.
+#
+#   * #2488 target checks apply only to values set on the action; inline assertion names replace
+#     '.' with '_'. TAKEN, except its revert of the dataset-required check (#2461), which sqlanvil
+#     KEEPS (decided on #72): upstream's "compiles without a dataset" test is inverted here.
+#
+#   * #2508 referenced files with uppercase extensions are transpiled. TAKEN.
+#
+#   * #2514 compiledSql set for every executed task. TAKEN. This reverses the earlier choice to
+#     fill it only for wrapped tasks (#2418, #2408 notes above), which followed from declining JiT.
+#
+#   * #2464 run --full-refresh --override-protected. TAKEN on all four warehouses (decided on #72),
+#     RunConfig field 12 as upstream's. Also fixes MySQL, whose incremental check ignored
+#     `protected`, so --full-refresh rebuilt protected MySQL tables.
+#
+#   * #2477 configs.proto standalone under protoc. NOT NEEDED: our configs.proto already defines
+#     DefaultIcebergConfig and imports what it uses (checked file by file); there is no Lakehouse
+#     config. Its per-file proto_library build tests are not taken.
+#
+#   * #2495 `fix(cli)!` JiT execute limits. NOT TAKEN (JiT is declined on sight, see above).
+#   * #2407 Knowledge Catalog metadata during run (and its @google-cloud/dataplex dependency).
+#     NOT TAKEN: Google-catalog specific, beside the declined lineage feature.
+#   * #2460 Lakehouse project requirement, #2502 init --lakehouse. NOT TAKEN (no Lakehouse here).
+#   * #2491 npm staging repository with SBOMs, #2496 PR auto-assignment. NOT TAKEN (Google infra).
+#   * #2521 version bump.
+#
+#   Resolutions: `check_upstream_resolutions 3.1.9` reports nothing missing; our fast-uri ^3.1.9 is
+#   newer than upstream's ^3.1.7.
+#
+DF_VERSION = "3.1.9"
