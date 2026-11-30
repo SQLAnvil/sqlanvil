@@ -97,6 +97,27 @@ function writesToTarget(action: sqlanvil.IExecutionAction): boolean {
   }
 }
 
+const STRANDED_ACTION_ERROR_MESSAGE =
+  "Action did not run: it is part of a dependency cycle, or depends on an action that is.";
+
+/**
+ * Returns the task results of an action that is skipped before it starts: one per task, with
+ * `errorMessage` on the first. An action with no tasks gets a single result if there is a message
+ * to carry, and none otherwise.
+ */
+function skippedTaskResults(
+  action: sqlanvil.IExecutionAction,
+  errorMessage?: string,
+): sqlanvil.ITaskResult[] {
+  const status = sqlanvil.TaskResult.ExecutionStatus.SKIPPED;
+  if (!action.tasks?.length) {
+    return errorMessage ? [{ status, errorMessage }] : [];
+  }
+  return action.tasks.map((_, i) =>
+    i === 0 && errorMessage ? { status, errorMessage } : { status },
+  );
+}
+
 /** Whether the task is SQL sent to the warehouse, which can be wrapped in a script. */
 function isWarehouseStatement(task: sqlanvil.IExecutionTask): boolean {
   return task.type === "statement" || task.type === "operation";
@@ -323,6 +344,11 @@ export class Runner {
       return this.runResult;
     }
 
+    // A timed out run is cancelled too.
+    if (!this.cancelled) {
+      this.failStrandedActions();
+    }
+
     this.runResult.timing = timer.end();
 
     this.runResult.status = sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL;
@@ -339,6 +365,32 @@ export class Runner {
     }
 
     return this.runResult;
+  }
+
+  /**
+   * Fails the actions that never became executable or skippable. Compilation rejects dependency
+   * cycles, so this only happens for execution graphs that were built by hand. Without it such a
+   * run would report success while leaving these actions out of the result.
+   */
+  private failStrandedActions() {
+    if (this.pendingActions.length === 0) {
+      return;
+    }
+    const strandedActions = this.pendingActions;
+    this.pendingActions = [];
+    strandedActions.forEach((strandedAction) => {
+      this.runResult.actions.push({
+        target: strandedAction.target,
+        status: sqlanvil.ActionResult.ExecutionStatus.FAILED,
+        tasks: [
+          {
+            status: sqlanvil.TaskResult.ExecutionStatus.FAILED,
+            errorMessage: STRANDED_ACTION_ERROR_MESSAGE,
+          },
+        ],
+      });
+    });
+    this.notifyListeners();
   }
 
   private async prepareAllSchemas() {
@@ -383,7 +435,7 @@ export class Runner {
     this.pendingActions
       .filter(
         (action) =>
-          action.tasks.length > 0 &&
+          action.tasks?.length > 0 &&
           !!action.target &&
           !!action.target.schema &&
           writesToTarget(action),
@@ -431,24 +483,10 @@ export class Runner {
       this.pendingActions = [];
       const skipErrorMessage = this.skipReason || "Run cancelled before action started";
       allPendingActions.forEach((pendingAction) => {
-        let tasks: sqlanvil.ITaskResult[];
-        if (pendingAction.tasks && pendingAction.tasks.length > 0) {
-          tasks = pendingAction.tasks.map((_, i) => ({
-            status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED,
-            ...(i === 0 ? { errorMessage: skipErrorMessage } : {}),
-          }));
-        } else {
-          tasks = [
-            {
-              status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED,
-              errorMessage: skipErrorMessage,
-            },
-          ];
-        }
         this.runResult.actions.push({
           target: pendingAction.target,
           status: sqlanvil.ActionResult.ExecutionStatus.SKIPPED,
-          tasks,
+          tasks: skippedTaskResults(pendingAction, skipErrorMessage),
         });
       });
       this.notifyListeners();
@@ -492,10 +530,11 @@ export class Runner {
           this.runResult.actions.push({
             target: skippableAction.target,
             status: sqlanvil.ActionResult.ExecutionStatus.SKIPPED,
-            tasks: skippableAction.tasks.map(() => ({
-              status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED,
-            })),
+            tasks: skippedTaskResults(skippableAction),
           });
+          // A skipped action has completed too, so that the actions depending on it are skipped
+          // in turn rather than left pending forever.
+          this.executedActionTargets.add(targetStringifier.stringify(skippableAction.target));
         });
         if (skippableActions.length > 0) {
           this.notifyListeners();
@@ -523,7 +562,7 @@ export class Runner {
       tasks: [],
     };
 
-    if (action.tasks.length === 0) {
+    if (!action.tasks?.length) {
       actionResult.status = sqlanvil.ActionResult.ExecutionStatus.DISABLED;
       this.runResult.actions.push(actionResult);
       this.notifyListeners();
