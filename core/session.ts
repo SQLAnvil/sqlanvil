@@ -124,8 +124,8 @@ export class Session {
 
   /**
    * Reads a `.md` file inside the project directory (resolved relative to the caller file) and
-   * returns its contents as a string for `description` fields (upstream #2517: the path is
-   * resolved project-relative before anything is required, and only .md files are read).
+   * returns its contents as a string for `description` fields. A path that leaves the project, or
+   * a file that is not `.md`, is an error.
    */
   public getContents(filePath: string): string {
     return requireProjectMarkdownFile(utils.getCallerFile(this.rootDir), filePath, this.rootDir);
@@ -930,6 +930,7 @@ export class Session {
     return `${this.getTablePrefixWithUnderscore()}${name}`;
   }
 
+  /** @hidden */
   public finalizeTarget(target: sqlanvil.ITarget): sqlanvil.Target {
     return sqlanvil.Target.create({
       ...target,

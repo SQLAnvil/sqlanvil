@@ -268,6 +268,8 @@ export abstract class ActionBuilder<T> {
    * Normalizes the legacy config field aliases shared by all actions (`database` -> `project`,
    * `schema` -> `dataset` and `fileName` -> `filename`) on `config` in place, reporting a compile
    * error if both the modern and legacy names are specified in the same config (upstream #2481).
+   *
+   * @hidden
    */
   protected normalizeLegacyConfigAliases(config: Record<string, any>, fileName?: string) {
     if (!config) {
@@ -283,6 +285,8 @@ export abstract class ActionBuilder<T> {
    * Converts the legacy `dependencies` config field (a single dependency or an array of them) to
    * `dependencyTargets` on `config` in place, reporting a compile error if both are specified.
    * Only for actions that can have dependencies.
+   *
+   * @hidden
    */
   protected normalizeLegacyConfigDependencies(config: Record<string, any>, fileName?: string) {
     if (!config || config.dependencies === undefined) {
@@ -319,6 +323,8 @@ export abstract class ActionBuilder<T> {
    * Normalizes the legacy field aliases (`database` -> `project` and `schema` -> `dataset`) of
    * the inline `assertions` block of `config`, replacing the block with a normalized copy. Only
    * for actions that support inline assertions.
+   *
+   * @hidden
    */
   protected normalizeLegacyConfigInlineAssertions(config: Record<string, any>, fileName?: string) {
     if (!config?.assertions) {
@@ -335,6 +341,8 @@ export abstract class ActionBuilder<T> {
    * Moves the value of `legacyKey` to `modernKey` on `config` in place, reporting a compile error
    * if both keys are present. The check is on presence rather than truthiness, so an empty value
    * under either key still counts as specified.
+   *
+   * @hidden
    */
   protected resolveLegacyAlias(
     config: Record<string, any>,
