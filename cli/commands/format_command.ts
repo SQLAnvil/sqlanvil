@@ -5,6 +5,7 @@ import * as path from "path";
 import { actionsOption, projectDirMustExistOption } from "sa/cli/common_options";
 import { printError, printFormatFilesResult, printSuccess } from "sa/cli/console";
 import { ICommand, option } from "sa/cli/yargswrapper";
+import { getRealPath, isRealPathContained } from "sa/common/vm/path_utils";
 import { formatFile } from "sa/sqlx/format";
 
 const normalizeLineEndings = (text: string) => text.replace(/\r\n/g, "\n");
@@ -62,6 +63,7 @@ export const formatCommand: ICommand = {
       .flat();
 
     const isCheckMode = argv[checkOptionName];
+    const realProjectRoot = getRealPath(argv[projectDirMustExistOption.name]);
     const results: Array<{
       filename: string;
       err?: Error;
@@ -70,6 +72,10 @@ export const formatCommand: ICommand = {
       filenames.map(async (filename: string) => {
         try {
           const filePath = path.resolve(argv[projectDirMustExistOption.name], filename);
+          // Symbolic links and ".." patterns must not reach files outside the project.
+          if (!isRealPathContained(fs.realpathSync(filePath), realProjectRoot)) {
+            throw new Error(`Refusing to format file outside project directory: "${filename}"`);
+          }
           if (isCheckMode) {
             // In check mode, we don't modify files, just check if they need formatting
             const fileContent = fs.readFileSync(filePath).toString();

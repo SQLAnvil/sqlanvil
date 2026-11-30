@@ -41,6 +41,7 @@ ts_library(
     deps = [
         "//cli/api",
         "//cli/api/utils",
+        "//common/vm:vm_runner",
         "//core",
         "//protos:ts",
         "//sqlx:format",
