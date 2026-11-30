@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 2.4.1
+version: 2.4.2
 status: Approved
 owner: Ivan Histand
-updated: 2026-11-28
+updated: 2026-11-30
 language: en
 sql-dialect: duckdb
 ---
@@ -129,7 +129,7 @@ See adoption.md.
 ## 9. Versioning
 
 - Version scheme: `SQLANVIL_VERSION` in `version.bzl` is sqlanvil's own SemVer line and the published `@sqlanvil/*` version; `DF_VERSION` is the upstream Dataform release the fork is synced to, shown as metadata (`sqlanvil --version`) only.
-- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.1.8`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67).
+- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.1.9`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, and to `3.1.9` by the sync on SQLAnvil/sqlanvil#72).
 - Compatibility: the CLI requires a `@sqlanvil/core` with the same major version and at least the CLI's `major.minor.0`.
 - Breaking for the CLI: a removed or renamed command or flag, a changed exit code, or a changed field in `--json` output. Human-readable text output may change in a minor release (owner, 2026-11-22).
 - Breaking for projects: a `workflow_settings.yaml` key, an action config key or an `actions.yaml` key that is removed or changes meaning, so a project that compiled before fails or behaves differently. A new optional key is not breaking (owner, 2026-11-22).
@@ -221,3 +221,4 @@ None.
 | 2.3.1 | 2026-11-26 | E-013 closed as not a defect: FR-026 and FR-035 Edge cases no longer promise removing the unused //:version.bzl dep; no dry run (wording only) | FR-026, FR-035 |
 | 2.4.0 | 2026-11-26 | FR-042: the repository ships no scripts/update_version (DF_VERSION is set by hand), for E-016; release Boundary drops scripts/update_version; dry run T-042.1, 0 open questions, 0 dismissed by quote | FR-042, AC-042.1, T-042.1 |
 | 2.4.1 | 2026-11-28 | regression test for E-019 (T-038.9, already known-failing); FR-038 back to approved; Flow line matches AC-038.1, AC-038.8, AC-038.9; no dry run (wording only) | FR-038 |
+| 2.4.2 | 2026-11-30 | upstream 3.1.9 sync (#72): DF_VERSION tag 3.1.9; no dry run (wording only) | - |
