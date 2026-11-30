@@ -44,7 +44,7 @@ import {
   warnAboutSetDatasetIdWithoutLocation,
 } from "sa/cli/util";
 import { ICommand, option } from "sa/cli/yargswrapper";
-import { targetAsReadableString } from "sa/core/targets";
+import { targetStringifier } from "sa/core/targets";
 import { version as sqlanvilVersion } from "sa/core/version";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -85,6 +85,33 @@ const graphFileOption = option("graph", {
   type: "string",
   coerce: (rawPath?: string) => (rawPath ? actuallyResolve(rawPath) : rawPath),
 });
+
+/**
+ * Prints each finished action once. Actions are keyed by their exact target (upstream #2497):
+ * two targets with the same readable name were printed with each other's action type.
+ */
+export function createExecutedGraphPrinter(
+  actionsByTarget: ReadonlyMap<string, sqlanvil.IExecutionAction>,
+  dryRun?: boolean,
+): (executedGraph: sqlanvil.IRunResult) => void {
+  const alreadyPrintedActions = new Set<string>();
+  return (executedGraph: sqlanvil.IRunResult) => {
+    for (const executedAction of executedGraph.actions || []) {
+      if (
+        executedAction.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING ||
+        !executedAction.target
+      ) {
+        continue;
+      }
+      const targetKey = targetStringifier.stringify(executedAction.target);
+      if (alreadyPrintedActions.has(targetKey)) {
+        continue;
+      }
+      printExecutedAction(executedAction, actionsByTarget.get(targetKey), dryRun);
+      alreadyPrintedActions.add(targetKey);
+    }
+  };
+}
 
 // Deliberately separate from --timeout, which is and stays compile-only (upstream #2247/#2256).
 const executionTimeoutOption = option("execution-timeout", {
@@ -344,12 +371,14 @@ export const runCommand: ICommand = {
       bigqueryOptions = { ...bigqueryOptions, labels: argv[bigqueryJobLabelsOption.name] };
     }
 
-    const actionsByName = new Map<string, sqlanvil.IExecutionAction>();
+    const actionsByTarget = new Map<string, sqlanvil.IExecutionAction>();
     executionGraph.actions.forEach((action) => {
-      actionsByName.set(targetAsReadableString(action.target), action);
+      if (action.target) {
+        actionsByTarget.set(targetStringifier.stringify(action.target), action);
+      }
     });
 
-    if (actionsByName.size === 0) {
+    if (actionsByTarget.size === 0) {
       if (isJsonOutput) {
         print(
           prettyJsonStringify({
@@ -404,26 +433,7 @@ export const runCommand: ICommand = {
       runner.cancel();
     });
 
-    const alreadyPrintedActions = new Set<string>();
-
-    const printExecutedGraph = (executedGraph: sqlanvil.IRunResult) => {
-      executedGraph.actions
-        .filter(
-          (actionResult) => actionResult.status !== sqlanvil.ActionResult.ExecutionStatus.RUNNING,
-        )
-        .filter(
-          (executedAction) =>
-            !alreadyPrintedActions.has(targetAsReadableString(executedAction.target)),
-        )
-        .forEach((executedAction) => {
-          printExecutedAction(
-            executedAction,
-            actionsByName.get(targetAsReadableString(executedAction.target)),
-            argv[dryRunOptionName],
-          );
-          alreadyPrintedActions.add(targetAsReadableString(executedAction.target));
-        });
-    };
+    const printExecutedGraph = createExecutedGraphPrinter(actionsByTarget, argv[dryRunOptionName]);
 
     if (!isJsonOutput) {
       runner.onChange(printExecutedGraph);
