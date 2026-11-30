@@ -696,38 +696,38 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
     // new format.
     if (unverifiedConfig.type) {
       delete unverifiedConfig.type;
-      this.normalizeLegacyConfigDependencies(unverifiedConfig);
-      this.normalizeLegacyConfigAliases(unverifiedConfig);
-      this.normalizeLegacyConfigInlineAssertions(unverifiedConfig);
-      if (unverifiedConfig.columns) {
-        unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(
-          unverifiedConfig.columns,
-        );
-      }
-      unverifiedConfig =
-        LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
-      unverifiedConfig =
-        LegacyConfigConverter.insertLegacyBigQueryOptionsToConfigProto(unverifiedConfig);
-      if (unverifiedConfig.bigquery) {
-        checkExcessProperties(
-          (e: Error) => {
-            throw e;
-          },
-          unverifiedConfig.bigquery,
-          strictKeysOf<ILegacyBigQueryOptions>()([
-            "partitionBy",
-            "clusterBy",
-            "updatePartitionFilter",
-            "labels",
-            "partitionExpirationDays",
-            "requirePartitionFilter",
-            "additionalOptions",
-            "incrementalPredicates",
-            "iceberg",
-          ]),
-          "BigQuery table config",
-        );
-      }
+    }
+    // Legacy fields are converted to the new format whether or not "type" is set, as it is
+    // optional in the JS API (upstream #2499). These are no-ops for configs in the new format.
+    this.normalizeLegacyConfigDependencies(unverifiedConfig);
+    this.normalizeLegacyConfigAliases(unverifiedConfig);
+    this.normalizeLegacyConfigInlineAssertions(unverifiedConfig);
+    if (unverifiedConfig.columns) {
+      unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
+    }
+    unverifiedConfig =
+      LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
+    unverifiedConfig =
+      LegacyConfigConverter.insertLegacyBigQueryOptionsToConfigProto(unverifiedConfig);
+    if (unverifiedConfig.bigquery) {
+      checkExcessProperties(
+        (e: Error) => {
+          throw e;
+        },
+        unverifiedConfig.bigquery,
+        strictKeysOf<ILegacyBigQueryOptions>()([
+          "partitionBy",
+          "clusterBy",
+          "updatePartitionFilter",
+          "labels",
+          "partitionExpirationDays",
+          "requirePartitionFilter",
+          "additionalOptions",
+          "incrementalPredicates",
+          "iceberg",
+        ]),
+        "BigQuery table config",
+      );
     }
     if (unverifiedConfig.iceberg) {
       if (

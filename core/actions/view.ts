@@ -652,54 +652,54 @@ export class View extends ActionBuilder<sqlanvil.Table> {
     // The "type" field only exists on legacy view configs. Here we convert them to the new format.
     if (unverifiedConfig.type) {
       delete unverifiedConfig.type;
-      this.normalizeLegacyConfigDependencies(unverifiedConfig);
-      this.normalizeLegacyConfigAliases(unverifiedConfig);
-      this.normalizeLegacyConfigInlineAssertions(unverifiedConfig);
-      if (unverifiedConfig.columns) {
-        unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(
-          unverifiedConfig.columns,
-        );
+    }
+    // Legacy fields are converted to the new format whether or not "type" is set, as it is
+    // optional in the JS API (upstream #2499). These are no-ops for configs in the new format.
+    this.normalizeLegacyConfigDependencies(unverifiedConfig);
+    this.normalizeLegacyConfigAliases(unverifiedConfig);
+    this.normalizeLegacyConfigInlineAssertions(unverifiedConfig);
+    if (unverifiedConfig.columns) {
+      unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
+    }
+    unverifiedConfig =
+      LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
+    if (unverifiedConfig?.bigquery) {
+      checkExcessProperties(
+        (e: Error) => {
+          throw e;
+        },
+        unverifiedConfig.bigquery,
+        strictKeysOf<ILegacyViewBigqueryConfig>()([
+          "labels",
+          "additionalOptions",
+          "partitionBy",
+          "clusterBy",
+        ]),
+        "BigQuery view config",
+      );
+      // Shallow-clone before the delete-loop below so we don't mutate a caller-shared object
+      // (`publish("v1", shared); publish("v2", shared)` must not strip v2's bigquery block).
+      // Upstream #2260 fixed this in LegacyConfigConverter but not here; upstream #2273 (our
+      // #2267) later added the same clone at this spot.
+      unverifiedConfig.bigquery = { ...unverifiedConfig.bigquery };
+      if (!!unverifiedConfig.bigquery.labels) {
+        unverifiedConfig.labels = unverifiedConfig.bigquery.labels;
+        delete unverifiedConfig.bigquery.labels;
       }
-      unverifiedConfig =
-        LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
-      if (unverifiedConfig?.bigquery) {
-        checkExcessProperties(
-          (e: Error) => {
-            throw e;
-          },
-          unverifiedConfig.bigquery,
-          strictKeysOf<ILegacyViewBigqueryConfig>()([
-            "labels",
-            "additionalOptions",
-            "partitionBy",
-            "clusterBy",
-          ]),
-          "BigQuery view config",
-        );
-        // Shallow-clone before the delete-loop below so we don't mutate a caller-shared object
-        // (`publish("v1", shared); publish("v2", shared)` must not strip v2's bigquery block).
-        // Upstream #2260 fixed this in LegacyConfigConverter but not here; upstream #2273 (our
-        // #2267) later added the same clone at this spot.
-        unverifiedConfig.bigquery = { ...unverifiedConfig.bigquery };
-        if (!!unverifiedConfig.bigquery.labels) {
-          unverifiedConfig.labels = unverifiedConfig.bigquery.labels;
-          delete unverifiedConfig.bigquery.labels;
-        }
-        if (!!unverifiedConfig.bigquery.additionalOptions) {
-          unverifiedConfig.additionalOptions = unverifiedConfig.bigquery.additionalOptions;
-          delete unverifiedConfig.bigquery.additionalOptions;
-        }
-        if (!!unverifiedConfig.bigquery.partitionBy) {
-          unverifiedConfig.partitionBy = unverifiedConfig.bigquery.partitionBy;
-          delete unverifiedConfig.bigquery.partitionBy;
-        }
-        if (!!unverifiedConfig.bigquery.clusterBy) {
-          unverifiedConfig.clusterBy = unverifiedConfig.bigquery.clusterBy;
-          delete unverifiedConfig.bigquery.clusterBy;
-        }
-        if (Object.keys(unverifiedConfig.bigquery).length === 0) {
-          delete unverifiedConfig.bigquery;
-        }
+      if (!!unverifiedConfig.bigquery.additionalOptions) {
+        unverifiedConfig.additionalOptions = unverifiedConfig.bigquery.additionalOptions;
+        delete unverifiedConfig.bigquery.additionalOptions;
+      }
+      if (!!unverifiedConfig.bigquery.partitionBy) {
+        unverifiedConfig.partitionBy = unverifiedConfig.bigquery.partitionBy;
+        delete unverifiedConfig.bigquery.partitionBy;
+      }
+      if (!!unverifiedConfig.bigquery.clusterBy) {
+        unverifiedConfig.clusterBy = unverifiedConfig.bigquery.clusterBy;
+        delete unverifiedConfig.bigquery.clusterBy;
+      }
+      if (Object.keys(unverifiedConfig.bigquery).length === 0) {
+        delete unverifiedConfig.bigquery;
       }
     }
 

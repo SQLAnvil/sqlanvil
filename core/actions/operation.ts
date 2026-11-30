@@ -423,13 +423,13 @@ export class Operation extends ActionBuilder<sqlanvil.Operation> {
     // The "type" field only exists on legacy view configs. Here we convert them to the new format.
     if (unverifiedConfig.type) {
       delete unverifiedConfig.type;
-      this.normalizeLegacyConfigDependencies(unverifiedConfig);
-      this.normalizeLegacyConfigAliases(unverifiedConfig);
-      if (unverifiedConfig.columns) {
-        unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(
-          unverifiedConfig.columns,
-        );
-      }
+    }
+    // Legacy fields are converted to the new format whether or not "type" is set, as it is
+    // optional in the JS API (upstream #2499). These are no-ops for configs in the new format.
+    this.normalizeLegacyConfigDependencies(unverifiedConfig);
+    this.normalizeLegacyConfigAliases(unverifiedConfig);
+    if (unverifiedConfig.columns) {
+      unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
     }
     return verifyObjectMatchesProto(
       sqlanvil.ActionConfig.OperationConfig,
