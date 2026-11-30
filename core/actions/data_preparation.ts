@@ -135,7 +135,7 @@ export class DataPreparation extends ActionBuilder<sqlanvil.DataPreparation> {
       sqlanvil.Target.create({ ...this.proto.target, database }),
       this.session.projectConfig,
       this.proto.fileName,
-      { validateTarget: true },
+      { validateTarget: true, validateFields: ["database"] },
     );
     return this;
   }
@@ -145,7 +145,7 @@ export class DataPreparation extends ActionBuilder<sqlanvil.DataPreparation> {
       sqlanvil.Target.create({ ...this.proto.target, schema }),
       this.session.projectConfig,
       this.proto.fileName,
-      { validateTarget: true },
+      { validateTarget: true, validateFields: ["schema"] },
     );
     return this;
   }

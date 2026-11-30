@@ -131,6 +131,8 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
     const target = actionConfigToCompiledGraphTarget(config);
     this.proto.target = this.applySessionToTarget(target, session.projectConfig, config.filename, {
       validateTarget: true,
+      // `project` and `dataset` are validated by `.database()` and `.schema()` below.
+      validateFields: ["name"],
       useDefaultAssertionDataset: true,
     });
     this.proto.canonicalTarget = this.applySessionToTarget(
@@ -288,7 +290,7 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
       sqlanvil.Target.create({ ...this.proto.target, database }),
       this.session.projectConfig,
       this.proto.fileName,
-      { validateTarget: true, useDefaultAssertionDataset: true },
+      { validateTarget: true, validateFields: ["database"], useDefaultAssertionDataset: true },
     );
     return this;
   }
@@ -306,7 +308,7 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
       sqlanvil.Target.create({ ...this.proto.target, schema }),
       this.session.projectConfig,
       this.proto.fileName,
-      { validateTarget: true, useDefaultAssertionDataset: true },
+      { validateTarget: true, validateFields: ["schema"], useDefaultAssertionDataset: true },
     );
     return this;
   }
@@ -329,6 +331,21 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
   /** @hidden */
   public setName(name: string) {
     this.proto.target = sqlanvil.Target.create({ ...this.proto.target, name });
+  }
+
+  /** @hidden */
+  public setDatabase(database: string) {
+    this.proto.target = sqlanvil.Target.create({ ...this.proto.target, database });
+    this.proto.canonicalTarget = sqlanvil.Target.create({
+      ...this.proto.canonicalTarget,
+      database,
+    });
+  }
+
+  /** @hidden */
+  public setSchema(schema: string) {
+    this.proto.target = sqlanvil.Target.create({ ...this.proto.target, schema });
+    this.proto.canonicalTarget = sqlanvil.Target.create({ ...this.proto.canonicalTarget, schema });
   }
 
   /** @hidden */

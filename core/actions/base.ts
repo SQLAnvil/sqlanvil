@@ -6,6 +6,9 @@ import {
 } from "sa/core/targets";
 import { sqlanvil } from "sa/protos/ts";
 
+/** A field of an action target that `ActionBuilder.applySessionToTarget` can validate. */
+export type TargetField = "name" | "schema" | "database";
+
 function legacyAliasConflictMessage(legacyKey: string, modernKey: string) {
   return (
     `'${legacyKey}' is a legacy alias for '${modernKey}'; cannot specify both at the same time. ` +
@@ -44,6 +47,12 @@ export abstract class ActionBuilder<T> {
     fileName?: string,
     options?: {
       validateTarget?: boolean;
+      /**
+       * The fields of `targetFromConfig` to validate; all of them by default. Setters that change a
+       * single field of an already resolved target (`.database()`, `.schema()`) validate only that
+       * field, so that each value is checked once and resolved defaults are not checked at all.
+       */
+      validateFields?: TargetField[];
       useDefaultAssertionDataset?: boolean;
     },
   ): sqlanvil.Target {
@@ -56,8 +65,11 @@ export abstract class ActionBuilder<T> {
       database: targetFromConfig.database || projectConfig.defaultDatabase || undefined,
     });
     if (options?.validateTarget) {
-      // The resolved target, so a default from workflow_settings.yaml is checked too (upstream #2461).
-      this.validateTarget(target, fileName);
+      // Only values set on the action are checked (upstream #2488), so a '.' in defaultProject or
+      // defaultDataset compiles as it did before 3.1.6. A missing dataset is still a compile error
+      // (Session.checkActionTargetsHaveDataset, upstream #2461), which upstream #2488 reverted
+      // and sqlanvil keeps.
+      this.validateTarget(targetFromConfig, target, fileName, options.validateFields);
     }
     return target;
   }
@@ -103,14 +115,16 @@ export abstract class ActionBuilder<T> {
     this.resolveLegacyInlineAssertionsAliases(assertionsConfig, proto.fileName);
     this.inlineAssertionsProject = assertionsConfig.project || undefined;
     // Precedence: action-level assertion project, then the project of the parent action (which
-    // itself falls back to the default project).
-    const project = this.inlineAssertionsProject || proto.target.database || undefined;
+    // itself falls back to the default project). Only an explicitly configured project or dataset
+    // is passed in the assertion config, so that inherited values are not validated again as if
+    // they were set on the assertion (upstream #2488).
+    const inheritedProject = !this.inlineAssertionsProject
+      ? proto.target.database || undefined
+      : undefined;
     this.inlineAssertionsDataset = assertionsConfig.dataset || undefined;
-    const dataset =
-      this.inlineAssertionsDataset ||
-      this.session.projectConfig.assertionSchema ||
-      proto.target.schema ||
-      undefined;
+    const inheritedDataset = !this.inlineAssertionsDataset
+      ? this.session.projectConfig.assertionSchema || proto.target.schema || undefined
+      : undefined;
     if (uniqueKeys) {
       uniqueKeys.forEach(({ uniqueKey }, index) => {
         const uniqueKeyAssertion = this.session
@@ -118,13 +132,19 @@ export abstract class ActionBuilder<T> {
             this.inlineAssertionName(proto.target, `assertions_uniqueKey_${index}`),
             sqlanvil.ActionConfig.AssertionConfig.create({
               filename: proto.fileName,
-              project,
-              dataset,
+              project: this.inlineAssertionsProject,
+              dataset: this.inlineAssertionsDataset,
             }),
           )
           .query((ctx) =>
             this.session.compilationSql().indexAssertion(ctx.ref(proto.target), uniqueKey),
           );
+        if (inheritedProject) {
+          uniqueKeyAssertion.setDatabase(inheritedProject);
+        }
+        if (inheritedDataset) {
+          uniqueKeyAssertion.setSchema(inheritedDataset);
+        }
         if (proto.tags) {
           uniqueKeyAssertion.tags(proto.tags);
         }
@@ -151,8 +171,8 @@ export abstract class ActionBuilder<T> {
           this.inlineAssertionName(proto.target, "assertions_rowConditions"),
           sqlanvil.ActionConfig.AssertionConfig.create({
             filename: proto.fileName,
-            project,
-            dataset,
+            project: this.inlineAssertionsProject,
+            dataset: this.inlineAssertionsDataset,
           }),
         )
         .query((ctx) =>
@@ -160,6 +180,12 @@ export abstract class ActionBuilder<T> {
             .compilationSql()
             .rowConditionsAssertion(ctx.ref(proto.target), mergedRowConditions),
         );
+      if (inheritedProject) {
+        this.rowConditionsAssertion.setDatabase(inheritedProject);
+      }
+      if (inheritedDataset) {
+        this.rowConditionsAssertion.setSchema(inheritedDataset);
+      }
       this.rowConditionsAssertion.setParentAction(sqlanvil.Target.create(proto.target));
       if (proto.disabled) {
         this.rowConditionsAssertion.disabled();
@@ -214,7 +240,12 @@ export abstract class ActionBuilder<T> {
     const assertionPrefix = !!this.session.projectConfig.builtinAssertionNamePrefix
       ? `${this.session.projectConfig.builtinAssertionNamePrefix}_`
       : "";
-    return `${assertionPrefix}${parentTarget.schema}_${parentTarget.name}_${suffix}`;
+    // The name embeds the dataset of the parent action, which can contain '.' when it comes from
+    // `defaultDataset`. Action names cannot contain '.', so it is replaced with '_' (upstream #2488).
+    return `${assertionPrefix}${parentTarget.schema}_${parentTarget.name}_${suffix}`.replace(
+      /\./g,
+      "_",
+    );
   }
 
   /**
@@ -335,22 +366,40 @@ export abstract class ActionBuilder<T> {
     this.resolveLegacyAlias(assertionsConfig, "schema", "dataset", fileName, "assertions.");
   }
 
-  private validateTarget(target: sqlanvil.Target, fileName: string) {
-    if (target.name.includes(".")) {
+  /**
+   * Validates an action target.
+   *
+   * All checks only apply to values set explicitly on the action (in its config, or through
+   * `.database()` / `.schema()`). Defaults from workflow settings (`defaultProject`,
+   * `defaultDataset`, `defaultAssertionDataset`) are not checked here (upstream #2488).
+   *
+   * Errors are always reported against the resolved target.
+   */
+  private validateTarget(
+    targetFromConfig: sqlanvil.Target,
+    target: sqlanvil.Target,
+    fileName: string,
+    fields: TargetField[] = ["name", "schema", "database"],
+  ) {
+    if (fields.includes("name") && (targetFromConfig.name || "").includes(".")) {
       this.session.compileError(
         new Error("Action target names cannot include '.'"),
         fileName,
         target,
       );
     }
-    if (target.schema.includes(".")) {
+    if (fields.includes("schema") && (targetFromConfig.schema || "").includes(".")) {
       this.session.compileError(
         new Error("Action target datasets cannot include '.'"),
         fileName,
         target,
       );
     }
-    if (hasInvalidProjectColonUsage(target.database)) {
+    if (!fields.includes("database")) {
+      return;
+    }
+    const project = targetFromConfig.database || "";
+    if (hasInvalidProjectColonUsage(project)) {
       this.session.compileError(
         new Error(
           "Action target projects with ':' must follow '<domain>:<project>' with non-empty segments",
@@ -361,7 +410,7 @@ export abstract class ActionBuilder<T> {
       return;
     }
     // A domain-scoped project (`example.com:my-project`) has dots in its domain part only.
-    if (stripProjectDomainPrefix(target.database).includes(".")) {
+    if (stripProjectDomainPrefix(project).includes(".")) {
       this.session.compileError(
         new Error("Action target projects cannot include '.'"),
         fileName,

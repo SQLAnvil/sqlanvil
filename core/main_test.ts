@@ -476,9 +476,9 @@ actions:
           .map(({ message }) => message)
           .sort(),
       ).deep.equals([
+        // Each invalid value is reported once (upstream #2488): the name of the table, and the
+        // name and dataset of the operation.
         `Action target datasets cannot include '.'`,
-        `Action target datasets cannot include '.'`,
-        `Action target names cannot include '.'`,
         `Action target names cannot include '.'`,
         `Action target names cannot include '.'`,
       ]);
