@@ -16,6 +16,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: "sh .prd-toolkit/prd lint --ci docs/prd/sqlanvil"
       - run: "sh .prd-toolkit/prd hooks check --ci docs/prd/sqlanvil"
+      - run: "sh .prd-toolkit/prd links check --ci docs/prd/sqlanvil"
 
   prd-trace:
     runs-on: ubuntu-latest
