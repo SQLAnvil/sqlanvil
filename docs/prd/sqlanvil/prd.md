@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 2.4.2
+version: 2.4.3
 status: Approved
 owner: Ivan Histand
-updated: 2026-11-30
+updated: 2026-12-01
 language: en
 sql-dialect: duckdb
 ---
@@ -222,3 +222,4 @@ None.
 | 2.4.0 | 2026-11-26 | FR-042: the repository ships no scripts/update_version (DF_VERSION is set by hand), for E-016; release Boundary drops scripts/update_version; dry run T-042.1, 0 open questions, 0 dismissed by quote | FR-042, AC-042.1, T-042.1 |
 | 2.4.1 | 2026-11-28 | regression test for E-019 (T-038.9, already known-failing); FR-038 back to approved; Flow line matches AC-038.1, AC-038.8, AC-038.9; no dry run (wording only) | FR-038 |
 | 2.4.2 | 2026-11-30 | upstream 3.1.9 sync (#72): DF_VERSION tag 3.1.9; no dry run (wording only) | - |
+| 2.4.3 | 2026-12-01 | runbook step 5 Check corrected for E-021: compares the tag GitHub marks Latest with SQLANVIL_VERSION instead of gh release view vX.Y.Z --json isLatest; no dry run (runbook only) | - |

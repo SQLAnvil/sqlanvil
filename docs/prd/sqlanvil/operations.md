@@ -32,7 +32,7 @@ a version number is never reused.
    Check: the owner reports that `npm view @sqlanvil/cli@X.Y.Z version --prefer-online` prints the version
 5. Tag and create the GitHub release (actor: agent) (env: npm)
    Run: `./scripts/release_github`
-   Check: `gh release view vX.Y.Z --repo SQLAnvil/sqlanvil --json isLatest --jq .isLatest` prints `true`
+   Check: `test "$(gh api repos/SQLAnvil/sqlanvil/releases/latest --jq .tag_name)" = "v$(sed -n 's/^SQLANVIL_VERSION = "\(.*\)"$/\1/p' version.bzl)" && echo latest` prints `latest`
 6. Release sync (actor: human) (env: npm)
    Do: update the five places that move with every release (sqlanvil-com docs, `AGENTS.md` version pins, SQLAnvil/agent-skills, the sqlanvil-toolkit plugin, SQLAnvil Cloud's pins), per `npm_publishing.md` §3.6
    Check: the owner reports each of the five is done
