@@ -5,7 +5,7 @@ This folder is the living PRD for **sqlanvil**: the requirements that say what i
 step with the code. The code implements this PRD, and a change in behaviour starts here, not in
 the code. It is maintained with prd-toolkit, a Claude Code plugin (see [../README.md](../README.md) to set it up).
 
-Version 2.4.3 · Approved · Owner: Ivan Histand · Updated 2026-12-01
+Version 2.4.4 · Approved · Owner: Ivan Histand · Updated 2026-12-02
 
 ## What this PRD covers
 

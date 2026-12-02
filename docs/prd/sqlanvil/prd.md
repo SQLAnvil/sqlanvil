@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 2.4.3
+version: 2.4.4
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-01
+updated: 2026-12-02
 language: en
 sql-dialect: duckdb
 ---
@@ -223,3 +223,4 @@ None.
 | 2.4.1 | 2026-11-28 | regression test for E-019 (T-038.9, already known-failing); FR-038 back to approved; Flow line matches AC-038.1, AC-038.8, AC-038.9; no dry run (wording only) | FR-038 |
 | 2.4.2 | 2026-11-30 | upstream 3.1.9 sync (#72): DF_VERSION tag 3.1.9; no dry run (wording only) | - |
 | 2.4.3 | 2026-12-01 | runbook step 5 Check corrected for E-021: compares the tag GitHub marks Latest with SQLANVIL_VERSION instead of gh release view vX.Y.Z --json isLatest; no dry run (runbook only) | - |
+| 2.4.4 | 2026-12-02 | testing.md Layout states the import order of a test file for E-022 (the eslint ordered-imports rule); no dry run (wording only) | - |
