@@ -2,9 +2,9 @@
 // (FR-034; test-cases/release.yaml T-034.1).
 
 import { expect } from "chai";
+import { binary, childEnv, fileLines, run, runfilesRoot, versions, withTemp } from "./helpers";
 
 import { suite, test } from "sa/testing";
-import { binary, childEnv, fileLines, run, runfilesRoot, versions, withTemp } from "./helpers";
 
 suite("release cli bin", () => {
   test("@prd T-034.1 cli:bin --version prints sqlanvil SV (Dataform core DV)", async () => {

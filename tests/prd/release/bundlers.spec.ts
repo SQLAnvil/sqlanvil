@@ -3,10 +3,10 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
+import { childEnv, run, runfile, runfilesRoot, source, withTemp, workspaceRoot, writeFile } from "./helpers";
 import * as path from "path";
 
 import { nodePath, suite, test } from "sa/testing";
-import { childEnv, run, runfile, runfilesRoot, source, withTemp, workspaceRoot, writeFile } from "./helpers";
 
 function rollupBin(): string {
   const pkgDir = runfile("node_modules/rollup");

@@ -1,10 +1,6 @@
 // FR-041 AC-041.4 (test-cases/release.yaml T-041.4).
 
 import { expect } from "chai";
-import * as fs from "fs";
-import * as path from "path";
-
-import { suite, test } from "sa/testing";
 import {
   DOCS_TIMEOUT_MILLIS,
   fileLines,
@@ -13,6 +9,10 @@ import {
   withTemp,
   writeFile,
 } from "./docs_helpers";
+import * as fs from "fs";
+import * as path from "path";
+
+import { suite, test } from "sa/testing";
 
 /**
  * Adds an @hidden tag to the doc comment of `export class Notebook` in the given file, keeping the

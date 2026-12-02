@@ -5,9 +5,8 @@
 
 import { execFileSync } from "child_process";
 import * as fs from "fs";
-import * as path from "path";
-
 import { childEnv, fileLines, ProcessResult, run, workspaceRoot, writeFile } from "./helpers";
+import * as path from "path";
 
 export const WN_LINES = [
   "# What's new",

@@ -3,10 +3,8 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
-import * as path from "path";
-
-import { suite, test } from "sa/testing";
 import { fileLines, withTemp, writeFile } from "./helpers";
+import * as path from "path";
 import {
   GhCall,
   ghCalls,
@@ -21,6 +19,8 @@ import {
   WN_LINES,
   writeGhStub,
 } from "./script_repo";
+
+import { suite, test } from "sa/testing";
 
 const TITLE = "Title   : v9.8.7 — Test headline with `code`";
 

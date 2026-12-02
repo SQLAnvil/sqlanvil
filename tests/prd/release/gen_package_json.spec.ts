@@ -3,10 +3,10 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
+import { binary, childEnv, ProcessResult, run, withTemp, writeFile } from "./helpers";
 import * as path from "path";
 
 import { suite, test } from "sa/testing";
-import { binary, childEnv, ProcessResult, run, withTemp, writeFile } from "./helpers";
 
 async function generate(T: string, argv: string[]): Promise<ProcessResult> {
   // T in an argv entry stands for the case's temporary directory.

@@ -3,9 +3,6 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
-import * as path from "path";
-
-import { suite, test } from "sa/testing";
 import {
   allPaths,
   childEnv,
@@ -18,6 +15,9 @@ import {
   workspaceRoot,
   writeFile,
 } from "./helpers";
+import * as path from "path";
+
+import { suite, test } from "sa/testing";
 
 function copyScript(dest: string) {
   writeFile(dest, fs.readFileSync(path.join(workspaceRoot(), "scripts", "regenerate_docs")));

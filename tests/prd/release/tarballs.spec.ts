@@ -3,12 +3,12 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
+import { fileLines, licenseHeader, run, runfile, source, versions, withTemp, writeFile } from "./helpers";
 import * as nodeModule from "module";
 import * as path from "path";
+import { CLI_TAR, CORE_TAR, entry, extractTarGz, manifest, readTarGz, SAMPLE_TAR } from "./tar";
 
 import { nodePath, suite, test } from "sa/testing";
-import { fileLines, licenseHeader, run, runfile, source, versions, withTemp, writeFile } from "./helpers";
-import { CLI_TAR, CORE_TAR, entry, extractTarGz, manifest, readTarGz, SAMPLE_TAR } from "./tar";
 
 function byteOrder(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));

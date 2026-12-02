@@ -3,11 +3,10 @@
 
 import { expect } from "chai";
 import * as fs from "fs";
+import { workspaceRoot } from "./helpers";
 import * as path from "path";
 
 import { suite, test } from "sa/testing";
-
-import { workspaceRoot } from "./helpers";
 
 /** Whether anything (a file, a directory or a link, dangling or not) is at `p`. */
 function somethingAt(p: string): boolean {
