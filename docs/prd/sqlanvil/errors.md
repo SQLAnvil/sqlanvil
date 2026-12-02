@@ -281,3 +281,17 @@ Explanation: What ran: the 1.41.0 release deploy, whose step 5 creates the GitHu
 Diagnosis: Deploy run 20261130T224740Z-all, step 5: Run `./scripts/release_github` exited 0 and printed `Done: https://github.com/SQLAnvil/sqlanvil/releases/tag/v1.41.0`; its Check `gh release view vX.Y.Z --repo SQLAnvil/sqlanvil --json isLatest --jq .isLatest` exited 1 with `Unknown JSON field: "isLatest"` (gh 2.106.0; the fields it lists hold no isLatest), where operations.md step 5 expects it to print `true`. Root cause: the Check in operations.md step 5 is wrong in two ways: (1) `gh release view --json` has no isLatest field; (2) it names the literal tag `vX.Y.Z`, which prd_deploy runs as written: `gh release view vX.Y.Z --repo SQLAnvil/sqlanvil --json tagName` printed `release not found` (exit 1). The release itself is right: `gh api repos/SQLAnvil/sqlanvil/releases/latest --jq .tag_name` printed `v1.41.0` (draft false, prerelease false), as FR-038 requires of release_github. Fix: a patch to operations.md step 5 Check, version-free (the Latest tag compared with SQLANVIL_VERSION in version.bzl, through gh api repos/SQLAnvil/sqlanvil/releases/latest), then the next release run proves it.
 Resolution: -
 Recurrence of: -
+
+### E-022 The lint workflow fails on main: 18 import-order errors in the release tests
+Detected: 2026-12-02, user report (/prd-toolkit:prd-error), GitHub lint run 46879633995
+Classification: unclassified
+Evidence: GitHub workflow lint, run 46879633995, main at 8d361209, 2026-12-02: failure.
+  Last green lint run on main: 9cabe4e4 (2026-11-25). First listed failure: e522aa76 (2026-11-26, adopt the release area).
+  tests/prd/release/bundlers.spec.ts 9:1 error External import './helpers' must be declared before internal 'sa/...' imports local/ordered-imports
+  tests/prd/release/script_repo.ts 10:1 error Import './helpers' is out of alphabetical order within its group local/ordered-imports
+  tests/release/pages.spec.ts 8:1 error External import './docs_helpers' must be declared before internal 'sa/...' imports local/ordered-imports
+  All 18 errors are local/ordered-imports: 13 in tests/prd/release/ (10 files), 5 in tests/release/ (5 files).
+  18 problems (18 errors, 0 warnings)
+Diagnosis: -
+Resolution: -
+Recurrence of: -
