@@ -285,6 +285,7 @@ Recurrence of: -
 ### E-022 The lint workflow fails on main: 18 import-order errors in the release tests
 Detected: 2026-12-02, user report (/prd-toolkit:prd-error), GitHub lint run 46879633995
 Classification: standard
+Confirmed: 2026-12-02, "Confirm the class (form)"
 Evidence: GitHub workflow lint, run 46879633995, main at 8d361209, 2026-12-02: failure.
   Last green lint run on main: 9cabe4e4 (2026-11-25). First listed failure: e522aa76 (2026-11-26, adopt the release area).
   tests/prd/release/bundlers.spec.ts 9:1 error External import './helpers' must be declared before internal 'sa/...' imports local/ordered-imports
