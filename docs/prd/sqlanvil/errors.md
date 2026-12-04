@@ -297,3 +297,22 @@ Explanation: What was run: the repository's own lint check (eslint) on the relea
 Diagnosis: Root cause: the release suites written from the PRD order their imports against the local eslint rule. prd.md section 5, row `**/*.ts`: "`scripts/bazel-ci run //:eslint -- '**/*.ts'` (run by `scripts/lint` ... locally and in the repository's own `lint` GitHub Actions workflow ...)", rules in "`eslint.config.js`, `eslint-rules/`", Decision `declined` (not a prd-toolkit CI job, E-009). eslint.config.js:67 sets `"local/ordered-imports": "error"`; eslint-rules/ordered-imports.js: "External imports must appear before internal imports, and imports within each group must be sorted alphabetically by path", relative imports counting as external. Run at b885b750: `scripts/bazel-ci run //:eslint -- 'tests/prd/release/*.ts' 'tests/release/*.ts'` expected no errors, printed `18 problems (18 errors, 0 warnings)`, exit 1, every one `local/ordered-imports`: 13 in 10 files of tests/prd/release/, 5 in 5 files of tests/release/. `scripts/bazel-ci run //:prettier -- --ignore-path .prettierignore --check '**/*.ts'` printed `All matched files use Prettier code style!`. First failing lint run e522aa76 (the release suites landed), last green 9cabe4e4. testing.md states no import order, so prd-tester, which reads only the PRD, could not know it. The files cite T-ids, so they are the tester's. Sides: reorder the imports and add the order to testing.md, or exclude the suites in eslint.config.js (as E-010 did for prettier in .prettierignore).
 Resolution: -, PRD 2.4.4, CI run https://github.com/SQLAnvil/sqlanvil/actions/runs/46982542059
 Recurrence of: -
+
+### E-023 postgres.spec publish-tasks test crashes in resolveTarget: `quotePostgresIdentifier` called with an unset schema
+Detected: 2026-12-04, failing test //tests/integration:postgres.spec (upstream 3.2.0 sync, #73)
+Classification: unclassified
+Evidence: PG_HOST=127.0.0.1 ... bazel test //tests/integration:postgres.spec //tests/integration:supabase.spec //tests/integration:supabase_rls.spec --nocache_test_results (at fe0b1c0b, local Postgres+pgvector container)
+  //tests/integration:postgres.spec FAILED in 2.9s
+  @sqlanvil/integration/postgres > publish tasks > incremental pre and post ops, core version <= 1.4.8 FAILED
+      TypeError: Cannot read properties of undefined (reading 'replace')
+          at quotePostgresIdentifier (core/compilation_sql/index.ts:23:19)
+          at Array.map (<anonymous>)
+          at CompilationSql.resolveTarget (core/compilation_sql/index.ts:49:10)
+          at PostgresExecutionSql.resolveTarget (cli/api/dbadapters/postgres_execution_sql.ts:46:32)
+          at PostgresExecutionSql.dropIfExists (cli/api/dbadapters/postgres_execution_sql.ts:51:43)
+          at PostgresExecutionSql.publishTasks (cli/api/dbadapters/postgres_execution_sql.ts:152:29)
+          at Test.fn (tests/integration/postgres.spec.ts:562:31)
+  Every other postgres.spec test passed.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
