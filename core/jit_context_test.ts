@@ -97,6 +97,20 @@ suite("jit_context", () => {
       expect(context.ref("dep")).to.equal("`db.schema.dep`");
     });
 
+    test("ref escapes backticks and backslashes in the dependency target", () => {
+      const context = new SqlActionJitContext(
+        adapter,
+        sqlanvil.JitCompilationRequest.create({
+          target: request.target,
+          dependencies: [
+            sqlanvil.Target.create({ database: "db", schema: "schema", name: "de`p\\" }),
+          ],
+          filePaths: [],
+        }),
+      );
+      expect(context.ref("de`p\\")).to.equal("`db.schema.de\\`p\\\\`");
+    });
+
     test("self", () => {
       const context = new SqlActionJitContext(adapter, withoutDependenciesRequest);
       expect(context.self()).to.equal("`db.schema.name`");

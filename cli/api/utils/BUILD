@@ -11,6 +11,7 @@ ts_library(
     ),
     deps = [
         "//core",
+        "//core/compilation_sql",
         "//protos:ts",
         "//:node_modules/@types/node",
         "//:node_modules/@types/pg",

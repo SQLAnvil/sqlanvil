@@ -74,6 +74,12 @@ suite("wrapWithCreateSchemaIfNotExists", () => {
     );
   });
 
+  test("escapes backticks and backslashes in the database and schema", () => {
+    expect(wrapWithCreateSchemaIfNotExists("pro`ject", "dataset\\", "SELECT 1;")).equals(
+      "create schema if not exists `pro\\`ject.dataset\\\\`;\nbegin\nSELECT 1;\nend;",
+    );
+  });
+
   test("terminates a raw string ending in a backslash before a trailing comment", () => {
     expect(wrapWithCreateSchemaIfNotExists("project", "dataset", "SELECT r'\\' -- comment")).equals(
       "create schema if not exists `project.dataset`;\nbegin\nSELECT r'\\'; -- comment\nend;",

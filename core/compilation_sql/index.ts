@@ -1,5 +1,33 @@
 import { sqlanvil } from "sa/protos/ts";
 
+/**
+ * Returns `path` (for example `project.dataset.table`) as a GoogleSQL (BigQuery) quoted identifier.
+ *
+ * Backslashes and backticks are escaped so that a name cannot end the identifier early, and line
+ * breaks are escaped because a quoted identifier cannot span lines. Valid BigQuery names contain
+ * none of these characters, so their identifiers are unchanged.
+ *
+ * @internal
+ */
+export function quoteIdentifierPath(path: string): string {
+  const escapedPath = path
+    .replace(/\\/g, "\\\\")
+    .replace(/`/g, "\\`")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
+  return `\`${escapedPath}\``;
+}
+
+/** Returns `part` as a Postgres/Supabase quoted identifier: embedded double quotes are doubled. */
+export function quotePostgresIdentifier(part: string): string {
+  return `"${part.replace(/"/g, '""')}"`;
+}
+
+/** Returns `part` as a MySQL/MariaDB quoted identifier: embedded backticks are doubled. */
+export function quoteMysqlIdentifier(part: string): string {
+  return `\`${part.replace(/`/g, "``")}\``;
+}
+
 export class CompilationSql {
   constructor(
     private readonly project: sqlanvil.IProjectConfig,
@@ -17,23 +45,19 @@ export class CompilationSql {
 
     if (this.warehouse === "postgres" || this.warehouse === "supabase") {
       // Postgres/Supabase standard double-quoting dialect: "schema"."name" or "database"."schema"."name"
-      if (!database) {
-        return `"${schema}"."${name}"`;
-      }
-      return `"${database}"."${schema}"."${name}"`;
+      return (database ? [database, schema, name] : [schema, name])
+        .map(quotePostgresIdentifier)
+        .join(".");
     }
 
     if (this.warehouse === "mysql") {
       // MySQL/MariaDB backtick dialect. MySQL has no catalog level, so the schema
       // is the database: `schema`.`name`. Any `database` is ignored.
-      return `\`${schema}\`.\`${name}\``;
+      return `${quoteMysqlIdentifier(schema)}.${quoteMysqlIdentifier(name)}`;
     }
 
     // Default to BigQuery backtick dialect: `database.schema.name`
-    if (!database) {
-      return `\`${schema}.${name}\``;
-    }
-    return `\`${database}.${schema}.${name}\``;
+    return quoteIdentifierPath(database ? `${database}.${schema}.${name}` : `${schema}.${name}`);
   }
 
   public sqlString(stringContents: string) {

@@ -5,7 +5,7 @@ import { IExecutionSql } from "sa/cli/api/dbadapters/execution_sql";
 import { resolveExportUri } from "sa/cli/api/dbadapters/export_uri";
 import { concatenateQueries, Task, Tasks, terminateStatements } from "sa/cli/api/dbadapters/tasks";
 import { ErrorWithCause } from "sa/common/errors/errors";
-import { CompilationSql } from "sa/core/compilation_sql";
+import { CompilationSql, quoteIdentifierPath } from "sa/core/compilation_sql";
 import { tableTypeEnumToString } from "sa/core/utils";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -405,14 +405,14 @@ DECLARE sqlanvil_columns_removed ARRAY<STRING>;`;
 -- Compare schemas
 SET sqlanvil_columns = (
   SELECT IFNULL(ARRAY_AGG(DISTINCT column_name), [])
-  FROM \`${target.database}.${target.schema}.INFORMATION_SCHEMA.COLUMNS\`
-  WHERE table_name = '${target.name}'
+  FROM ${this.informationSchemaColumns(target)}
+  WHERE table_name = ${this.CompilationSql.sqlString(target.name)}
 );
 
 SET sqlanvil_temp_table_columns = (
   SELECT IFNULL(ARRAY_AGG(STRUCT(column_name, data_type)), [])
-  FROM \`${emptyTempTableTarget.database}.${emptyTempTableTarget.schema}.INFORMATION_SCHEMA.COLUMNS\`
-  WHERE table_name = '${emptyTempTableTarget.name}'
+  FROM ${this.informationSchemaColumns(emptyTempTableTarget)}
+  WHERE table_name = ${this.CompilationSql.sqlString(emptyTempTableTarget.name)}
 );
 
 SET sqlanvil_columns_added = (
@@ -425,6 +425,10 @@ SET sqlanvil_columns_removed = (
   FROM UNNEST(sqlanvil_columns) AS column_name
   WHERE column_name NOT IN (SELECT col.column_name FROM UNNEST(sqlanvil_temp_table_columns) AS col)
 );`;
+  }
+
+  private informationSchemaColumns(target: sqlanvil.ITarget): string {
+    return quoteIdentifierPath(`${target.database}.${target.schema}.INFORMATION_SCHEMA.COLUMNS`);
   }
 
   private validateSchemaChangeStrategySql(
@@ -464,7 +468,7 @@ SET sqlanvil_invalid_removed_columns = (
 
 IF ARRAY_LENGTH(sqlanvil_invalid_removed_columns) > 0 THEN
   RAISE USING MESSAGE = FORMAT(
-    "Cannot drop columns %T as they are part of the unique key for table ${qualifiedTargetTableName}",
+    "Cannot drop columns %T as they are part of the unique key for table ${this.escapeSqlString(qualifiedTargetTableName)}",
     sqlanvil_invalid_removed_columns
   );
 END IF;`;
@@ -486,7 +490,7 @@ END IF;`;
         return `${comment}
 IF ARRAY_LENGTH(sqlanvil_columns_removed) > 0 THEN
   EXECUTE IMMEDIATE (
-    "ALTER TABLE ${qualifiedTargetTableName} " ||
+    "ALTER TABLE ${this.escapeSqlString(qualifiedTargetTableName)} " ||
     (
       SELECT STRING_AGG(FORMAT("DROP COLUMN IF EXISTS \`%s\`", col), ", ")
       FROM UNNEST(sqlanvil_columns_removed) AS col
@@ -524,7 +528,7 @@ ${this.alterTableAddColumnsSql(qualifiedTargetTableName)}`;
   private alterTableAddColumnsSql(qualifiedTargetTableName: string): string {
     return `IF ARRAY_LENGTH(sqlanvil_columns_added) > 0 THEN
   EXECUTE IMMEDIATE (
-    "ALTER TABLE ${qualifiedTargetTableName} " ||
+    "ALTER TABLE ${this.escapeSqlString(qualifiedTargetTableName)} " ||
     (
       SELECT STRING_AGG(FORMAT("ADD COLUMN IF NOT EXISTS \`%s\` %s", column_info.column_name, column_info.data_type), ", ")
       FROM UNNEST(sqlanvil_columns_added) AS column_info
@@ -689,6 +693,10 @@ DROP TABLE IF EXISTS ${emptyTempTableName};
     }
   }
 
+  /**
+   * Escapes `str` for use inside a triple-double-quoted string literal, or a double-quoted string
+   * literal when `str` contains no line breaks.
+   */
   private escapeSqlString(str: string): string {
     return str.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   }

@@ -1,4 +1,5 @@
 import { Structs } from "sa/common/protos/structs";
+import { quoteIdentifierPath } from "sa/core/compilation_sql";
 import { IActionContext, ITableContext, JitContext, Resolvable } from "sa/core/contextables";
 import {
   ambiguousActionNameMsg,
@@ -75,7 +76,7 @@ export class SqlActionJitContext implements JitContext<IActionContext> {
 
   private resolveReference(name: string, resolvedName?: string): string {
     if (!!resolvedName) {
-      return `\`${resolvedName}\``;
+      return quoteIdentifierPath(resolvedName);
     }
     throw new Error(
       `Undeclared dependency referenced: ${name}.\n` +

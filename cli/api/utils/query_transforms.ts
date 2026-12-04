@@ -1,3 +1,5 @@
+import { quoteIdentifierPath } from "sa/core/compilation_sql";
+
 // Ported from upstream dataform-co/dataform cli/api/utils/query_transforms.ts (3.1.5, #2421).
 // Taken: the GoogleSQL lexer helpers, setsDatasetId (#2421) and wrapWithCreateSchemaIfNotExists
 // (#2408). concatenateQueries (#2413) was declined and stays in dbadapters/tasks.ts — see
@@ -211,7 +213,7 @@ export function wrapWithCreateSchemaIfNotExists(
   statement: string,
 ): string {
   const schemaRef = database ? `${database}.${schema}` : schema;
-  return `create schema if not exists \`${schemaRef}\`;\nbegin\n${terminateStatement(
+  return `create schema if not exists ${quoteIdentifierPath(schemaRef)};\nbegin\n${terminateStatement(
     statement.trim(),
   )}\nend;`;
 }
