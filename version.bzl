@@ -1010,4 +1010,57 @@ SQLANVIL_VERSION = "1.41.0"
 #   Resolutions: `check_upstream_resolutions 3.1.9` reports nothing missing; our fast-uri ^3.1.9 is
 #   newer than upstream's ^3.1.7.
 #
-DF_VERSION = "3.1.9"
+# 3.1.10 (2026-12-01) and 3.2.0 (2026-12-02) reviewed together (2026-12-03); 22 upstream commits
+# past 3.1.9 (4 + 18). Tracking issue: SQLAnvil/sqlanvil#73. PRD 3.0.0 (f1b56af5) covers the
+# behaviour changes (#2540, #2523/#2534).
+#
+#   * #2518 SQLX lexer escapes in double-quoted, template and triple-quoted strings. TAKEN
+#     (d50d543c); its tests go into core/main_test.ts's "sqlx special characters" suite.
+#
+#   * #2520 target identifiers escaped in generated SQL. TAKEN (5923d271), per dialect in
+#     CompilationSql.resolveTarget: BigQuery upstream's quoteIdentifierPath; Postgres/Supabase
+#     double quotes with `"` doubled; MySQL/MariaDB backticks with backticks doubled. The BigQuery
+#     onSchemaChange script escapes its INFORMATION_SCHEMA path and literals too.
+#
+#   * #2515 unit tests on incremental tables. Already allowed here; TAKEN (e4b150fa) are the fixes
+#     around it: a test on a dataset with no query says so instead of crashing, and
+#     includeTestsInCompiledGraph only adds the test to tables, views and incremental tables. Its
+#     SQLX JiT case is not ported.
+#
+#   * #2542 JS .assertions() takes the legacy uniqueKeys/uniqueKey/nonNull shapes. TAKEN
+#     (e34b444c); the normalizer lives in core/actions/base.ts, not on LegacyConfigConverter.
+#
+#   * #2483 fluent .database()/.schema() keep canonicalTarget in step. TAKEN (f8b002a9), without
+#     its Lakehouse guards.
+#
+#   * #2540 `fix(cli)` Node.js 22.12.0 or later. TAKEN (744207ae, decided on #73 2026-12-03):
+#     engines ">=22.12.0" and a guard at the top of the CLI bundle (FR-043). BREAKING for Node 20.
+#
+#   * #2523 configs reference generated from protos, #2534 API reference generated from TS and
+#     scripts/regenerate_docs removed. TAKEN (744207ae, decided on #73): `bazel run
+#     //docs:update_reference` (tools/docs/, common/markdown_docs/) writes the 12 reference pages
+#     into ../sqlanvil-com, keeping their front matter (FR-040, FR-041). Differences: 61 untyped
+#     core/actions members use the checker's inferred type instead of failing (upstream typed them
+#     in core/); `|` and HTML-like tags in our proto comments are escaped instead of refused. No
+#     generator tests or reference_generated_test (the pages live in sqlanvil-com). typedoc,
+#     tools/typedoc/ and tools/protoc-gen-doc/ removed (c127ee7a).
+#
+#   * #2525 Bazel 7.7.3, #2527 Bazel rules (rules_js 3.6.1, rules_ts 3.10.1, bazel_lib 3.8.0, ...).
+#     TAKEN (403c06fc, decided on #73: take if green); testing/resolver-patch.js reads the rules_js
+#     3 runfiles variables. Cloud Build files not taken.
+#
+#   * #2519 top-level SQLX config scan without regex stripping. NOT TAKEN: it only replaces the
+#     SQLX compilation_mode JiT detection, and there is no SQLX JiT here.
+#   * #2535 datasetSuffix on dataset names containing '.'. NOT NEEDED: the skip came with Lakehouse
+#     targets (#2460, not taken); our finalizeSchema always applies the suffix.
+#   * #2545 google-auth-library held at 10.5.0. NOT TAKEN: only google-gax 5.x (via the declined
+#     dataplex/lineage clients) pins it; we build green on ^10.9.1. The rest is Dependabot config.
+#   * #2507, #2530 Dependabot version updates and auto-merge (with pnpm-workspace.yaml), #2513
+#     Toolchain updates workflow, #2533 approval protection on bot pushes, #2529 github-actions
+#     bumps, #2547 weekly version-bump PR, #2524 Cloud Build Bazel image. NOT TAKEN (Google infra).
+#   * #2531, #2550 version bumps.
+#
+#   Resolutions: `check_upstream_resolutions 3.2.0` reports nothing missing; our fast-uri ^3.1.9 is
+#   still newer than upstream's ^3.1.7.
+#
+DF_VERSION = "3.2.0"
