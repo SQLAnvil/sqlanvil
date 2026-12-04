@@ -301,6 +301,7 @@ Recurrence of: -
 ### E-023 postgres.spec publish-tasks test crashes in resolveTarget: `quotePostgresIdentifier` called with an unset schema
 Detected: 2026-12-04, failing test //tests/integration:postgres.spec (upstream 3.2.0 sync, #73)
 Classification: code bug
+Confirmed: 2026-12-04, "Confirm the class (form)"
 Evidence: PG_HOST=127.0.0.1 ... bazel test //tests/integration:postgres.spec //tests/integration:supabase.spec //tests/integration:supabase_rls.spec --nocache_test_results (at fe0b1c0b, local Postgres+pgvector container)
   //tests/integration:postgres.spec FAILED in 2.9s
   @sqlanvil/integration/postgres > publish tasks > incremental pre and post ops, core version <= 1.4.8 FAILED
