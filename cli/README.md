@@ -15,11 +15,11 @@ authority for the version you have installed: `sqlanvil help` lists the commands
 
 ```bash
 npm install -g @sqlanvil/cli
-sqlanvil --version    # sqlanvil 1.41.0 (Dataform core 3.1.9)
+sqlanvil --version    # sqlanvil 1.42.0 (Dataform core 3.2.0)
 ```
 
-Requires Node.js 20.19+ or 22.12+. `--version` reports the sqlanvil release and the Dataform core
-release it is synced with.
+Requires Node.js 22.12+ (from 1.42 the CLI refuses to start on an older Node). `--version`
+reports the sqlanvil release and the Dataform core release it is synced with.
 
 ## Invocation
 
