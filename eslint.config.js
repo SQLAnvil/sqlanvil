@@ -21,7 +21,6 @@ module.exports = [
       "examples/**/definitions/**",
       "tests/api/projects/**",
       "tests/integration/*_project/**",
-      "tools/typedoc/**",
     ],
   },
   {
