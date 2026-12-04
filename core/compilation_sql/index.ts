@@ -18,14 +18,20 @@ export function quoteIdentifierPath(path: string): string {
   return `\`${escapedPath}\``;
 }
 
-/** Returns `part` as a Postgres/Supabase quoted identifier: embedded double quotes are doubled. */
+/**
+ * Returns `part` as a Postgres/Supabase quoted identifier: embedded double quotes are doubled. A
+ * missing part prints as `undefined`, as it did before the escaping and as BigQuery's does.
+ */
 export function quotePostgresIdentifier(part: string): string {
-  return `"${part.replace(/"/g, '""')}"`;
+  return `"${String(part).replace(/"/g, '""')}"`;
 }
 
-/** Returns `part` as a MySQL/MariaDB quoted identifier: embedded backticks are doubled. */
+/**
+ * Returns `part` as a MySQL/MariaDB quoted identifier: embedded backticks are doubled. A missing
+ * part prints as `undefined`, as it did before the escaping and as BigQuery's does.
+ */
 export function quoteMysqlIdentifier(part: string): string {
-  return `\`${part.replace(/`/g, "``")}\``;
+  return `\`${String(part).replace(/`/g, "``")}\``;
 }
 
 export class CompilationSql {
