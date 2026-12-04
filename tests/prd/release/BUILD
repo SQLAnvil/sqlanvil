@@ -12,6 +12,7 @@ ts_test_suite(
         "gen_package_json.spec.ts",
         "helpers.ts",
         "known_failing.ts",
+        "node_version.spec.ts",
         "publish.spec.ts",
         "regenerate_docs.spec.ts",
         "release_github.spec.ts",
@@ -19,6 +20,8 @@ ts_test_suite(
         "script_repo.ts",
         "tar.ts",
         "tarballs.spec.ts",
+        "update_reference.spec.ts",
+        "update_reference_helpers.ts",
         "update_version.spec.ts",
     ],
     # Repository source files (LICENSE, protos, packages/index.bzl, the bundler configs, the
@@ -34,8 +37,11 @@ ts_test_suite(
         "//packages/@sqlanvil/core:package.publish",
         "//packages/@sqlanvil/core:package_tar",
         "//packages/sample-extension:package_tar",
+        "//tools/docs:update_reference",
     ],
     tags = ["integration"],
+    # An update_reference case waits at most 120 s (testing.md, Harness, Waits).
+    timeout = "eternal",
     deps = [
         "//:node_modules/@types/chai",
         "//:node_modules/@types/node",

@@ -111,7 +111,7 @@ suite("release tarballs", () => {
     expect(m.description).equals("sqlanvil command line interface.");
     expect(m.main).equals("bundle.js");
     expect(m.bin).deep.equals({ sqlanvil: "bundle.js" });
-    expect(m.engines).deep.equals({ node: "^20.19.0 || >=22.12.0" });
+    expect(m.engines).deep.equals({ node: ">=22.12.0" });
   });
 
   test("@prd T-027.2 the CLI manifest's dependencies are the 25 externals at the root ranges", async () => {

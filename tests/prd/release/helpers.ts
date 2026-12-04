@@ -14,13 +14,15 @@ export interface ProcessResult {
   stderr: string;
 }
 
-/** The `_main` directory of the test's runfiles (the js_test's working directory). */
+/**
+ * The runfiles root, `<RUNFILES_DIR or TEST_SRCDIR>/_main` (testing.md, Harness, Layout), as a
+ * path that is not resolved through symlinks.
+ */
 export function runfilesRoot(): string {
-  if (process.env.RUNFILES) {
-    return path.resolve(process.env.RUNFILES, "_main");
-  }
-  if (process.env.TEST_SRCDIR) {
-    return path.resolve(process.env.TEST_SRCDIR, "_main");
+  for (const v of [process.env.RUNFILES_DIR, process.env.TEST_SRCDIR, process.env.RUNFILES]) {
+    if (v) {
+      return path.resolve(v, "_main");
+    }
   }
   return process.cwd();
 }
@@ -35,35 +37,68 @@ export function runfile(rel: string): string {
 }
 
 /**
- * The source workspace of the commit under test, found by following `version.bzl` to its real
- * path: first the runfile itself, then the copy in Bazel's own execroot (the output base the
- * runfiles path lies in, outside any darwin-sandbox), whose top-level entries link to the source.
+ * Bazel's output base (testing.md, Harness, Layout): the part of the `//:version.bzl` runfile's
+ * path as the test finds it (`<RUNFILES_DIR or TEST_SRCDIR>/_main/version.bzl`, not resolved)
+ * before its first `/execroot/`, or of its real path when the unresolved path holds no
+ * `/execroot/`, with any `/sandbox/…` part removed.
+ */
+export function outputBase(): string {
+  const unresolved = runfile("version.bzl");
+  let p = unresolved;
+  if (p.indexOf("/execroot/") < 0) {
+    p = fs.realpathSync(unresolved);
+  }
+  const i = p.indexOf("/execroot/");
+  if (i < 0) {
+    throw new Error(`no /execroot/ in the version.bzl runfile path ${unresolved} or its real path ${p}`);
+  }
+  let base = p.substring(0, i);
+  const s = base.indexOf("/sandbox/");
+  if (s >= 0) {
+    base = base.substring(0, s);
+  }
+  return base;
+}
+
+/**
+ * The workspace root of the commit under test (testing.md, Harness, Layout): the directory of the
+ * `//:version.bzl` runfile's real path; when that directory holds no `.git` (a sandboxed run), the
+ * directory of the real path of `<output base>/execroot/_main/version.bzl`.
  */
 export function workspaceRoot(): string {
-  const rf = path.resolve(runfile("version.bzl"));
-  const candidates = [rf];
-  const i = rf.indexOf("/execroot/");
-  if (i >= 0) {
-    let base = rf.substring(0, i);
-    const s = base.indexOf("/sandbox/");
-    if (s >= 0) {
-      base = base.substring(0, s);
-    }
-    candidates.push(path.join(base, "execroot", "_main", "version.bzl"));
+  const first = path.dirname(fs.realpathSync(runfile("version.bzl")));
+  if (fs.existsSync(path.join(first, ".git"))) {
+    return first;
   }
-  const tried: string[] = [];
-  for (const c of candidates) {
-    try {
-      const root = path.dirname(fs.realpathSync(c));
-      if (fs.existsSync(path.join(root, ".git"))) {
-        return root;
-      }
-      tried.push(root);
-    } catch (e) {
-      tried.push(`${c} (${String(e)})`);
+  return path.dirname(fs.realpathSync(path.join(outputBase(), "execroot", "_main", "version.bzl")));
+}
+
+/** The owner's checkout: the path written in `<output base>/DO_NOT_BUILD_HERE` (testing.md). */
+export function ownerCheckout(): string {
+  const marker = path.join(outputBase(), "DO_NOT_BUILD_HERE");
+  const ws = fs.readFileSync(marker, "utf8").trim();
+  if (!ws) {
+    throw new Error(`${marker} names no checkout`);
+  }
+  return ws;
+}
+
+/**
+ * The environment of an update_reference run (testing.md, Harness, Layout): the test's own
+ * environment with exactly the changes given, and no `BAZEL_BINDIR`; an `undefined` value
+ * removes the variable.
+ */
+export function testEnvWith(changes: { [key: string]: string | undefined }): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.BAZEL_BINDIR;
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === undefined) {
+      delete env[k];
+    } else {
+      env[k] = v;
     }
   }
-  throw new Error(`no workspace root with a .git found from version.bzl (tried ${tried.join(", ")})`);
+  return env;
 }
 
 /**

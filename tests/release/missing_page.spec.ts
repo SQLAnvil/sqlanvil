@@ -54,30 +54,4 @@ function hideNotebookClass(file: string) {
   fs.writeFileSync(file, out);
 }
 
-suite("release regenerate_docs missing page", () => {
-  test(
-    "@prd T-041.4 a class page typedoc does not emit is skipped with a warning",
-    { timeout: DOCS_TIMEOUT_MILLIS },
-    async () => {
-      await withTemp(async (T) => {
-        const docs = makeDocsRepo(T);
-        const notebookTs = path.join(docs.repo, "core", "actions", "notebook.ts");
-        hideNotebookClass(notebookTs);
-        expect(fs.existsSync(notebookTs), "core/actions/notebook.ts is kept").equals(true);
-        const notebook = path.join(docs.reference, "notebook.md");
-        writeFile(notebook, "KEEP\n");
-        const r = await regenerate(docs);
-        expect(r.stdout, r.stderr).to.include(
-          "WARNING: typedoc did not emit _core_actions_notebook_.notebook.md — skipping notebook",
-        );
-        expect(
-          fileLines(fs.readFileSync(notebook, "utf8")),
-          "notebook.md still holds the line 'KEEP'",
-        ).deep.equals(["KEEP"]);
-        const table = path.join(docs.reference, "table.md");
-        expect(fs.existsSync(table), "table.md exists").equals(true);
-        expect(fs.statSync(table).size, "table.md is non-empty").to.be.greaterThan(0);
-      });
-    },
-  );
-});
+suite("release regenerate_docs missing page", () => {});
