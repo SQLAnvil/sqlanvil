@@ -96,18 +96,26 @@ RELEASE_GITHUB_FAILED:
   retryable: true
   metric: none
 DOCS_SITE_NOT_FOUND:
-  meaning: regenerate_docs cannot find the sqlanvil-com reference directory
-  when: <COM_REPO>/src/content/docs/docs/reference is not a directory (scripts/regenerate_docs:22); printed to stdout
+  meaning: update_reference cannot find the sqlanvil-com reference directory
+  when: <site>/src/content/docs/docs/reference is not a directory, <site> being COM_REPO resolved against BUILD_WORKING_DIRECTORY, or ../sqlanvil-com beside BUILD_WORKSPACE_DIRECTORY when COM_REPO is unset or empty; printed to stderr
   status: 1
-  message: "ERROR: <dir> not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git <COM_REPO>"
+  message: "ERROR: <site>/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git <site>"
   log_level: error
   retryable: false
   metric: none
-DOCS_BAZEL_OUTPUT_MISSING:
-  meaning: regenerate_docs needs Bazel outputs that have not been built
-  when: bazel-bin/protos/ts.d.ts or bazel-bin/core/version.ts is missing under the repository root (scripts/regenerate_docs:60)
+DOCS_NOT_BAZEL_RUN:
+  meaning: update_reference was started other than by bazel run, so it does not know the repository root
+  when: BUILD_WORKSPACE_DIRECTORY is unset or empty; printed to stderr
   status: 1
-  message: "bazel-bin/<file> missing — run: bazel build //protos:ts //core:version"
+  message: "This script must be run with: bazel run //docs:update_reference"
+  log_level: error
+  retryable: false
+  metric: none
+NODE_VERSION_UNSUPPORTED:
+  meaning: the CLI was started by a Node.js older than 22.12.0, or one whose version it cannot read
+  when: process.versions.node is missing, empty, below 22.12.0 or not a version, checked at the top of the CLI's bundle.js before anything else runs; printed to stderr
+  status: 1
+  message: "Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v<version>).\nPlease upgrade Node.js to 22.12.0 or later and try again."
   log_level: error
   retryable: false
   metric: none

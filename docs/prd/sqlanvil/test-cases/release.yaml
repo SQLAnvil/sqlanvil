@@ -12,6 +12,10 @@
 #   "# What's new", "", "## 9.8.7 — Test headline with `code`", "",
 #   "Intro line linking [guide](/docs/guide/).", "", "- item", "", "## 9.8.6 — Older", "", "Old body."
 # Every release_github case sets WHATS_NEW=WN unless it says otherwise.
+# "W" is the workspace root of the commit under test (testing.md, Harness, Layout), whose core/ and
+# protos/ sources update_reference reads. UPDATE_REFERENCE is the js_binary //tools/docs:update_reference
+# (the runfile tools/docs/update_reference_/update_reference), run from the runfiles root with the
+# case's env:, as `bazel run //docs:update_reference` runs it; an env value "unset" removes the variable.
 # HEADER is the 13 lines of LICENSE_HEADER in packages/index.bzl, from
 # "// Copyright 2023 Google LLC" to "// limitations under the License.".
 T-025.1:
@@ -94,7 +98,7 @@ T-027.1:
   preconditions: []
   input: {read: "package/package.json of CLI_TAR, parsed as JSON"}
   expect:
-    output: {name: "@sqlanvil/cli", version: SV, description: "sqlanvil command line interface.", main: bundle.js, bin: {sqlanvil: bundle.js}, engines: {node: "^20.19.0 || >=22.12.0"}}
+    output: {name: "@sqlanvil/cli", version: SV, description: "sqlanvil command line interface.", main: bundle.js, bin: {sqlanvil: bundle.js}, engines: {node: ">=22.12.0"}}
     effects: []
     errors: []
     leaks: none
@@ -832,147 +836,173 @@ T-040.1:
   ac: AC-040.1
   level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
-  input: {files: "T/scripts/regenerate_docs copied from the commit under test", run: "COM_REPO=T/site T/scripts/regenerate_docs (T/site does not exist)"}
+  input:
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
+    files: "none: T/site does not exist"
+    run: UPDATE_REFERENCE
   expect:
-    output: {exit_code: 1, stdout_line: "ERROR: T/site/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git T/site"}
+    output: {exit_code: 1, stderr_line: "ERROR: T/site/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git T/site"}
     effects: ["T gains no new file or directory"]
     errors: [DOCS_SITE_NOT_FOUND]
-    leaks: none
-T-040.2:
-  ac: AC-040.2
-  level: integration
-  refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
-  environment: local
-  identity: none
-  preconditions: []
-  input:
-    files: "T/scripts/regenerate_docs copied from the commit under test; T/site/src/content/docs/docs/reference/table.md holding 'old'; no T/bazel-bin"
-    run: "COM_REPO=T/site T/scripts/regenerate_docs"
-  expect:
-    output: {exit_code: 1, stderr_line: "bazel-bin/protos/ts.d.ts missing — run: bazel build //protos:ts //core:version"}
-    effects: ["the files under T/site are unchanged"]
-    errors: [DOCS_BAZEL_OUTPUT_MISSING]
-    leaks: none
-T-040.3:
-  ac: AC-040.3
-  level: integration
-  refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
-  environment: local
-  identity: none
-  preconditions: []
-  input:
-    files: "T/scripts/regenerate_docs copied; T/site/src/content/docs/docs/reference/ (empty); empty dirs T/protos and T/core; T/bazel-bin/protos/ts.d.ts holding 'x'; no T/bazel-bin/core/version.ts"
-    run: "COM_REPO=T/site T/scripts/regenerate_docs"
-  expect:
-    output: {exit_code: 1, stderr_line: "bazel-bin/core/version.ts missing — run: bazel build //protos:ts //core:version"}
-    effects: ["T/protos/ts.d.ts does not exist", "T/core/version.ts does not exist", "T/newdocs does not exist", "T/.docs_gen does not exist"]
-    errors: [DOCS_BAZEL_OUTPUT_MISSING]
     leaks: none
 T-040.4:
   ac: AC-040.4
   level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    files: "T/repo/scripts/regenerate_docs copied from the commit under test; T/other/sqlanvil-com/src/content/docs/docs/reference/ (empty); T/other/sub/ (empty); no T/sqlanvil-com"
-    run: "cd T/other/sub && T/repo/scripts/regenerate_docs (COM_REPO unset)"
+    env: {BUILD_WORKSPACE_DIRECTORY: T/ws/repo, BUILD_WORKING_DIRECTORY: T/other/sub, COM_REPO: "unset"}
+    files: "T/ws/repo/ (empty); T/other/sub/ (empty); T/other/sqlanvil-com/src/content/docs/docs/reference/ (empty); no T/ws/sqlanvil-com"
+    run: UPDATE_REFERENCE
   expect:
-    output: {exit_code: 1, stdout_contains: "src/content/docs/docs/reference not found. Clone the site repo"}
-    effects: ["the files under T/other are unchanged"]
+    output: {exit_code: 1, stderr_line: "ERROR: T/ws/sqlanvil-com/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git T/ws/sqlanvil-com"}
+    effects: ["T gains no new file or directory, and the files under T are unchanged"]
+    errors: [DOCS_SITE_NOT_FOUND]
+    leaks: none
+T-040.5:
+  ac: AC-040.5
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://tools/docs:update_reference
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    env: {BUILD_WORKSPACE_DIRECTORY: "unset", BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
+    files: {T/site/src/content/docs/docs/reference/table.md: "lines: 'old'"}
+    run: UPDATE_REFERENCE
+  expect:
+    output: {exit_code: 1, stderr_line: "This script must be run with: bazel run //docs:update_reference"}
+    effects: ["T gains no new file or directory, and the files under T/site are unchanged"]
+    errors: [DOCS_NOT_BAZEL_RUN]
+    leaks: none
+T-040.6:
+  ac: AC-040.6
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://tools/docs:update_reference
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T/a, COM_REPO: site}
+    files: "T/a/ (empty); T/site/src/content/docs/docs/reference/ (empty), so a COM_REPO resolved against T instead of T/a would find a site"
+    run: UPDATE_REFERENCE
+  expect:
+    output: {exit_code: 1, stderr_line: "ERROR: T/a/site/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git T/a/site"}
+    effects: ["T gains no new file or directory, and the files under T are unchanged"]
     errors: [DOCS_SITE_NOT_FOUND]
     leaks: none
 T-041.1:
   ac: AC-041.1
-  level: warehouse
+  level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    repo: "T/repo, a git clone --shared of the commit under test, with T/repo/bazel-bin/protos/ts.d.ts and T/repo/bazel-bin/core/version.ts copied from a bazel build //protos:ts //core:version, and T/repo/node_modules a symlink to the owner's checkout's root node_modules (tools/typedoc/node_modules is not linked: the script installs it); Docker running; network for npm install"
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
     files: "T/site/src/content/docs/docs/reference/ (empty)"
-    run: "COM_REPO=T/site T/repo/scripts/regenerate_docs"
+    run: UPDATE_REFERENCE
   expect:
-    output: {exit_code: 0, stdout_contains: ["Generated JS-API reference pages into (absolute path of T/site/src/content/docs/docs/reference)", "Generated configs.md into (the same path)"]}
-    effects: ["the reference directory holds session.md, assertion.md, table.md, view.md, incrementaltable.md, operation.md, notebook.md, test.md, declaration.md, export.md, import.md and configs.md, each non-empty"]
+    output: {exit_code: 0, stdout_line_for_each_page: "Updated T/site/src/content/docs/docs/reference/<page>, for each of session.md, assertion.md, table.md, view.md, incrementaltable.md, operation.md, notebook.md, test.md, declaration.md, export.md, import.md and configs.md"}
+    effects: ["the reference directory holds exactly those 12 files, each non-empty"]
     errors: []
     leaks: none
 T-041.2:
   ac: AC-041.2
-  level: warehouse
+  level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    repo: as T-041.1
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
     files: {T/site/src/content/docs/docs/reference/table.md: "lines: '---', 'title: \"Table\"', '---', '', 'OLD BODY'"}
-    run: "COM_REPO=T/site T/repo/scripts/regenerate_docs"
+    run: UPDATE_REFERENCE
   expect:
-    output: {exit_code: 0}
-    effects: ["table.md lines 1 to 3 are '---', 'title: \"Table\"', '---'; line 4 is empty; line 5 is non-empty; table.md does not contain 'OLD BODY'"]
+    output: {exit_code: 0, stdout_line: "Updated T/site/src/content/docs/docs/reference/table.md"}
+    effects: ["table.md lines 1 to 3 are '---', 'title: \"Table\"', '---'; line 4 is empty; line 5 is '# Class: Table'; table.md does not contain 'OLD BODY'"]
     errors: []
     leaks: none
 T-041.3:
   ac: AC-041.3
-  level: warehouse
+  level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    repo: as T-041.1
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
     files: {T/site/src/content/docs/docs/reference/session.md: "lines: 'OLD SESSION'"}
-    run: "COM_REPO=T/site T/repo/scripts/regenerate_docs"
+    run: UPDATE_REFERENCE
   expect:
     output: {exit_code: 0}
-    effects: ["session.md does not contain 'OLD SESSION' and its first line is not '---'", "view.md (absent before) exists and its first line is not '---'"]
+    effects: ["session.md does not contain 'OLD SESSION' and its first line is '# Class: Session'", "view.md (absent before) exists and its first line is '# Class: View'"]
     errors: []
     leaks: none
-T-041.4:
-  ac: AC-041.4
-  level: warehouse
+T-041.6:
+  ac: AC-041.6
+  level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    repo: "as T-041.1, with an @hidden tag added to the doc comment of `export class Notebook` in T/repo/core/actions/notebook.ts (the file kept, so the code still compiles and typedoc emits no _core_actions_notebook_.notebook.md)"
-    files: {T/site/src/content/docs/docs/reference/notebook.md: "lines: 'KEEP'"}
-    run: "COM_REPO=T/site T/repo/scripts/regenerate_docs"
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
+    files: "T/site/src/content/docs/docs/reference/ (empty)"
+    runs: {first: UPDATE_REFERENCE, second: "after the first run, each page's modification time set to 2020-01-01T00:00:00Z; then UPDATE_REFERENCE again"}
+    shared_state: "the runs share T"
   expect:
-    output: {stdout_contains: "WARNING: typedoc did not emit _core_actions_notebook_.notebook.md — skipping notebook"}
-    effects: ["notebook.md still holds the line 'KEEP'", "table.md exists and is non-empty"]
+    output: {first: {exit_code: 0}, second: {exit_code: 0, stdout_line_for_each_page: "T/site/src/content/docs/docs/reference/<page> is already up to date., for each of the 12 pages of AC-041.1", stdout_contains_no: "Updated "}}
+    effects: ["after the second run, each of the 12 pages has modification time 2020-01-01T00:00:00Z and the content it had after the first run"]
     errors: []
     leaks: none
-T-041.5:
-  ac: AC-041.5
-  level: warehouse
+T-041.7:
+  ac: AC-041.7
+  level: integration
   refs: ["testing.md#Harness"]
-  target: code:scripts/regenerate_docs
+  target: code://tools/docs:update_reference
   environment: local
   identity: none
   preconditions: []
   input:
-    repo: as T-041.1
-    env: {PROTOC_GEN_DOC_IMAGE: "sqlanvil-prd-test-protoc-gen-doc:absent (not present in the local Docker image store before the run)"}
-    run: "COM_REPO=T/site T/repo/scripts/regenerate_docs"
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
+    files: "T/site/src/content/docs/docs/reference/ (empty)"
+    run: UPDATE_REFERENCE
   expect:
-    output: {stdout_contains: "Image sqlanvil-prd-test-protoc-gen-doc:absent not found — building it..."}
-    effects: ["the image sqlanvil-prd-test-protoc-gen-doc:absent exists after the run (the test removes it)", "configs.md exists under the reference directory"]
+    output: {exit_code: 0}
+    effects:
+      - "for each (page, class, source) of AC-041.7, the page's lines 1 to 3 are '# Class: <class>', '' and '<!-- Generated from <source> by `bazel run //docs:update_reference`. Do not edit. -->'"
+      - "e.g. incrementaltable.md starts '# Class: IncrementalTable', '', '<!-- Generated from core/actions/incremental_table.ts by `bazel run //docs:update_reference`. Do not edit. -->'"
+    errors: []
+    leaks: none
+T-041.8:
+  ac: AC-041.8
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://tools/docs:update_reference
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    env: {BUILD_WORKSPACE_DIRECTORY: W, BUILD_WORKING_DIRECTORY: T, COM_REPO: T/site}
+    files: "T/site/src/content/docs/docs/reference/ (empty)"
+    run: UPDATE_REFERENCE
+  expect:
+    output: {exit_code: 0}
+    effects: ["configs.md lines 1 to 3 are '# Protocol Documentation', '' and '<!-- Generated from protos/*.proto by `bazel run //docs:update_reference`. Do not edit. -->'"]
     errors: []
     leaks: none
 T-042.1:
@@ -987,5 +1017,67 @@ T-042.1:
   expect:
     output: {scripts/update_version_exists: false}
     effects: ["no file or directory exists at scripts/update_version under the workspace root"]
+    errors: []
+    leaks: none
+T-043.1:
+  ac: AC-043.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://packages/@sqlanvil/cli:bundle
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    files: "T/package/ is CLI_TAR extracted into T; T/preload.js holds the one line 'Object.defineProperty(process, \"versions\", { value: { ...process.versions, node: V }, configurable: true });' with V the run's version as a JavaScript string"
+    runs:
+      v20_19_0: "V = '20.19.0'; node --require T/preload.js T/package/bundle.js, with the Node.js that runs the test, from T"
+      v22_11_9: "V = '22.11.9'; the same command"
+      not_a_version: "V = 'abc'; the same command"
+  expect:
+    output:
+      v20_19_0: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v20.19.0).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+      v22_11_9: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v22.11.9).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+      not_a_version: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected vabc).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+    effects: []
+    errors: [NODE_VERSION_UNSUPPORTED]
+    leaks: none
+T-043.2:
+  ac: AC-043.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://packages/@sqlanvil/cli:bundle
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    files: "as T-043.1, with V the run's value as JavaScript: undefined, or a string"
+    runs:
+      missing: "V = undefined; node --require T/preload.js T/package/bundle.js, with the Node.js that runs the test, from T"
+      empty: "V = ''; the same command"
+  expect:
+    output:
+      missing: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected unknown).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+      empty: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected unknown).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+    effects: []
+    errors: [NODE_VERSION_UNSUPPORTED]
+    leaks: none
+T-043.3:
+  ac: AC-043.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code://packages/@sqlanvil/cli:bundle
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    files: "as T-043.1, plus T/node_modules a symlink to the owner's checkout's root node_modules, so the bundle finds its dependencies"
+    runs:
+      v22_12_0: "V = '22.12.0'; node --require T/preload.js T/package/bundle.js (no arguments), with the Node.js that runs the test, from T"
+      v24_0_0: "V = '24.0.0'; the same command"
+  expect:
+    output:
+      v22_12_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
+      v24_0_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
+    effects: []
     errors: []
     leaks: none

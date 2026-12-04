@@ -17,7 +17,7 @@
 | validate | not started | `cli/api/commands/validate*` |
 | scripts | not started | `cli/api/commands/script*` |
 | project-setup | not started | `cli/api/commands/agents_md.ts`, `cli/api/commands/credentials*`, `cli/api/commands/init*`, `cli/api/commands/install.ts`, `cli/api/commands/migrate_*` |
-| release | adopted | `packages/**`, `version.bzl`, `scripts/release_github`, `scripts/regenerate_docs` |
+| release | adopted | `packages/**`, `version.bzl`, `scripts/release_github`, `tools/docs/**`, `common/markdown_docs/**`, `docs/BUILD` |
 
 <!-- Seen while extracting artifacts (f4b3f49e), for the areas they belong to:
 - cli: `compile` writes the catalog with safeWriteArtifacts only when the compiled graph has no errors, and not with `—no-artifacts`; warnings go to stdout (cli/commands/compile_command.ts:178-181).
@@ -42,6 +42,6 @@
 - cli: `scripts/run` wraps `bazel run //packages/@sqlanvil/cli:bin -- "$@"`; `testing/resolver-patch.js` resolves `sa/...` for the dev binary.
 - cli/compiler: unit tests `cli/tests/package_test.ts` and `core/package_test.ts` already check the generated manifests and the bundle.d.ts imports.
 - compiler: `core/utils.ts` nativeRequire loads `@duckdb/node-api` through a non-literal require, which the rollup config relies on (AC-031.4).
-- docs tooling (no area): `tools/typedoc/postprocess.py`, `tools/protoc-gen-doc/build-image.sh`, `typedoc.json`.
+- docs tooling: `tools/typedoc/`, `tools/protoc-gen-doc/` and `typedoc.json` were removed with `scripts/regenerate_docs` (upstream #2534, 2026-12-03); their replacement, `tools/docs/`, is in the release area.
 - process (no area): the release steps around the scripts live in SQLAnvil/docs `npm_publishing.md` (core alone first, then cli, then release_github, then the section 3.6 sync).
 -->

@@ -32,14 +32,14 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: live (since 2.3.0)
-Source: packages/@sqlanvil/cli/BUILD:62 @9cabe4e4
-  packages/@sqlanvil/cli/BUILD:29 @9cabe4e4
-  packages/@sqlanvil/cli/package.layer.json:2 @9cabe4e4
-  packages/gen_package_json.ts:44 @9cabe4e4
+Status: approved
+Source: packages/@sqlanvil/cli/BUILD:62 @403c06fc
+  packages/@sqlanvil/cli/BUILD:29 @403c06fc
+  packages/@sqlanvil/cli/package.layer.json:2 @403c06fc
+  packages/gen_package_json.ts:45 @403c06fc
 Flow: 1. pkg_json layers root `package.json`, the shared layer and the CLI layer → 2. sets name, version, description and main → 3. keeps only the 25 externals as dependencies
 Acceptance (EARS):
-- AC-027.1 The CLI manifest (`package/package.json`) shall have name `@sqlanvil/cli`, version equal to `SQLANVIL_VERSION` in `version.bzl`, description `sqlanvil command line interface.`, main `bundle.js`, bin `{"sqlanvil": "bundle.js"}` and engines `{"node": "^20.19.0 || >=22.12.0"}`.
+- AC-027.1 The CLI manifest (`package/package.json`) shall have name `@sqlanvil/cli`, version equal to `SQLANVIL_VERSION` in `version.bzl`, description `sqlanvil command line interface.`, main `bundle.js`, bin `{"sqlanvil": "bundle.js"}` and engines `{"node": ">=22.12.0"}`.
 - AC-027.2 The CLI manifest shall have dependencies with exactly the keys `@duckdb/node-api`, `@google-cloud/bigquery`, `chokidar`, `fs-extra`, `glob`, `google-auth-library`, `google-sql-syntax-ts`, `ignore`, `js-beautify`, `js-yaml`, `long`, `moo`, `mysql2`, `object-sizeof`, `parse-duration`, `pg`, `pg-query-stream`, `promise-pool-executor`, `protobufjs`, `readline-sync`, `semver`, `tmp`, `typeid-js`, `untildify` and `yargs`, each with the version range that the repository's root `package.json` gives it under dependencies.
 - AC-027.3 The CLI manifest shall have no devDependencies, packageManager or pnpm key.
 - AC-027.4 The CLI manifest's dependency names shall be exactly the external packages that `bundle.js` and `worker_bundle.js` load by a literal `require(...)` or `nativeRequire(...)`, leaving out relative and absolute paths, Node built-ins (with or without `node:`) and `@sqlanvil/core`, with a scoped name counted as its first two path segments and any other name as its first path segment (`mysql2/promise` counts as `mysql2`).
@@ -235,39 +235,45 @@ Errors: -
 Edge cases: retired (owner, 2026-11-25, Q-15): DF_VERSION is set by hand at each upstream sync and the review is recorded in `version.bzl`'s notes; the script, which aborts on a patch of 0 (E-016) and needs GNU `grep -P` and `sed -i` (Q-14), is deleted
 Traces: E-016
 
-### FR-040 Refuse to regenerate the reference pages without the site or the Bazel outputs
-Status: verified
+### FR-040 Refuse to regenerate the reference pages outside bazel run or without the site
+Status: approved
 Source: scripts/regenerate_docs:19 @b6bf0230
   scripts/regenerate_docs:28 @8d9db0f4
   scripts/regenerate_docs:62 @8d9db0f4
   scripts/regenerate_docs:65 @8d9db0f4
+Flow: `bazel run //docs:update_reference` runs update_reference, the `js_binary` `//tools/docs:update_reference` → 1. no `BUILD_WORKSPACE_DIRECTORY`: refuses (AC-040.5) → 2. resolves the site checkout from `COM_REPO` (AC-040.4, AC-040.6) → 3. no reference directory there: refuses (AC-040.1) → 4. FR-041
 Acceptance (EARS):
-- AC-040.1 If `<COM_REPO>/src/content/docs/docs/reference` is not a directory (COM_REPO defaults to `../sqlanvil-com`), regenerate_docs shall print `ERROR: <COM_REPO>/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git <COM_REPO>` to stdout and exit 1, writing nothing.
-- AC-040.2 If `bazel-bin/protos/ts.d.ts` or `bazel-bin/core/version.ts` under the repository root is missing, regenerate_docs shall print `bazel-bin/<file> missing — run: bazel build //protos:ts //core:version` to stderr, for the first missing one in that order, and exit 1, leaving the site's reference pages unchanged.
-- AC-040.3 When regenerate_docs exits after the site check passed, whether it succeeds or fails, it shall remove `protos/ts.d.ts`, `core/version.ts`, `newdocs/` and `.docs_gen/` from the repository root.
-- AC-040.4 When `COM_REPO` is unset, regenerate_docs shall look for the site at `../sqlanvil-com` relative to the repository root, whatever directory it is run from.
-Errors: DOCS_SITE_NOT_FOUND, DOCS_BAZEL_OUTPUT_MISSING (contracts/errors.yaml)
-Edge cases: run from a directory other than the repository root → AC-040.4 (owner, 2026-11-25, Q-17)
-Tests: T-040.1 [integration], T-040.2 [integration], T-040.3 [integration], T-040.4 [integration]  (test-cases/release.yaml)
+- AC-040.1 If `<site>/src/content/docs/docs/reference` is not a directory, where `<site>` is the absolute path of the sqlanvil-com checkout that AC-040.4 or AC-040.6 resolves, update_reference shall print `ERROR: <site>/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git <site>` to stderr and exit 1, writing nothing.
+- AC-040.2 (removed in 3.0.0) If `bazel-bin/protos/ts.d.ts` or `bazel-bin/core/version.ts` under the repository root is missing, regenerate_docs shall print `bazel-bin/<file> missing — run: bazel build //protos:ts //core:version` to stderr, for the first missing one in that order, and exit 1, leaving the site's reference pages unchanged.
+- AC-040.3 (removed in 3.0.0) When regenerate_docs exits after the site check passed, whether it succeeds or fails, it shall remove `protos/ts.d.ts`, `core/version.ts`, `newdocs/` and `.docs_gen/` from the repository root.
+- AC-040.4 When `COM_REPO` is unset or empty, update_reference shall look for the site at `../sqlanvil-com` relative to `BUILD_WORKSPACE_DIRECTORY`, the repository root that `bazel run` names, whatever directory `bazel run` is started from.
+- AC-040.5 If `BUILD_WORKSPACE_DIRECTORY` is unset or empty, as when update_reference is started other than by `bazel run`, update_reference shall print `This script must be run with: bazel run //docs:update_reference` to stderr and exit 1, writing nothing.
+- AC-040.6 When `COM_REPO` is a relative path, update_reference shall resolve it against `BUILD_WORKING_DIRECTORY`, the directory `bazel run` was started from.
+Errors: DOCS_SITE_NOT_FOUND, DOCS_NOT_BAZEL_RUN (contracts/errors.yaml)
+Edge cases: run from a directory other than the repository root → AC-040.4 (owner, 2026-11-25, Q-17); both refusals hold before any page is read or written, and AC-040.5 is checked first; `scripts/regenerate_docs` is gone, replaced by update_reference (upstream #2523 and #2534, owner, 2026-12-03)
+Tests: T-040.1 [integration], T-040.4 [integration], T-040.5 [integration], T-040.6 [integration]  (test-cases/release.yaml)
 
 ### FR-041 Regenerate the reference pages into sqlanvil-com
-Status: live (since 2.3.0)
-Source: scripts/regenerate_docs:36 @9cabe4e4
-  scripts/regenerate_docs:67 @9cabe4e4
-  scripts/regenerate_docs:72 @9cabe4e4
-  scripts/regenerate_docs:85 @9cabe4e4
-  scripts/regenerate_docs:102 @9cabe4e4
-Flow: 1. copies the two Bazel outputs → 2. installs typedoc under `tools/typedoc` on first use and runs it → 3. post-processes 11 class pages → 4. builds the protoc-gen-doc image if missing and generates `configs.md` → 5. writes each page's body under its front matter
+Status: approved
+Source: scripts/regenerate_docs:42 @403c06fc
+  scripts/regenerate_docs:73 @403c06fc
+  scripts/regenerate_docs:78 @403c06fc
+  scripts/regenerate_docs:91 @403c06fc
+  scripts/regenerate_docs:108 @403c06fc
+Flow: 1. update_reference reads the doc comments of 11 classes from `core/session.ts` and `core/actions/*.ts` with the TypeScript compiler API, and the messages, enums and comments of `protos/*.proto` with protobufjs, all from `BUILD_WORKSPACE_DIRECTORY` → 2. renders 11 class pages and `configs.md` → 3. puts each page's body under the page's own front matter → 4. writes a page only when its content changes
 Acceptance (EARS):
-- AC-041.1 When regenerate_docs runs to the end, it shall write the pages `session.md`, `assertion.md`, `table.md`, `view.md`, `incrementaltable.md`, `operation.md`, `notebook.md`, `test.md`, `declaration.md`, `export.md`, `import.md` and `configs.md` under the reference directory, print `Generated JS-API reference pages into <reference dir>` and `Generated configs.md into <reference dir>` with the directory as an absolute path, and exit 0.
-- AC-041.2 When a reference page exists and its first line is `---`, regenerate_docs shall keep its lines up to and including the next `---` line, then write one empty line and the generated body in place of the rest.
-- AC-041.3 When a reference page does not exist or its first line is not `---`, regenerate_docs shall replace the whole page with the generated body.
-- AC-041.4 If typedoc emits no class page for one of the 11 JS-API pages, regenerate_docs shall print `WARNING: typedoc did not emit <stem>.md — skipping <slug>`, leave that page unchanged and go on with the others.
-- AC-041.5 If the Docker image named by `PROTOC_GEN_DOC_IMAGE` (default `protoc-gen-doc:camelcase`) is not present locally, regenerate_docs shall print `Image <image> not found — building it...` and run `tools/protoc-gen-doc/build-image.sh` before generating `configs.md`.
+- AC-041.1 When update_reference runs to the end, it shall leave the pages `session.md`, `assertion.md`, `table.md`, `view.md`, `incrementaltable.md`, `operation.md`, `notebook.md`, `test.md`, `declaration.md`, `export.md`, `import.md` and `configs.md` under the reference directory, print `Updated <page>` to stdout for each page it wrote, with `<page>` the page's absolute path, and exit 0.
+- AC-041.2 When a reference page exists and its first line is `---`, update_reference shall keep its lines up to and including the next `---` line, then write one empty line and the generated body in place of the rest.
+- AC-041.3 When a reference page does not exist or its first line is not `---`, update_reference shall replace the whole page with the generated body.
+- AC-041.4 (removed in 3.0.0) If typedoc emits no class page for one of the 11 JS-API pages, regenerate_docs shall print `WARNING: typedoc did not emit <stem>.md — skipping <slug>`, leave that page unchanged and go on with the others.
+- AC-041.5 (removed in 3.0.0) If the Docker image named by `PROTOC_GEN_DOC_IMAGE` (default `protoc-gen-doc:camelcase`) is not present locally, regenerate_docs shall print `Image <image> not found — building it...` and run `tools/protoc-gen-doc/build-image.sh` before generating `configs.md`.
+- AC-041.6 When a reference page already holds exactly what update_reference would write to it, update_reference shall leave the file as it is, its modification time included, and print `<page> is already up to date.` to stdout, with `<page>` the page's absolute path.
+- AC-041.7 The generated body of each JS-API page shall start with the lines `# Class: <class>`, an empty line and ``<!-- Generated from <source> by `bazel run //docs:update_reference`. Do not edit. -->``, where page, class and source are `session.md`, `Session`, `core/session.ts`; `assertion.md`, `Assertion`, `core/actions/assertion.ts`; `table.md`, `Table`, `core/actions/table.ts`; `view.md`, `View`, `core/actions/view.ts`; `incrementaltable.md`, `IncrementalTable`, `core/actions/incremental_table.ts`; `operation.md`, `Operation`, `core/actions/operation.ts`; `notebook.md`, `Notebook`, `core/actions/notebook.ts`; `test.md`, `Test`, `core/actions/test.ts`; `declaration.md`, `Declaration`, `core/actions/declaration.ts`; `export.md`, `Export`, `core/actions/export.ts`; and `import.md`, `Import`, `core/actions/import.ts`.
+- AC-041.8 The generated body of `configs.md` shall start with the lines `# Protocol Documentation`, an empty line and ``<!-- Generated from protos/*.proto by `bazel run //docs:update_reference`. Do not edit. -->``.
 Errors: -
-Edge cases: action classes not in the page list (script, rls_policy, vector_index, realtime_publication, extract, foreign_table) get no page: intended, a page is added deliberately, by adding the class to the script's page list; their config keys are in `configs.md` (owner, 2026-11-25, Q-18)
-Tests: T-041.1 [warehouse], T-041.2 [warehouse], T-041.3 [warehouse], T-041.4 [warehouse], T-041.5 [warehouse]  (test-cases/release.yaml)
-Traces: `sqlanvil-com` `src/content/docs/docs/reference/`
+Edge cases: action classes not in the page list (script, rls_policy, vector_index, realtime_publication, extract, foreign_table) get no page: intended, a page is added deliberately, by adding the class to the generator's page list (`API_REFERENCE_SPECS`, `tools/docs/api_reference_generator.ts`); their config keys are in `configs.md` (owner, 2026-11-25, Q-18); the pages live only in sqlanvil-com, so no test in this repository checks they are current, and upstream's `//docs:reference_generated_test` is not taken (owner, 2026-12-03)
+Tests: T-041.1 [integration], T-041.2 [integration], T-041.3 [integration], T-041.6 [integration], T-041.7 [integration], T-041.8 [integration]  (test-cases/release.yaml)
+Traces: `sqlanvil-com` `src/content/docs/docs/reference/`; upstream #2523, #2534
 
 ### FR-042 Ship no script that bumps DF_VERSION
 Status: verified
@@ -278,3 +284,15 @@ Errors: -
 Edge cases: replaces the removed FR-039 (owner, 2026-11-25, Q-15); added for E-016 (owner, 2026-11-26)
 Tests: T-042.1 [integration]  (test-cases/release.yaml)
 Traces: E-016
+
+### FR-043 Refuse to run the CLI on Node.js below 22.12.0
+Status: approved
+Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 22.12.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
+Acceptance (EARS):
+- AC-043.1 If the CLI's `bundle.js` is started where `process.versions.node` is a non-empty string that is below 22.12.0 or does not start with three dot-separated numbers, the CLI shall write `Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v<version>).` and then `Please upgrade Node.js to 22.12.0 or later and try again.` to stderr, each on its own line, with `<version>` that string less any leading `v`, and exit 1.
+- AC-043.2 If the CLI's `bundle.js` is started where `process.versions.node` is missing, not a string or empty, the CLI shall write the two lines of AC-043.1 with `unknown` in place of `v<version>` to stderr and exit 1.
+- AC-043.3 When the CLI's `bundle.js` is started by a Node.js whose `process.versions.node` is 22.12.0 or later, the CLI shall run as it would with no version check, so that `node bundle.js` with no arguments writes its usage, which holds `sqlanvil [command]`, to stderr and exits 0.
+Errors: NODE_VERSION_UNSUPPORTED (contracts/errors.yaml)
+Edge cases: a pre-release such as `22.12.0-rc.1` counts as 22.12.0, since only the first three numbers are compared; `engines` in the manifest (AC-027.1) warns at install time only, so this guard is what stops an older Node.js at run time (upstream #2540, owner, 2026-12-03)
+Tests: T-043.1 [integration], T-043.2 [integration], T-043.3 [integration]  (test-cases/release.yaml)
+Traces: AC-027.1; `packages/@sqlanvil/cli/node_version_guard.js`

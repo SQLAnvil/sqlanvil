@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 2.4.4
+version: 3.0.0
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-02
+updated: 2026-12-03
 language: en
 sql-dialect: duckdb
 ---
@@ -16,7 +16,7 @@ sql-dialect: duckdb
 ## 1. Metadata & stack
 
 - Language: TypeScript 5.5.4 on Node.js 24.13.0 (the Node toolchain Bazel downloads, `MODULE.bazel`)
-- Framework: Bazel 7.3.2 with bzlmod, rules_js 2.0.1 and rules_ts 3.0.0 over a pnpm 9.7.1 lockfile; protobuf for the compiled graph and the config schema (`protos/`)
+- Framework: Bazel 7.7.3 with bzlmod, rules_js 3.6.1 and rules_ts 3.10.1 over a pnpm 9.7.1 lockfile; protobuf for the compiled graph and the config schema (`protos/`)
 - Database: none of its own. sqlanvil compiles to and runs against the user's warehouse: BigQuery, PostgreSQL, Supabase or MySQL/MariaDB. DuckDB is bundled for file imports and exports and for the queryable artifacts under `target/`.
 - Hosting: none. It ships as the npm packages `@sqlanvil/cli` and `@sqlanvil/core` and runs on the user's machine or runner.
 - Build backend: Bazel; `bazel build //packages/@sqlanvil/cli:package_tar //packages/@sqlanvil/core:package_tar` builds the two npm tarballs.
@@ -72,7 +72,7 @@ Principles:
 | whats-new | sqlanvil-com's `src/content/docs/docs/whats-new.md`, with one `## <version> ` section per release, which release_github reads | none |
 | release notes | The notes of a GitHub release, which release_github takes from the version's whats-new section (AC-036.6) | none |
 | release commit | The commit release_github tags `v<version>` (FR-038) | none |
-| reference pages | The generated API pages regenerate_docs writes under sqlanvil-com's `src/content/docs/docs/reference/` | reference docs |
+| reference pages | The generated API and config pages that update_reference (`bazel run //docs:update_reference`) writes under sqlanvil-com's `src/content/docs/docs/reference/` | reference docs |
 
 ## 4. Architecture
 
@@ -129,7 +129,7 @@ See adoption.md.
 ## 9. Versioning
 
 - Version scheme: `SQLANVIL_VERSION` in `version.bzl` is sqlanvil's own SemVer line and the published `@sqlanvil/*` version; `DF_VERSION` is the upstream Dataform release the fork is synced to, shown as metadata (`sqlanvil --version`) only.
-- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.1.9`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, and to `3.1.9` by the sync on SQLAnvil/sqlanvil#72).
+- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.2.0`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, and to `3.1.9` by the sync on SQLAnvil/sqlanvil#72).
 - Compatibility: the CLI requires a `@sqlanvil/core` with the same major version and at least the CLI's `major.minor.0`.
 - Breaking for the CLI: a removed or renamed command or flag, a changed exit code, or a changed field in `--json` output. Human-readable text output may change in a minor release (owner, 2026-11-22).
 - Breaking for projects: a `workflow_settings.yaml` key, an action config key or an `actions.yaml` key that is removed or changes meaning, so a project that compiled before fails or behaves differently. A new optional key is not breaking (owner, 2026-11-22).
@@ -172,7 +172,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-024 | Evaluate a query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-025 | Build the CLI npm tarball | live | features/release.md | 2.3.0 |
 | FR-026 | Build the core npm tarball | approved | features/release.md |  |
-| FR-027 | Stamp the CLI package manifest | live | features/release.md | 2.3.0 |
+| FR-027 | Stamp the CLI package manifest | approved | features/release.md |  |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
 | FR-029 | Carry the shared npm metadata in every package manifest | verified | features/release.md |  |
 | FR-030 | Generate a package manifest from layers | verified | features/release.md |  |
@@ -185,9 +185,10 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-037 | Preview a GitHub release with DRY_RUN | live | features/release.md | 2.3.0 |
 | FR-038 | Tag the release commit and create or update the GitHub release | verified | features/release.md |  |
 | FR-039 | Bump DF_VERSION's patch with update_version | removed | features/release.md | 2.3.0 |
-| FR-040 | Refuse to regenerate the reference pages without the site or the Bazel outputs | verified | features/release.md |  |
-| FR-041 | Regenerate the reference pages into sqlanvil-com | live | features/release.md | 2.3.0 |
+| FR-040 | Refuse to regenerate the reference pages outside bazel run or without the site | approved | features/release.md |  |
+| FR-041 | Regenerate the reference pages into sqlanvil-com | approved | features/release.md |  |
 | FR-042 | Ship no script that bumps DF_VERSION | verified | features/release.md |  |
+| FR-043 | Refuse to run the CLI on Node.js below 22.12.0 | approved | features/release.md |  |
 
 ## 12. Assumptions index
 
@@ -224,3 +225,4 @@ None.
 | 2.4.2 | 2026-11-30 | upstream 3.1.9 sync (#72): DF_VERSION tag 3.1.9; no dry run (wording only) | - |
 | 2.4.3 | 2026-12-01 | runbook step 5 Check corrected for E-021: compares the tag GitHub marks Latest with SQLANVIL_VERSION instead of gh release view vX.Y.Z --json isLatest; no dry run (runbook only) | - |
 | 2.4.4 | 2026-12-02 | testing.md Layout states the import order of a test file for E-022 (the eslint ordered-imports rule); no dry run (wording only) | - |
+| 3.0.0 | 2026-12-03 | upstream 3.2.0 sync (#73): FR-043 CLI refuses Node.js below 22.12.0 and AC-027.1 engines >=22.12.0 (upstream #2540); FR-040/FR-041 regenerate the reference pages with update_reference (bazel run //docs:update_reference, upstream tools/docs generators) in place of regenerate_docs, typedoc and protoc-gen-doc (upstream #2523, #2534); Bazel 7.7.3 wording; DF_VERSION tag 3.2.0; dry run T-027.1, T-040.1, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3, 0 open questions, 1 dismissed by quote | FR-027, FR-040, FR-041, FR-043, AC-027.1, AC-040.1, AC-040.2, AC-040.3, AC-040.4, AC-040.5, AC-040.6, AC-041.1, AC-041.2, AC-041.3, AC-041.4, AC-041.5, AC-041.6, AC-041.7, AC-041.8, AC-043.1, AC-043.2, AC-043.3, T-027.1, T-040.1, T-040.2, T-040.3, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.4, T-041.5, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3 |
