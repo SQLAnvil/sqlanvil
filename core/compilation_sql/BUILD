@@ -17,6 +17,7 @@ ts_test_suite(
     name = "tests",
     srcs = [
         "compilation_sql_test.ts",
+        "resolve_target_missing_part_test.ts",
     ],
     data = [
         "//core:node_modules",
