@@ -289,31 +289,6 @@ export class LegacyConfigConverter {
     return bigqueryFiltered;
   }
 
-  public static insertLegacyInlineAssertionsToConfigProto<T extends ILegacyTableConfig>(
-    unverifiedConfig: T,
-  ): T {
-    // Type `any` is used here to facilitate the type hacking for legacy compatibility.
-    const legacyConfig: any = unverifiedConfig;
-    if (legacyConfig?.assertions) {
-      // Shallow-clone before in-place coercions so we don't mutate a caller-shared object.
-      legacyConfig.assertions = { ...legacyConfig.assertions };
-      if (typeof legacyConfig.assertions?.uniqueKey === "string") {
-        legacyConfig.assertions.uniqueKey = [legacyConfig.assertions.uniqueKey];
-      }
-      // This determines if the uniqueKeys is of the legacy type.
-      if (legacyConfig.assertions.uniqueKeys?.[0]?.length > 0) {
-        legacyConfig.assertions.uniqueKeys = (legacyConfig.assertions.uniqueKeys as string[][]).map(
-          (uniqueKey) =>
-            sqlanvil.ActionConfig.TableAssertionsConfig.UniqueKey.create({ uniqueKey }),
-        );
-      }
-      if (typeof legacyConfig.assertions.nonNull === "string") {
-        legacyConfig.assertions.nonNull = [legacyConfig.assertions.nonNull];
-      }
-    }
-    return legacyConfig;
-  }
-
   public static insertLegacyBigQueryOptionsToConfigProto<T extends ILegacyTableConfig>(
     unverifiedConfig: T,
   ): T {

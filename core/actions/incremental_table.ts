@@ -3,6 +3,7 @@ import {
   ActionBuilder,
   checkConfigAdditionalOptionsOverlap,
   ILegacyBigQueryOptions,
+  ILegacyTableAssertions,
   ILegacyTableConfig,
   LegacyConfigConverter,
   TableType,
@@ -199,7 +200,9 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
       this.schema(config.dataset);
     }
     if (config.assertions) {
-      this.assertions(sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions));
+      this.applyInlineAssertions(
+        sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions),
+      );
     }
     if (config.uniqueKey) {
       this.uniqueKey(config.uniqueKey);
@@ -571,13 +574,17 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
    * [IncrementalTableConfig.assertions](configs#sqlanvil-ActionConfig-IncrementalTableConfig).
    *
    * Sets in-line assertions for this incremental table.
-   *
-   * <!-- Note: this both applies in-line assertions, and acts as a method available via the JS API.
-   * Usage of it via the JS API is deprecated, but the way it applies in-line assertions is still
-   * needed -->
    */
   public assertions(
-    tableAssertionsConfig: sqlanvil.ActionConfig.TableAssertionsConfig,
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | ILegacyTableAssertions,
+  ): IncrementalTable {
+    return this.applyInlineAssertions(
+      this.normalizeInlineAssertionsConfig(tableAssertionsConfig, this.proto.fileName),
+    );
+  }
+
+  private applyInlineAssertions(
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig,
   ): IncrementalTable {
     this.generateInlineAssertions(tableAssertionsConfig, this.proto);
     return this;
@@ -707,8 +714,6 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
     if (unverifiedConfig.columns) {
       unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
     }
-    unverifiedConfig =
-      LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
     unverifiedConfig =
       LegacyConfigConverter.insertLegacyBigQueryOptionsToConfigProto(unverifiedConfig);
     if (unverifiedConfig.bigquery) {

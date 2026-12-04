@@ -3,6 +3,7 @@ import {
   ActionBuilder,
   checkConfigAdditionalOptionsOverlap,
   ILegacyBigQueryOptions,
+  ILegacyTableAssertions,
   ILegacyTableConfig,
   LegacyConfigConverter,
   TableType,
@@ -195,7 +196,9 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
       );
     }
     if (config.assertions) {
-      this.assertions(sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions));
+      this.applyInlineAssertions(
+        sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions),
+      );
     }
     if (config.preOperations) {
       this.preOps(config.preOperations);
@@ -532,12 +535,18 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
    * [TableConfig.assertions](configs#sqlanvil-ActionConfig-TableConfig).
    *
    * Sets in-line assertions for this table.
-   *
-   * <!-- Note: this both applies in-line assertions, and acts as a method available via the JS API.
-   * Usage of it via the JS API is deprecated, but the way it applies in-line assertions is still
-   * needed -->
    */
-  public assertions(tableAssertionsConfig: sqlanvil.ActionConfig.TableAssertionsConfig): Table {
+  public assertions(
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | ILegacyTableAssertions,
+  ): Table {
+    return this.applyInlineAssertions(
+      this.normalizeInlineAssertionsConfig(tableAssertionsConfig, this.proto.fileName),
+    );
+  }
+
+  private applyInlineAssertions(
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig,
+  ): Table {
     this.generateInlineAssertions(tableAssertionsConfig, this.proto);
     return this;
   }
@@ -676,8 +685,6 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
       unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
     }
 
-    unverifiedConfig =
-      LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
     unverifiedConfig =
       LegacyConfigConverter.insertLegacyBigQueryOptionsToConfigProto(unverifiedConfig);
     if (unverifiedConfig.bigquery) {

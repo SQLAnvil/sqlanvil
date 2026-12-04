@@ -6,6 +6,34 @@ import {
 } from "sa/core/targets";
 import { sqlanvil } from "sa/protos/ts";
 
+/**
+ * Returns a shallow copy of an inline `assertions` block with the legacy shapes normalized: a
+ * string `uniqueKey` or `nonNull` becomes a one-element array, and each `string[]` entry of
+ * `uniqueKeys` becomes a `UniqueKey` message. (Upstream keeps this in
+ * `LegacyConfigConverter.normalizeInlineAssertions`; here it lives with `ActionBuilder` so that
+ * `base.ts` does not import `core/actions/index.ts`.)
+ */
+export function normalizeLegacyInlineAssertionShapes<T extends Record<string, any>>(
+  assertions: T,
+): T {
+  // Shallow-clone before in-place coercions so we don't mutate a caller-shared object.
+  const normalized: any = { ...assertions };
+  if (typeof normalized.uniqueKey === "string") {
+    normalized.uniqueKey = [normalized.uniqueKey];
+  }
+  if (Array.isArray(normalized.uniqueKeys)) {
+    normalized.uniqueKeys = normalized.uniqueKeys.map((uniqueKey: any) =>
+      Array.isArray(uniqueKey)
+        ? sqlanvil.ActionConfig.TableAssertionsConfig.UniqueKey.create({ uniqueKey })
+        : uniqueKey,
+    );
+  }
+  if (typeof normalized.nonNull === "string") {
+    normalized.nonNull = [normalized.nonNull];
+  }
+  return normalized;
+}
+
 /** A field of an action target that `ActionBuilder.applySessionToTarget` can validate. */
 export type TargetField = "name" | "schema" | "database";
 
@@ -88,7 +116,7 @@ export abstract class ActionBuilder<T> {
   public abstract compile(): T;
 
   protected generateInlineAssertions(
-    tableAssertionsConfig: sqlanvil.ActionConfig.TableAssertionsConfig,
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig,
     proto: sqlanvil.Table,
   ) {
     this.uniqueKeyAssertions = [];
@@ -108,12 +136,7 @@ export abstract class ActionBuilder<T> {
         }),
       ];
     }
-    // `database` and `schema` are the legacy names for `project` and `dataset`; they are accepted
-    // here for callers of the JS API's `.assertions()` method, which bypasses the legacy config
-    // conversion. That method is deprecated, so once it's removed this code can be simplified.
-    const assertionsConfig: Record<string, any> = { ...tableAssertionsConfig };
-    this.resolveLegacyInlineAssertionsAliases(assertionsConfig, proto.fileName);
-    this.inlineAssertionsProject = assertionsConfig.project || undefined;
+    this.inlineAssertionsProject = tableAssertionsConfig.project || undefined;
     // Precedence: action-level assertion project, then the project of the parent action (which
     // itself falls back to the default project). Only an explicitly configured project or dataset
     // is passed in the assertion config, so that inherited values are not validated again as if
@@ -121,7 +144,7 @@ export abstract class ActionBuilder<T> {
     const inheritedProject = !this.inlineAssertionsProject
       ? proto.target.database || undefined
       : undefined;
-    this.inlineAssertionsDataset = assertionsConfig.dataset || undefined;
+    this.inlineAssertionsDataset = tableAssertionsConfig.dataset || undefined;
     const inheritedDataset = !this.inlineAssertionsDataset
       ? this.session.projectConfig.assertionSchema || proto.target.schema || undefined
       : undefined;
@@ -159,11 +182,9 @@ export abstract class ActionBuilder<T> {
     // (upstream #2424).
     const mergedRowConditions = [...(tableAssertionsConfig.rowConditions || [])];
     if (!!tableAssertionsConfig.nonNull) {
-      const nonNullCols =
-        typeof tableAssertionsConfig.nonNull === "string"
-          ? [tableAssertionsConfig.nonNull]
-          : tableAssertionsConfig.nonNull;
-      nonNullCols.forEach((nonNullCol) => mergedRowConditions.push(`${nonNullCol} IS NOT NULL`));
+      tableAssertionsConfig.nonNull.forEach((nonNullCol) =>
+        mergedRowConditions.push(`${nonNullCol} IS NOT NULL`),
+      );
     }
     if (!!mergedRowConditions && mergedRowConditions.length > 0) {
       this.rowConditionsAssertion = this.session
@@ -320,9 +341,25 @@ export abstract class ActionBuilder<T> {
   }
 
   /**
-   * Normalizes the legacy field aliases (`database` -> `project` and `schema` -> `dataset`) of
-   * the inline `assertions` block of `config`, replacing the block with a normalized copy. Only
-   * for actions that support inline assertions.
+   * Normalizes legacy inline assertion fields (`database` -> `project`, `schema` -> `dataset`,
+   * string `uniqueKey` / `nonNull`, and `string[][]` `uniqueKeys`) on a shallow copy of
+   * `assertionsConfig`.
+   *
+   * @hidden
+   */
+  protected normalizeInlineAssertionsConfig(
+    assertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | Record<string, any>,
+    fileName?: string,
+  ): sqlanvil.ActionConfig.ITableAssertionsConfig {
+    const normalized = normalizeLegacyInlineAssertionShapes(assertionsConfig);
+    this.resolveLegacyInlineAssertionsAliases(normalized, fileName);
+    return normalized as sqlanvil.ActionConfig.ITableAssertionsConfig;
+  }
+
+  /**
+   * Normalizes the legacy field aliases (`database` -> `project` and `schema` -> `dataset`) and
+   * legacy field shapes of the inline `assertions` block of `config`, replacing the block with a
+   * normalized copy. Only for actions that support inline assertions.
    *
    * @hidden
    */
@@ -330,8 +367,7 @@ export abstract class ActionBuilder<T> {
     if (!config?.assertions) {
       return;
     }
-    config.assertions = { ...config.assertions };
-    this.resolveLegacyInlineAssertionsAliases(
+    config.assertions = this.normalizeInlineAssertionsConfig(
       config.assertions,
       legacyConfigFileName(config, fileName),
     );

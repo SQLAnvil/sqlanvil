@@ -2,6 +2,7 @@ import { verifyObjectMatchesProto, VerifyProtoErrorBehaviour } from "sa/common/p
 import {
   ActionBuilder,
   ILegacyBigQueryOptions,
+  ILegacyTableAssertions,
   LegacyConfigConverter,
   TableType,
 } from "sa/core/actions";
@@ -211,7 +212,9 @@ export class View extends ActionBuilder<sqlanvil.Table> {
       this.schema(config.dataset);
     }
     if (config.assertions) {
-      this.assertions(sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions));
+      this.applyInlineAssertions(
+        sqlanvil.ActionConfig.TableAssertionsConfig.create(config.assertions),
+      );
     }
     if (config.materialized) {
       this.materialized(config.materialized);
@@ -522,12 +525,18 @@ export class View extends ActionBuilder<sqlanvil.Table> {
    * [ViewConfig.assertions](configs#sqlanvil-ActionConfig-ViewConfig).
    *
    * Sets in-line assertions for this view.
-   *
-   * <!-- Note: this both applies in-line assertions, and acts as a method available via the JS API.
-   * Usage of it via the JS API is deprecated, but the way it applies in-line assertions is still
-   * needed -->
    */
-  public assertions(tableAssertionsConfig: sqlanvil.ActionConfig.TableAssertionsConfig): View {
+  public assertions(
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | ILegacyTableAssertions,
+  ): View {
+    return this.applyInlineAssertions(
+      this.normalizeInlineAssertionsConfig(tableAssertionsConfig, this.proto.fileName),
+    );
+  }
+
+  private applyInlineAssertions(
+    tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig,
+  ): View {
     this.generateInlineAssertions(tableAssertionsConfig, this.proto);
     return this;
   }
@@ -663,8 +672,6 @@ export class View extends ActionBuilder<sqlanvil.Table> {
     if (unverifiedConfig.columns) {
       unverifiedConfig.columns = ColumnDescriptors.normalizeConfigColumns(unverifiedConfig.columns);
     }
-    unverifiedConfig =
-      LegacyConfigConverter.insertLegacyInlineAssertionsToConfigProto(unverifiedConfig);
     if (unverifiedConfig?.bigquery) {
       checkExcessProperties(
         (e: Error) => {
