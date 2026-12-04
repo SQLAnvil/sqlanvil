@@ -32,7 +32,7 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: approved
+Status: verified
 Source: packages/@sqlanvil/cli/BUILD:62 @403c06fc
   packages/@sqlanvil/cli/BUILD:29 @403c06fc
   packages/@sqlanvil/cli/package.layer.json:2 @403c06fc
@@ -236,11 +236,8 @@ Edge cases: retired (owner, 2026-11-25, Q-15): DF_VERSION is set by hand at each
 Traces: E-016
 
 ### FR-040 Refuse to regenerate the reference pages outside bazel run or without the site
-Status: approved
-Source: scripts/regenerate_docs:19 @b6bf0230
-  scripts/regenerate_docs:28 @8d9db0f4
-  scripts/regenerate_docs:62 @8d9db0f4
-  scripts/regenerate_docs:65 @8d9db0f4
+Status: verified
+Source: tools/docs/update_reference.ts:16 @744207ae
 Flow: `bazel run //docs:update_reference` runs update_reference, the `js_binary` `//tools/docs:update_reference` → 1. no `BUILD_WORKSPACE_DIRECTORY`: refuses (AC-040.5) → 2. resolves the site checkout from `COM_REPO` (AC-040.4, AC-040.6) → 3. no reference directory there: refuses (AC-040.1) → 4. FR-041
 Acceptance (EARS):
 - AC-040.1 If `<site>/src/content/docs/docs/reference` is not a directory, where `<site>` is the absolute path of the sqlanvil-com checkout that AC-040.4 or AC-040.6 resolves, update_reference shall print `ERROR: <site>/src/content/docs/docs/reference not found. Clone the site repo: git clone git@github.com:SQLAnvil/sqlanvil-com.git <site>` to stderr and exit 1, writing nothing.
@@ -254,12 +251,8 @@ Edge cases: run from a directory other than the repository root → AC-040.4 (ow
 Tests: T-040.1 [integration], T-040.4 [integration], T-040.5 [integration], T-040.6 [integration]  (test-cases/release.yaml)
 
 ### FR-041 Regenerate the reference pages into sqlanvil-com
-Status: approved
-Source: scripts/regenerate_docs:42 @403c06fc
-  scripts/regenerate_docs:73 @403c06fc
-  scripts/regenerate_docs:78 @403c06fc
-  scripts/regenerate_docs:91 @403c06fc
-  scripts/regenerate_docs:108 @403c06fc
+Status: verified
+Source: tools/docs/update_reference.ts:37 @744207ae
 Flow: 1. update_reference reads the doc comments of 11 classes from `core/session.ts` and `core/actions/*.ts` with the TypeScript compiler API, and the messages, enums and comments of `protos/*.proto` with protobufjs, all from `BUILD_WORKSPACE_DIRECTORY` → 2. renders 11 class pages and `configs.md` → 3. puts each page's body under the page's own front matter → 4. writes a page only when its content changes
 Acceptance (EARS):
 - AC-041.1 When update_reference runs to the end, it shall leave the pages `session.md`, `assertion.md`, `table.md`, `view.md`, `incrementaltable.md`, `operation.md`, `notebook.md`, `test.md`, `declaration.md`, `export.md`, `import.md` and `configs.md` under the reference directory, print `Updated <page>` to stdout for each page it wrote, with `<page>` the page's absolute path, and exit 0.
@@ -286,7 +279,8 @@ Tests: T-042.1 [integration]  (test-cases/release.yaml)
 Traces: E-016
 
 ### FR-043 Refuse to run the CLI on Node.js below 22.12.0
-Status: approved
+Status: verified
+Source: packages/@sqlanvil/cli/node_version_guard.js:1 @744207ae
 Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 22.12.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
 Acceptance (EARS):
 - AC-043.1 If the CLI's `bundle.js` is started where `process.versions.node` is a non-empty string that is below 22.12.0 or does not start with three dot-separated numbers, the CLI shall write `Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v<version>).` and then `Please upgrade Node.js to 22.12.0 or later and try again.` to stderr, each on its own line, with `<version>` that string less any leading `v`, and exit 1.
