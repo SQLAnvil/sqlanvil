@@ -12,6 +12,8 @@ import {
   runMainInVm,
   VALID_WORKFLOW_SETTINGS_YAML,
   WorkflowSettingsTemplates,
+  writeDefinitionFile,
+  writeWorkflowSettingsFile,
 } from "sa/testing/run_core";
 
 const EMPTY_NOTEBOOK_CONTENTS = '{ "cells": [] }';
@@ -1233,5 +1235,54 @@ publish("t3", { type: "table", assertions: { rowConditions: sharedRowConditions 
     expect(failingRowConditions("t1")).deep.equals(expectedWithNonNull);
     expect(failingRowConditions("t2")).deep.equals(expectedWithNonNull);
     expect(failingRowConditions("t3")).deep.equals(["'a > 0' AS failing_row_condition"]);
+  });
+});
+
+suite("assertion fluent target setters", ({ afterEach }) => {
+  const tmpDirFixture = new TmpDirFixture(afterEach);
+
+  test("fluent .database() and .schema() update both target and canonicalTarget with suffixes and prefixes", () => {
+    const projectDir = tmpDirFixture.createNewTmpDir();
+    writeWorkflowSettingsFile(
+      projectDir,
+      `
+defaultProject: defaultProject
+defaultDataset: defaultDataset
+defaultAssertionDataset: assertionDataset
+projectSuffix: ps
+datasetSuffix: ds
+namePrefix: tp
+`,
+    );
+    writeDefinitionFile(
+      projectDir,
+      "fluent_assertion.js",
+      `
+assert("custom_assert")
+.database("customProject")
+.schema("customAssertionDataset")
+.query("SELECT 1 WHERE FALSE");
+`,
+    );
+
+    const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+    expect(result.compile.compiledGraph.graphErrors.compilationErrors).deep.equals([]);
+    expect(asPlainObject(result.compile.compiledGraph.assertions)).deep.equals([
+      {
+        target: {
+          database: "customProject_ps",
+          schema: "customAssertionDataset_ds",
+          name: "tp_custom_assert",
+        },
+        canonicalTarget: {
+          database: "customProject",
+          schema: "customAssertionDataset",
+          name: "custom_assert",
+        },
+        fileName: "definitions/fluent_assertion.js",
+        query: "SELECT 1 WHERE FALSE",
+      },
+    ]);
   });
 });

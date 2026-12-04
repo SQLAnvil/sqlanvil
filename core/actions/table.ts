@@ -496,13 +496,8 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
    * the Google Cloud project ID; for Postgres/Supabase targets this is the database name in
    * `workflow_settings.yaml`.
    */
-  public database(database: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, database }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["database"] },
-    );
+  public database(database: string): this {
+    this.setTargetDatabase(this.proto, database);
     this.updateInlineAssertionsDatabase(database, this.proto.target);
     return this;
   }
@@ -519,14 +514,9 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
    * `defaultAssertionDataset` is configured, their target dataset. Any references to those inline
    * assertions by generated name (such as `dependencies` or `--actions`) must use the updated name.
    */
-  public schema(schema: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, schema }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["schema"] },
-    );
-    this.updateInlineAssertionsSchema(schema, this.proto.target);
+  public schema(schema: string): this {
+    this.setTargetSchema(this.proto, schema);
+    this.updateInlineAssertionsSchema(schema, this.proto.target, this.proto.canonicalTarget);
     return this;
   }
 

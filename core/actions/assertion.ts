@@ -285,13 +285,8 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
    * targets this is the Google Cloud project ID; for Postgres/Supabase targets this is the database
    * name configured in `workflow_settings.yaml`.
    */
-  public database(database: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, database }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["database"], useDefaultAssertionDataset: true },
-    );
+  public database(database: string): this {
+    this.setTargetDatabase(this.proto, database, true);
     return this;
   }
 
@@ -303,13 +298,8 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
    * targets this is the dataset name; for Postgres/Supabase targets this is the schema name
    * (e.g. `public`).
    */
-  public schema(schema: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, schema }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["schema"], useDefaultAssertionDataset: true },
-    );
+  public schema(schema: string): this {
+    this.setTargetSchema(this.proto, schema, true);
     return this;
   }
 
@@ -329,8 +319,12 @@ export class Assertion extends ActionBuilder<sqlanvil.Assertion> {
   }
 
   /** @hidden */
-  public setName(name: string) {
+  public setName(name: string, canonicalName: string = name) {
     this.proto.target = sqlanvil.Target.create({ ...this.proto.target, name });
+    this.proto.canonicalTarget = sqlanvil.Target.create({
+      ...(this.proto.canonicalTarget || this.proto.target),
+      name: canonicalName,
+    });
   }
 
   /** @hidden */

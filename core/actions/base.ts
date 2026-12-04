@@ -37,6 +37,13 @@ export function normalizeLegacyInlineAssertionShapes<T extends Record<string, an
 /** A field of an action target that `ActionBuilder.applySessionToTarget` can validate. */
 export type TargetField = "name" | "schema" | "database";
 
+/** The target fields of an action proto that the fluent `.database()` and `.schema()` setters update. */
+interface ITargetedActionProto {
+  target?: sqlanvil.ITarget | null;
+  canonicalTarget?: sqlanvil.ITarget | null;
+  fileName?: string | null;
+}
+
 function legacyAliasConflictMessage(legacyKey: string, modernKey: string) {
   return (
     `'${legacyKey}' is a legacy alias for '${modernKey}'; cannot specify both at the same time. ` +
@@ -104,6 +111,43 @@ export abstract class ActionBuilder<T> {
 
   public finalizeTarget(targetFromConfig: sqlanvil.Target): sqlanvil.Target {
     return this.session.finalizeTarget(targetFromConfig);
+  }
+
+  protected setTargetDatabase(
+    proto: ITargetedActionProto,
+    database: string,
+    useDefaultAssertionDataset = false,
+  ) {
+    this.setTargetOverrides(proto, { database }, useDefaultAssertionDataset);
+  }
+
+  protected setTargetSchema(
+    proto: ITargetedActionProto,
+    schema: string,
+    useDefaultAssertionDataset = false,
+  ) {
+    this.setTargetOverrides(proto, { schema }, useDefaultAssertionDataset);
+  }
+
+  private setTargetOverrides(
+    proto: ITargetedActionProto,
+    overrides: { database?: string; schema?: string },
+    useDefaultAssertionDataset = false,
+  ) {
+    // Only the overridden fields are validated, so resolved defaults are not checked again.
+    const validateFields = Object.keys(overrides) as TargetField[];
+    proto.target = this.applySessionToTarget(
+      sqlanvil.Target.create({ ...proto.target, ...overrides }),
+      this.session.projectConfig,
+      proto.fileName,
+      { validateTarget: true, validateFields, useDefaultAssertionDataset },
+    );
+    proto.canonicalTarget = this.applySessionToTarget(
+      sqlanvil.Target.create({ ...(proto.canonicalTarget || proto.target), ...overrides }),
+      this.session.canonicalProjectConfig,
+      undefined,
+      { validateTarget: false, useDefaultAssertionDataset },
+    );
   }
 
   /** Retrieves the filename from the config. */
@@ -238,22 +282,26 @@ export abstract class ActionBuilder<T> {
       });
   }
 
-  protected updateInlineAssertionsSchema(schema: string, parentTarget: sqlanvil.ITarget) {
-    this.uniqueKeyAssertions.forEach((assertion, index) => {
+  protected updateInlineAssertionsSchema(
+    schema: string,
+    parentTarget: sqlanvil.ITarget,
+    parentCanonicalTarget: sqlanvil.ITarget = parentTarget,
+  ) {
+    const updateAssertion = (assertion: any, suffix: string) => {
       if (this.inlineAssertionsFollowActionSchema()) {
         assertion.schema(schema);
       }
-      assertion.setName(this.inlineAssertionName(parentTarget, `assertions_uniqueKey_${index}`));
-      assertion.setParentAction(sqlanvil.Target.create(parentTarget));
-    });
-    if (this.rowConditionsAssertion) {
-      if (this.inlineAssertionsFollowActionSchema()) {
-        this.rowConditionsAssertion.schema(schema);
-      }
-      this.rowConditionsAssertion.setName(
-        this.inlineAssertionName(parentTarget, "assertions_rowConditions"),
+      assertion.setName(
+        this.inlineAssertionName(parentTarget, suffix),
+        this.inlineAssertionName(parentCanonicalTarget, suffix),
       );
-      this.rowConditionsAssertion.setParentAction(sqlanvil.Target.create(parentTarget));
+      assertion.setParentAction(sqlanvil.Target.create(parentTarget));
+    };
+    this.uniqueKeyAssertions.forEach((assertion, index) =>
+      updateAssertion(assertion, `assertions_uniqueKey_${index}`),
+    );
+    if (this.rowConditionsAssertion) {
+      updateAssertion(this.rowConditionsAssertion, "assertions_rowConditions");
     }
   }
 

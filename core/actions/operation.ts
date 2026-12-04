@@ -319,13 +319,8 @@ export class Operation extends ActionBuilder<sqlanvil.Operation> {
    * targets this is the Google Cloud project ID; for Postgres/Supabase targets this is the database
    * name in `workflow_settings.yaml`.
    */
-  public database(database: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, database }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["database"] },
-    );
+  public database(database: string): this {
+    this.setTargetDatabase(this.proto, database);
     return this;
   }
 
@@ -336,13 +331,8 @@ export class Operation extends ActionBuilder<sqlanvil.Operation> {
    * Sets the schema (BigQuery dataset / Postgres schema) in which to create the output of this
    * action.
    */
-  public schema(schema: string) {
-    this.proto.target = this.applySessionToTarget(
-      sqlanvil.Target.create({ ...this.proto.target, schema }),
-      this.session.projectConfig,
-      this.proto.fileName,
-      { validateTarget: true, validateFields: ["schema"] },
-    );
+  public schema(schema: string): this {
+    this.setTargetSchema(this.proto, schema);
     return this;
   }
 
