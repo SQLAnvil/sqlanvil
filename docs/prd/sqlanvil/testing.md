@@ -4,11 +4,11 @@
 
 ## Levels
 
-| Level | Harness command | Environment | Gate |
-|---|---|---|---|
-| unit | `scripts/bazel-ci test //... --test_tag_filters=-integration --build_tests_only` | local | build |
-| integration | `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` | local | build |
-| warehouse | `scripts/bazel-ci test //tests/integration/... //tests/api/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH` | local | deploy |
+| Level | Harness command | Environment | Gate | One test |
+|---|---|---|---|---|
+| unit | `scripts/bazel-ci test //... --test_tag_filters=-integration --build_tests_only` | local | build | `scripts/bazel-ci test --test_tag_filters=-integration --build_tests_only --test_output=errors` |
+| integration | `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` | local | build | |
+| warehouse | `scripts/bazel-ci test //tests/integration/... //tests/api/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH` | local | deploy | |
 
 ## Harness
 

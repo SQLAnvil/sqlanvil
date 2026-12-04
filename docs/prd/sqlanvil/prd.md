@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 3.0.0
+version: 3.0.1
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-03
+updated: 2026-12-04
 language: en
 sql-dialect: duckdb
 ---
@@ -226,3 +226,4 @@ None.
 | 2.4.3 | 2026-12-01 | runbook step 5 Check corrected for E-021: compares the tag GitHub marks Latest with SQLANVIL_VERSION instead of gh release view vX.Y.Z --json isLatest; no dry run (runbook only) | - |
 | 2.4.4 | 2026-12-02 | testing.md Layout states the import order of a test file for E-022 (the eslint ordered-imports rule); no dry run (wording only) | - |
 | 3.0.0 | 2026-12-03 | upstream 3.2.0 sync (#73): FR-043 CLI refuses Node.js below 22.12.0 and AC-027.1 engines >=22.12.0 (upstream #2540); FR-040/FR-041 regenerate the reference pages with update_reference (bazel run //docs:update_reference, upstream tools/docs generators) in place of regenerate_docs, typedoc and protoc-gen-doc (upstream #2523, #2534); Bazel 7.7.3 wording; DF_VERSION tag 3.2.0; dry run T-027.1, T-040.1, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3, 0 open questions, 1 dismissed by quote | FR-027, FR-040, FR-041, FR-043, AC-027.1, AC-040.1, AC-040.2, AC-040.3, AC-040.4, AC-040.5, AC-040.6, AC-041.1, AC-041.2, AC-041.3, AC-041.4, AC-041.5, AC-041.6, AC-041.7, AC-041.8, AC-043.1, AC-043.2, AC-043.3, T-027.1, T-040.1, T-040.2, T-040.3, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.4, T-041.5, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3 |
+| 3.0.1 | 2026-12-04 | testing.md Levels: One test command for the unit level, for the E-023 red run; no dry run (no T-ids: testing.md One test column only) | - |
