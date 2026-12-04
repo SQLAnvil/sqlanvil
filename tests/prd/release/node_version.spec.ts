@@ -1,7 +1,7 @@
 // Release area: the CLI bundle refusing to run on Node.js below 22.12.0 (FR-043;
 // test-cases/release.yaml T-043.1 to T-043.3). Each run extracts CLI_TAR into its own fresh T and
 // runs `node --require T/preload.js T/package/bundle.js` from T with the Node.js that runs the test
-// (process.execPath); the preload fakes the version the bundle sees.
+// (process.execPath), in the test's own environment; the preload fakes the version the bundle sees.
 
 import { expect } from "chai";
 import * as fs from "fs";
@@ -27,7 +27,12 @@ async function runBundle(v: string, linkNodeModules = false): Promise<ProcessRes
     if (linkNodeModules) {
       fs.symlinkSync(path.join(ownerCheckout(), "node_modules"), path.join(T, "node_modules"), "dir");
     }
-    return run(process.execPath, ["--require", preload, path.join(T, "package", "bundle.js")], { cwd: T });
+    // The child gets the test's own environment (testing.md, Harness, Layout: a binary a release
+    // case runs gets the test's own environment plus the case's env:, and this case has none).
+    return run(process.execPath, ["--require", preload, path.join(T, "package", "bundle.js")], {
+      cwd: T,
+      env: { ...process.env },
+    });
   });
 }
 
