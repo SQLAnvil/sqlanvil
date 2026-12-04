@@ -14,6 +14,8 @@ import {
   runMainInVm,
   VALID_WORKFLOW_SETTINGS_YAML,
   WorkflowSettingsTemplates,
+  writeDefinitionFile,
+  writeWorkflowSettingsFile,
 } from "sa/testing/run_core";
 
 const EMPTY_NOTEBOOK_CONTENTS = '{ "cells": [] }';
@@ -770,6 +772,144 @@ SELECT 1`;
       expect(result.compile.compiledGraph.graphErrors.compilationErrors).deep.equals([]);
       expect(result.compile.compiledGraph.tables[0].query.trim()).equals(sqlContents);
       expect(result.compile.compiledGraph.tables[0].preOps[0].trim()).equals(sqlContents);
+    });
+
+    test("double-quoted SQL strings with JS placeholders compile without corrupting trailing comments", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      writeWorkflowSettingsFile(
+        projectDir,
+        dumpYaml(sqlanvil.WorkflowSettings.create(WorkflowSettingsTemplates.bigquery)),
+      );
+      writeDefinitionFile(
+        projectDir,
+        "file.sqlx",
+        [
+          'config { type: "table" }',
+          'SELECT "${`hello`}" AS greeting, "${\'a"b\'}" AS quoted',
+          "-- comment with ${1 + 1}",
+        ].join("\n"),
+      );
+
+      const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+      expect(asPlainObject(result.compile.compiledGraph.graphErrors)).deep.equals(
+        asPlainObject({}),
+      );
+      expect(asPlainObject(result.compile.compiledGraph.tables)).deep.equals(
+        asPlainObject([
+          {
+            target: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            canonicalTarget: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            fileName: "definitions/file.sqlx",
+            type: "table",
+            query: '\nSELECT "hello" AS greeting, "a"b" AS quoted\n-- comment with ${1 + 1}',
+            disabled: false,
+            enumType: "TABLE",
+            hermeticity: "NON_HERMETIC",
+          },
+        ]),
+      );
+    });
+
+    test("JS template strings and escaped quoted strings in js and config blocks compile cleanly", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      writeWorkflowSettingsFile(
+        projectDir,
+        dumpYaml(sqlanvil.WorkflowSettings.create(WorkflowSettingsTemplates.bigquery)),
+      );
+      writeDefinitionFile(
+        projectDir,
+        "file.sqlx",
+        [
+          'config { type: "table", description: "line1\\n}line2" }',
+          "js {",
+          "  const price = `price is \\${amount`;",
+          "  const tick = `tick \\` and brace } end`;",
+          '  const multiline = "a\\n}b";',
+          "}",
+          "SELECT '${price}' AS price, '${tick}' AS tick, '${multiline}' AS multiline",
+        ].join("\n"),
+      );
+
+      const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+      expect(asPlainObject(result.compile.compiledGraph.graphErrors)).deep.equals(
+        asPlainObject({}),
+      );
+      expect(asPlainObject(result.compile.compiledGraph.tables)).deep.equals(
+        asPlainObject([
+          {
+            target: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            canonicalTarget: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            fileName: "definitions/file.sqlx",
+            type: "table",
+            actionDescriptor: {
+              description: "line1\n}line2",
+            },
+            query:
+              "\n\nSELECT 'price is ${amount' AS price, 'tick ` and brace } end' AS tick, 'a\n}b' AS multiline",
+            disabled: false,
+            enumType: "TABLE",
+            hermeticity: "NON_HERMETIC",
+          },
+        ]),
+      );
+    });
+
+    test("triple-quoted SQL strings with escaped quotes preserve trailing comments", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      writeWorkflowSettingsFile(
+        projectDir,
+        dumpYaml(sqlanvil.WorkflowSettings.create(WorkflowSettingsTemplates.bigquery)),
+      );
+      const sqlContents = [
+        "SELECT",
+        "  '''abc\\'''' AS a,",
+        '  """abc\\"""" AS b,',
+        "  '''a\\'''b''' AS c,",
+        "  '''abc\\\\''' AS d,",
+        "  r'''a\\'''' AS e",
+        "-- comment with ${1 + 1}",
+      ].join("\n");
+      writeDefinitionFile(projectDir, "file.sqlx", `config { type: "table" }\n${sqlContents}`);
+
+      const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+      expect(asPlainObject(result.compile.compiledGraph.graphErrors)).deep.equals(
+        asPlainObject({}),
+      );
+      expect(asPlainObject(result.compile.compiledGraph.tables)).deep.equals(
+        asPlainObject([
+          {
+            target: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            canonicalTarget: {
+              schema: "defaultDataset",
+              name: "file",
+            },
+            fileName: "definitions/file.sqlx",
+            type: "table",
+            query: `\n${sqlContents}`,
+            disabled: false,
+            enumType: "TABLE",
+            hermeticity: "NON_HERMETIC",
+          },
+        ]),
+      );
     });
   });
 
