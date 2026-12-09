@@ -20,6 +20,7 @@ from .contracts import custom_items, custom_types, event_names, operation_ids, p
 TARGET_KINDS = {"op", "table", "event", "job", "component", "page", "code"}
 
 _HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$")
+_WS = re.compile(r"\s+")  # judge.py's _WS; imported here it would be a cycle (judge.py imports this module)
 
 
 def _headings(text: str) -> list[str]:
@@ -371,10 +372,13 @@ def judged_case(prd: Prd):
         else:
             first: dict[str, int] = {}
             for k, item in enumerate(r, 1):
-                if item.strip() in first:  # prd_judge.py refuses it with exit 2: an answer cannot name each item
-                    yield bad("rubric", f"rubric item {k} repeats item {first[item.strip()]}")
+                # prd_judge.py's comparison (judge.py: _collapse(r).strip()): every run of white space is one space,
+                # ends trimmed. It refuses a repeat with exit 2, as an answer cannot name each item.
+                norm = _WS.sub(" ", item).strip()
+                if norm in first:
+                    yield bad("rubric", f"rubric item {k} repeats item {first[norm]}")
                 else:
-                    first[item.strip()] = k
+                    first[norm] = k
         th = e.get("threshold")
         th_ok = not isinstance(th, bool) and isinstance(th, (int, float)) and 0 < th <= 1
         if not th_ok:

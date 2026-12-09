@@ -357,8 +357,10 @@ def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict
     if ci:  # AC-081.9: its class, then its version; no run, and no deploy run log read
         found = [] if e.classification in CI_CLASSES else ["a CI run resolves an environment or standard entry only"]
         return found + _version_findings(prd, ci.group(1), versions)
+    if errorreplay.TRACE_FIX.fullmatch(text):  # AC-322.11: no run
+        return errorreplay.check_trace(prd, repo_root, head, e, versions)
     if not (fix or env or nad):
-        return ["resolution is not one of the four forms"]
+        return ["resolution is not one of the five forms"]
     out: list[str] = []
     if nad:
         return out

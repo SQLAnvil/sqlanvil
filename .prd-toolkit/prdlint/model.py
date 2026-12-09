@@ -130,6 +130,7 @@ class Testing:
     level_envs: dict[str, str] = field(default_factory=dict)  # level -> Environment cell
     timeouts: dict[str, str] = field(default_factory=dict)  # level -> raw Timeout cell (whitespace removed); only when the column exists
     one_tests: dict[str, str] = field(default_factory=dict)  # level -> raw One test cell (whitespace removed); only when the column exists
+    one_test_args: dict[str, str] = field(default_factory=dict)  # level -> raw One test argument cell (whitespace removed); only when the column exists
     environments: dict[str, int] = field(default_factory=dict)
     fixtures: dict[str, int] = field(default_factory=dict)
     signoffs: list[Row] = field(default_factory=list)
@@ -879,6 +880,14 @@ def _fixture(rel: str) -> bool:
     return rel.startswith(FIXTURES_DIR + "/")
 
 
+BRIEFS_DIR = "briefs"  # the requester briefs: read by the seven brief rules alone, never a document (AC-365.2)
+
+
+def in_briefs(rel: str) -> bool:
+    """A path under briefs/, which no rule but the brief rules reads (AC-365.2, AC-365.3)."""
+    return rel.startswith(BRIEFS_DIR + "/")
+
+
 def load(prd_dir: Path) -> Prd:
     prd_dir = Path(prd_dir).resolve()
     # the exact name: on a case-insensitive filesystem `prd.md` also "exists" as PRD.md
@@ -894,7 +903,7 @@ def load(prd_dir: Path) -> Prd:
     docs: dict[str, str] = {}
     for p in sorted(prd_dir.rglob("*.md")):
         rel = p.relative_to(prd_dir).as_posix()
-        if _fixture(rel) or rel == ROOT_README:
+        if _fixture(rel) or rel == ROOT_README or in_briefs(rel):
             continue
         if not p.is_file():
             findings.append(Finding(rel, 0, "sufficiency", "a .md entry that is not a file"))
@@ -991,6 +1000,10 @@ def load(prd_dir: Path) -> Prd:
             if oi >= 0:  # FR-075: the optional One test column, found by its header name as Timeout is
                 for r in lv.rows:
                     testing.one_tests[r.cells[0].strip("`")] = (r.cells[oi] if oi < len(r.cells) else "").strip()
+            ai = next((i for i, h in enumerate(lv.header) if h.strip().strip("`").strip().lower() == "one test argument"), -1)
+            if ai >= 0:  # FR-353: the optional One test argument column, found by its header name as One test is
+                for r in lv.rows:
+                    testing.one_test_args[r.cells[0].strip("`")] = (r.cells[ai] if ai < len(r.cells) else "").strip()
         testing.environments = _names(_table_under(tsecs, "Environments"))
         testing.fixtures = _names(_table_under(tsecs, "Fixtures"))
         so = _table_under(tsecs, "Sign-offs")

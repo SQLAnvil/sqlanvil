@@ -78,15 +78,19 @@ def summary_paragraph(prd) -> str | None:
     """§2's first paragraph: the first run of non-blank lines once HTML comments are removed, ended by a blank line
     or a heading; None when it starts with a labelled part or there is none."""
     labels = _labels(prd)
-    masked = strip_code("\n".join(t for _, t in _section2(prd))).split("\n")
+    body = _section2(prd)
+    masked = strip_code("\n".join(t for _, t in body)).split("\n")
+    s = next((s for s in prd.sections if s.number == 2), None)
+    raw = "\n".join(t for _, t in s.body) if s else ""
+    removed = _COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), raw).split("\n")
     run: list[str] = []
-    for (_, text), m in zip(_section2(prd), masked):
+    for (_, text), m, kept in zip(body, masked, removed):
         stop = not text.strip() or _HEADING.match(m)
         if stop:
             if run:
                 break
             continue
-        run.append(text.rstrip())
+        run.append(kept.rstrip())
     if not run or _is_label(run[0], labels):
         return None
     return "\n".join(run)

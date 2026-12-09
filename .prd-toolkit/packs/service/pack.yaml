@@ -14,3 +14,4 @@ contract-types:
   - {type: fixtures, files: "contracts/fixtures/**", validator: built-in}
 vocabulary: []
 builder-tests: unit
+brief: {guide: brief.md}
