@@ -568,6 +568,9 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
   public assertions(
     tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | ILegacyTableAssertions,
   ): IncrementalTable {
+    if (!this.checkNoExistingInlineAssertions()) {
+      return this;
+    }
     return this.applyInlineAssertions(
       this.normalizeInlineAssertionsConfig(tableAssertionsConfig, this.proto.fileName),
     );

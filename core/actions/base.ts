@@ -59,6 +59,7 @@ function legacyConfigFileName(config: Record<string, any>, fileName?: string): s
 export abstract class ActionBuilder<T> {
   public session: Session;
   public includeAssertionsForDependency: Map<string, boolean> = new Map();
+  private hasConfiguredInlineAssertions = false;
   private uniqueKeyAssertions: any[] = [];
   private rowConditionsAssertion?: any;
   /**
@@ -159,10 +160,26 @@ export abstract class ActionBuilder<T> {
   /** Creates the final protobuf representation. */
   public abstract compile(): T;
 
+  protected checkNoExistingInlineAssertions(): boolean {
+    if (!this.hasConfiguredInlineAssertions) {
+      return true;
+    }
+    this.session.compileError(
+      new Error(
+        "Inline assertions have already been defined for this action. " +
+          "Combine all assertions into a single 'assertions' config or '.assertions()' call.",
+      ),
+      this.getFileName(),
+      this.getTarget(),
+    );
+    return false;
+  }
+
   protected generateInlineAssertions(
     tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig,
     proto: sqlanvil.Table,
   ) {
+    this.hasConfiguredInlineAssertions = true;
     this.uniqueKeyAssertions = [];
     this.rowConditionsAssertion = undefined;
     if (!!tableAssertionsConfig.uniqueKey?.length && !!tableAssertionsConfig.uniqueKeys?.length) {

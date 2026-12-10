@@ -529,6 +529,9 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
   public assertions(
     tableAssertionsConfig: sqlanvil.ActionConfig.ITableAssertionsConfig | ILegacyTableAssertions,
   ): Table {
+    if (!this.checkNoExistingInlineAssertions()) {
+      return this;
+    }
     return this.applyInlineAssertions(
       this.normalizeInlineAssertionsConfig(tableAssertionsConfig, this.proto.fileName),
     );
