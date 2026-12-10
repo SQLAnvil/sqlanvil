@@ -1,0 +1,276 @@
+# Why each lint rule exists, and notes on the findings whose fix the rule's own description does not make plain.
+# One key per registered rule. `why` is required; `notes` is optional. Each note's `message` is one of the rule's
+# messages in docs/prd/prd-toolkit/contracts/cli.yaml, word for word, without its leading location; `fix` says what
+# to do. The rule's description, what it checks and how to clear it, stays on its @rule registration.
+
+ac-ears:
+  why: "An acceptance criterion in an EARS pattern names its trigger and its result, so a tester can write a test from it alone, without asking what was meant."
+
+ac-has-test:
+  why: "An acceptance criterion with no test case is a promise nothing checks. A build can mark it verified while the behaviour is missing."
+
+assumption-indexed:
+  why: "An assumption the index does not track is never settled. It turns into behaviour nobody decided, and an approved PRD must not rest on an open one."
+
+brief-claim-unmarked:
+  why: "A brief promises a requester what they will get. A claim that names no requirement may promise something nobody approved, and nothing tells the reader which part of the PRD backs it."
+  notes:
+    - message: "a <paragraph|list item|table row> in '<heading>' has no ids marker"
+      fix: "End the claim with `<!-- ids: FR-nnn -->`, naming the requirements or ACs it rests on. A claim that rests on none does not belong in the brief."
+
+brief-figure:
+  why: "A figure the requester reads must be checkable. Without its query and the time it was taken, nobody can say where the number came from or whether it is still true."
+  notes:
+    - message: "figure <id>: missing sql"
+      fix: "Give the figure the `sql` its value was read with, so anyone can run it again."
+    - message: "figure <id>: missing as-of"
+      fix: "Give the figure an `as-of`, the date and time its value was read, such as `2026-12-05T15:20:00Z`."
+    - message: "figure <id>: as-of '<value>' is not an ISO 8601 date and time"
+      fix: "Write the as-of as a date and a time, such as `2026-12-05T15:20:00Z`; a date alone is not enough."
+    - message: "{{F<n>}} names no figure"
+      fix: "Add a figure with that id to the front matter's `figures`, or correct the reference."
+
+brief-front-matter:
+  why: "The scripts read a brief's scope, state, requester and sources from its front matter. A missing or malformed key gives the requester a page that claims the wrong state or cites the wrong PRDs."
+  notes:
+    - message: "no front matter: start the file with --- and a YAML mapping closed by ---"
+      fix: "Put the front matter first: a line `---`, the keys as YAML, then a line `---`."
+    - message: "front matter: <the parser's problem, or not a mapping>"
+      fix: "The text between the two `---` lines must be a YAML mapping of keys to values. Fix the line the parser names."
+    - message: "missing key '<key>'"
+      fix: "Add the key. Every brief has brief, title, requester, state, made-from and rev; `prd brief scope` writes state and made-from."
+    - message: "brief '<value>' does not match the file name <name>"
+      fix: "The brief key is the file's name without `.md`. Rename the file or correct the key."
+    - message: "state '<value>' is not one of proposed, in-development, live"
+      fix: "Run `prd brief scope`, which writes the state the brief's citations give."
+    - message: "requester must be a name, not an address"
+      fix: "Write the requester's name. An address does not belong in a file the repository keeps."
+    - message: "made-from must map each member to its version X.Y.Z"
+      fix: "Run `prd brief scope`, which writes made-from as each PRD's name and version."
+    - message: "rev must be a whole number of at least 1"
+      fix: "Start rev at 1 and add one for each revision you share."
+    - message: "brief '<scope>': no area features/<scope>.md"
+      fix: "Name an area that has a features file in this PRD, or a change set, as CS-nnn."
+    - message: "brief '<scope>': no change-set record changes/<scope>.md"
+      fix: "Name a change set whose record is under this PRD's changes/, or an area."
+    - message: "figure <n>: id must be F and a number"
+      fix: "Give the figure an id such as `F1`, which the brief's text cites as `{{F1}}`."
+    - message: "figure <id>: id repeats figure <n>"
+      fix: "Each figure needs its own id. Renumber one of them and the references to it."
+    - message: "figure <id>: has neither value nor rows"
+      fix: "Give the figure a `value`, one number or word, or `rows`, a small table."
+    - message: "figure <id>: has both value and rows"
+      fix: "A figure is a value or a table, not both. Keep one, or make two figures."
+    - message: "figure <id>: rows holds <k> rows; at most 20"
+      fix: "Keep the first rows and put the rest in `more`, with how many there are and their total."
+
+brief-id-unknown:
+  why: "Every claim in a brief rests on the IDs it cites. An ID no member PRD holds, or one that was removed, backs nothing, so the claim is unsupported."
+  notes:
+    - message: "<cited ID> is in no member PRD"
+      fix: "Correct the ID, or prefix it with the member PRD that holds it, as `billing:FR-001`."
+    - message: "<cited ID> is removed"
+      fix: "The requirement no longer exists. Drop the claim, or cite what replaced it."
+    - message: "'<token>' is not an ID"
+      fix: "A marker holds IDs only, FR-nnn, NFR-nnn, UJ-nn or AC-nnn.n, each optionally prefixed with a member PRD's name."
+    - message: "'<token>': an area brief cites its own PRD only"
+      fix: "Drop the prefix, or brief the change set that spans both PRDs."
+    - message: "'<token>': <prd> is not a member of <scope>"
+      fix: "Prefix the ID with a PRD of the change set's record, or add that PRD to the change set."
+
+brief-pack-block:
+  why: "A pack block is where the pack's renderer writes, and the page must load nothing. A block that is open, nested or names another area gets the wrong content, and an SVG that loads something breaks the page offline or leaks that it was opened."
+  notes:
+    - message: "pack block is not closed"
+      fix: "Add `<!-- /pack -->` after the block's content."
+    - message: "pack block opened inside the pack block at line <n>"
+      fix: "Close the first block before opening the next one."
+    - message: "<!-- /pack --> closes no pack block"
+      fix: "Remove the extra closing marker, or add the opening one it belongs to."
+    - message: "pack block names area '<area>', which is not a member area"
+      fix: "Name an area the brief covers: the area itself, or for a change set `<prd>:<area>` of a member."
+    - message: "pack block names pack '<pack>', but area '<area>' uses pack '<its pack>'"
+      fix: "Name the pack the area uses, the one its Target line or the PRD's Pack line gives."
+    - message: "svg is not self-contained: <reason>"
+      fix: "Remove the script, foreignObject, event attribute or reference the reason names; references inside the SVG start with `#`."
+
+brief-question:
+  why: "A question to the requester must say what it asks about. One without its marker cannot be matched to the answer, and the answer is then lost or matched to the wrong question."
+  notes:
+    - message: "question heading must be ### Q<n> <title>"
+      fix: "Head each question `### Q1 <title>`, numbered from 1."
+    - message: "question Q<n> repeats an earlier Q<n>"
+      fix: "Number each question once. Renumber the later one."
+    - message: "question Q<n> has no q marker"
+      fix: "Put `<!-- q: open <IDs> -->` or `<!-- q: noticed evidence=\"<path>:<lines>\" figures=<Fn> -->` on the line after the heading."
+    - message: "question Q<n>: an open marker cites no ID"
+      fix: "Name the requirements or open questions the question would settle."
+    - message: "question Q<n>: a noticed marker needs evidence or figures"
+      fix: "Say where you noticed it: `evidence=\"<path>:<line>\"`, `figures=<Fn>`, or both."
+    - message: "question Q<n>: evidence '<value>' must be <path>:<line> or <path>:<first>-<last>"
+      fix: "Write the evidence as a path and a line or a range, such as `src/orders.py:40-52`."
+    - message: "question Q<n>: figures=<Fn> names no figure"
+      fix: "Add the figure to the front matter's `figures`, or correct the id."
+
+brief-sections:
+  why: "Every brief answers the same questions in the same order, so a requester knows where to look and nothing they need is left out."
+  notes:
+    - message: "missing section '<heading>'"
+      fix: "Add the section. When it has nothing to say yet, write `Nothing yet.` under it."
+    - message: "section '<heading>' is out of order"
+      fix: "Move the section to its place: Why, What you'll see, How the numbers are decided, Questions for you, What it won't do, How you'll know it's right, What happens next, then Answers."
+    - message: "unexpected section '<heading>'"
+      fix: "A brief has the seven sections and Answers only. Make it a level-3 heading inside one of them, or remove it."
+
+change-sets:
+  why: "A change set coordinates several repositories through its record alone. A record a script cannot read stops the next repository from knowing whether its turn has come."
+
+classified-fixtures:
+  why: "Fixtures and test inputs are committed and copied freely. A value that looks like real personal data cannot be told from real data, so a real one slips in unnoticed; a synthetic form is safe on sight."
+
+contracts-valid:
+  why: "Agents build and test from the contract files directly. A malformed contract makes the builder and the tester guess, and they guess differently."
+
+deny-tested:
+  why: "A permission denial no test proves can silently start allowing the call. Denials are the checks most likely to break unnoticed, since nothing fails while they are missing."
+
+drift-rows:
+  why: "The drift check can compare only what it knows how to read. A row it cannot check reports nothing, and drift goes unseen."
+
+error-codes:
+  why: "An error code cited but not catalogued has no defined message, status or meaning for callers; a catalogued code nothing cites is dead weight that misleads readers."
+
+error-entries:
+  why: "The errors ledger is the record of what went wrong and how each fix was proven. A malformed entry breaks the scripts that read it and loses that record."
+
+fr-has-ac:
+  why: "A requirement with no acceptance criterion cannot be tested or verified, so it can never be shown built."
+
+frontmatter:
+  why: "Every script reads the PRD's identity, version and status from the frontmatter. A wrong key there misleads every tool at once."
+
+glossary-synonym:
+  why: "One concept with two names reads as two concepts. The glossary picks one name so the builder and the tester build and test the same thing."
+
+id-format:
+  why: "Scripts find IDs by their exact form. An ID written another way is invisible to the index, the trace and the changelog."
+
+id-removed-reused:
+  why: "A removed ID stays in the record for good. Citing it again makes old history and new behaviour look like the same thing."
+
+id-unique:
+  why: "Two definitions of one ID make every citation of it ambiguous, and no script can tell which one a test or commit means."
+
+index-consistent:
+  why: "The section 11 index is how people and scripts see every requirement's status at a glance. When it disagrees with the blocks, one of them is lying."
+
+judged-case:
+  why: "A judged case is graded by a model against its rubric. A rubric, threshold or run count out of shape makes the grade meaningless or impossible to reach."
+
+language-table:
+  why: "The language table tells lint which words open an acceptance criterion and which words are vague. Without a usable one, those checks cannot run."
+
+links-format:
+  why: "links.md is how two repositories know they depend on each other. A row a script cannot read breaks the sync, the check and the impact of a change."
+
+markers-open:
+  why: "A clarification marker is a question nobody has answered. A PRD under review or approved must not ask the builder to guess."
+
+nfr-bound:
+  why: "A quality with no number cannot fail a test, so nothing ever proves it is met."
+
+open-questions-empty:
+  why: "An approved PRD is a promise of what will be built. An open question means part of that promise is still undecided."
+
+pack-resolves:
+  why: "A pack supplies an area's contract types, levels and harness. If its line is malformed or the pack cannot be found, lint, the builder and the tester all work without it."
+
+placeholder:
+  why: "A template slot left unfilled reads as text, and an agent will build from it as if it were a decision."
+
+platform-word:
+  why: "A requirement that names the platform describes how instead of what. Kept in contracts or the Target line, the requirement survives a change of platform."
+
+practices:
+  why: "Agents follow the practices the PRD approves. A practice with a broken ID, an unapproved source or no glob is applied to the wrong code, or to none."
+
+production-gate:
+  why: "A person must approve before anything changes production. Without a human step first, a deploy run would go to production on its own."
+
+registries:
+  why: "The standards and skills registries are what the builder runs and loads. A linter missing from PATH or a skill not installed silently skips a check everyone believes runs."
+
+runbook-env:
+  why: "The deploy runs each step on its environment. An environment the runbook names but testing.md lacks has no tests or settings behind it."
+
+runbook-steps:
+  why: "The deploy script follows the runbook step by step. A step out of form cannot be run, checked or rolled back."
+
+runbook-tests:
+  why: "A deploy's test step runs a level's tests against the environment just deployed. A build-gate level tests the code, not the environment just deployed, and a level with no command runs nothing; either way the deploy looks tested when it is not."
+
+schema-refs:
+  why: "Prose that names a column the schema lacks sends the builder to a column that does not exist."
+
+sections:
+  why: "Scripts and agents find each part of the PRD by its section. A missing, repeated or misplaced section hides what they look for."
+
+snapshot-cited:
+  why: "A snapshot holds only the upstream items this PRD cites. An item nothing cites is noise, and an Upstreams row nothing cites claims a dependency that does not exist, so its checks and change warnings mean nothing."
+
+sufficiency:
+  why: "The tester writes each test from its case alone, without the code. A case missing one of its elements leaves the tester to guess."
+  notes:
+    - message: "<T-id>: <key> is missing, <key> one of ac, level, environment, identity, target"
+      fix: "Every case needs all five keys. Copy them from a sibling case in the same file and change the values."
+    - message: "<T-id>: target '<target>' must be <kind>:<name>"
+      fix: "Write the target as its kind and name, such as `op:getOrder`, `table:orders` or `cli:prd_lint`."
+    - message: "<T-id>: expect.output is missing"
+      fix: "Say what the case must produce. A judged case grades a rubric instead, and has no expect.output."
+    - message: "<T-id>: expect.leaks is missing (use 'none')"
+      fix: "expect.leaks says what the case must not reveal, such as a secret in a log line. Write `none` when there is nothing to guard."
+    - message: "<T-id>: an acceptance case needs signoff: the business owner"
+      fix: "An acceptance case is passed by a person, not a program. Name the business owner who signs it off."
+
+test-cases-consistent:
+  why: "The Tests line is how a requirement names its tests, and the file is where they are defined. When the two disagree, a test is missed or run at the wrong level."
+  notes:
+    - message: "the Tests line of <block-id> names no test-cases file; end it with (test-cases/<area>.yaml)"
+      fix: "Append the file in parentheses at the end of the Tests line, such as `(test-cases/orders.yaml)`."
+    - message: "<T-id> is [<level>] on the Tests line but level: <level> in <file>:<line>"
+      fix: "The two must agree. Change the bracketed level on the Tests line, or the case's level:, to the level the test really is."
+    - message: "<T-id> is cited by no Tests line naming <file>"
+      fix: "Add the T-id and its level to its requirement's Tests line, or delete the case if it is no longer wanted."
+
+test-level:
+  why: "The gate decides whether a level's tests run before a deploy or after it. A build that collected deploy-gate tests would run them where their environment does not exist."
+
+test-refs:
+  why: "A test case is the tester's whole brief. A reference to something that does not exist has the tester write a test against nothing."
+  notes:
+    - message: "<T-id>: <ac> belongs to requirement <a>, but <T-id> is numbered for requirement <b>"
+      fix: "A T-id carries its requirement's number. Renumber the case under its AC's requirement with `prd change ids next <prd folder> T-<nnn>`, or point ac: at an AC of the requirement it is numbered for."
+    - message: "<T-id>: precondition <repr> must be a fixture name or mock:<service>"
+      fix: "Each precondition is a fixture's name from testing.md's Fixtures table, or `mock:<service>` for a service with a file under contracts/dependencies/. Use `[]` for none."
+    - message: "<T-id>: fixture '<name>' is not in the Fixtures table of testing.md"
+      fix: "Add a row for the fixture to testing.md's Fixtures table, or correct the name in the case's preconditions."
+    - message: "<T-id>: fixture '<name>' has no file or directory at contracts/fixtures/<name>"
+      fix: "The fixture is listed but its data is missing. Add the file or folder of that name under contracts/fixtures/."
+    - message: "<T-id>: identity '<identity>' is neither none nor a test identity in contracts/permissions.yaml"
+      fix: "Use `none` for an anonymous call, or the identity of a role in contracts/permissions.yaml."
+    - message: "<T-id>: refs entry <repr> must be a path in the PRD folder, optionally with #heading"
+      fix: "Write each refs entry as a path relative to the PRD folder, optionally with a heading after `#`, such as `features/orders.md#Edge cases`."
+    - message: "<T-id>: known-failing <E-id> is resolved in errors.md; remove the line"
+      fix: "The error is fixed, so the case should now pass. Delete its known-failing: line and its symptom: line."
+    - message: "<T-id>: symptom: needs known-failing: on the same case"
+      fix: "A symptom says how a known failure shows, so it belongs beside known-failing:. Add the entry it belongs to, or delete the symptom."
+    - message: "<T-id>: known-failing <E-id> names no symptom; any failure would pass as it"
+      fix: "Add a symptom: line quoting how the known failure shows, so a different failure is not mistaken for it."
+    - message: "<T-id>: target <target>: contract type <type> has no §7 row (Validator pack)"
+      fix: "The target names a pack contract type the PRD does not declare. Add its row to prd.md section 7 with Validator pack, or target a type the PRD has."
+
+upstream-refs:
+  why: "A reference to an upstream item that is not in the snapshot cannot be checked. When the upstream changes, nobody here is told."
+
+vague-word:
+  why: "A vague word such as fast or secure cannot fail a test. A number can."

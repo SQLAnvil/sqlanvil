@@ -12,8 +12,10 @@ from pathlib import Path
 from . import change_approve, hookshims, standardsrun
 
 VENDOR_DIR = ".prd-toolkit"
-VENDORED = ("prd_lint.py", "prd_trace.py", "prd_status.py", "prd_context.py", "prd_build_check.py", "prd_hooks.py", "prd_git_hook.py", "prd_deploy.py", "prd_drift.py", "prd_block.py", "prd_error.py", "prd_links.py", "prd_confirm.py", "prd_judge.py", "prd_change.py", "prd_gates.py", "prd_dispatch.py", "prd_help.py", "prd_practices.py", "prd_pack.py", "requirements.txt", "prd")
-HELP_FILE = "help.yaml"  # references/help.yaml in the plugin, .prd-toolkit/help.yaml vendored (AC-037.2)
+VENDORED = ("prd_lint.py", "prd_trace.py", "prd_status.py", "prd_context.py", "prd_build_check.py", "prd_hooks.py", "prd_git_hook.py", "prd_deploy.py", "prd_drift.py", "prd_block.py", "prd_error.py", "prd_links.py", "prd_confirm.py", "prd_judge.py", "prd_change.py", "prd_gates.py", "prd_dispatch.py", "prd_help.py", "prd_practices.py", "prd_pack.py", "prd_trd.py", "requirements.txt", "prd")
+HELP_DIR = "help"  # references/help/ in the plugin, .prd-toolkit/help/ vendored (AC-037.2)
+HELP_FILES = ("fields.yaml", "commands.yaml", "findings.yaml")  # the help catalogue, in AC-098.1's order
+OLD_HELP_FILE = "help.yaml"  # .prd-toolkit/help.yaml, the catalogue of a copy vendored before it became a folder
 LAUNCHER = "prd"  # the sh launcher: .prd-toolkit/prd
 MARKER = "# prd-toolkit hook"
 HOOKS = ("commit-msg", "pre-commit")
@@ -89,8 +91,9 @@ def _source_files(scripts: Path, templates: Path) -> dict[str, Path]:
             files[f"{JUDGE_DIR}/{f.relative_to(templates.parent / JUDGE_DIR).as_posix()}"] = f
     for f in sorted((scripts.parent / "references" / LANGUAGES_DIR).glob("*.yaml")):
         files[f"{LANGUAGES_DIR}/{f.name}"] = f
-    if (scripts.parent / "references" / HELP_FILE).is_file():  # the help catalogue prd_help.py reads beside it
-        files[HELP_FILE] = scripts.parent / "references" / HELP_FILE
+    for name in HELP_FILES:  # the help catalogue prd_help.py reads beside it
+        if (scripts.parent / "references" / HELP_DIR / name).is_file():
+            files[f"{HELP_DIR}/{name}"] = scripts.parent / "references" / HELP_DIR / name
     if (scripts.parent / LICENSE_FILE).is_file():  # the vendored copy carries the plugin's license notice
         files[LICENSE_FILE] = scripts.parent / LICENSE_FILE
     return files
@@ -217,7 +220,8 @@ def _vendor(repo_root: Path, sources_packs=()) -> None:
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, target)
-    for sub in ("prdlint", VENDORED_TEMPLATES, "confirm", "gates", JUDGE_DIR, LANGUAGES_DIR):
+    (dest / OLD_HELP_FILE).unlink(missing_ok=True)  # the catalogue is the help/ folder now (AC-098.4)
+    for sub in ("prdlint", VENDORED_TEMPLATES, "confirm", "gates", JUDGE_DIR, LANGUAGES_DIR, HELP_DIR):
         base = dest / sub
         if base.is_dir():
             for f in sorted(base.rglob("*"), reverse=True):

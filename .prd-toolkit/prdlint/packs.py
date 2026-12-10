@@ -19,9 +19,10 @@ BUILT_IN = "prd-toolkit"  # the source of a built-in pack
 UNRECORDED = "source not recorded"  # a vendored pack with no pack-sources.json entry (vendored before the record)
 SERVICE_DEFAULT = PackRef("service", None, BUILT_IN, "", 0)  # no Pack: line; not locked
 KEYS = ("pack", "version", "toolkit", "description", "contract-types", "target-kinds", "levels", "harness", "standards",
-        "skills", "vocabulary", "builder-tests", "rubrics", "clarify", "grader", "languages", "sources")
+        "skills", "vocabulary", "builder-tests", "rubrics", "clarify", "grader", "languages", "sources", "brief")
 LISTS = ("contract-types", "levels", "standards", "skills", "vocabulary", "sources")
 MAPPINGS = ("target-kinds", "harness")
+BRIEF_KEYS = ("guide", "render")  # brief: {guide: <file in the pack>, render: <command>} (briefs spec section 4)
 ITEM_KEYS = {"levels": ("level", "command"), "standards": ("object", "linter"), "skills": ("activity", "skill"),
              "sources": ("title", "location", "covers")}  # sources: read by no script; the skill proposes them (FR-056)
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -104,6 +105,12 @@ class Pack:
     @property
     def clarify(self) -> Path | None:
         return self._path("clarify")
+
+    @property
+    def brief(self) -> tuple[Path | None, str | None]:
+        """(the brief guide's path in the pack, the render command with ${PACK} unexpanded); (None, None) without `brief:`."""
+        b = self.data.get("brief") or {}
+        return (self.root / b["guide"] if b.get("guide") else None), (b.get("render") or None)
 
     @property
     def grader(self) -> str | None:
@@ -230,6 +237,20 @@ def load_manifest(folder: Path, source: str) -> Pack:
             bad("harness", f"harness: '{slot}' must be a string")
     if data.get("builder-tests", "unit") not in ("unit", "none"):
         bad("builder-tests", "builder-tests must be unit or none")
+    if "brief" in data:
+        b = data["brief"]
+        if not isinstance(b, dict):
+            bad("brief", "brief must be a mapping")
+        for sub in b:
+            if sub not in BRIEF_KEYS:
+                bad("brief", f"brief: '{sub}' is not a brief key")
+        if not isinstance(b.get("guide"), str) or not b["guide"]:
+            bad("brief", "brief: guide is required")
+        target = (folder / b["guide"]).resolve()
+        if not (target.is_relative_to(folder.resolve()) and target.is_file()):
+            bad("brief", f"brief: {b['guide']} is not a file in the pack")
+        if "render" in b and not (isinstance(b["render"], str) and b["render"].strip()):
+            bad("brief", "brief: render must be a string")
     for key, kind in (("rubrics", "file"), ("clarify", "file"), ("languages", "folder")):
         if key not in data:
             continue

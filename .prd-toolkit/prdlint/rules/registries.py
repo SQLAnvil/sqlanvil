@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..errorreplay import malformed_one_test
+from ..errorreplay import malformed_one_test, malformed_one_test_argument
 from ..findings import Finding
 from ..markdown import sections, tables
 from ..model import DRIFT_CHECKS, Prd, gate_of, production_envs, repo_root
@@ -249,6 +249,10 @@ def runbook_tests(prd: Prd) -> Iterator[Finding]:
         if malformed_one_test(cell):
             yield Finding("testing.md", prd.testing.levels.get(level, 0), "runbook-tests",
                           f"level '{level}': One test '{cell.strip()}' is not one simple command in backticks")
+    for level, cell in prd.testing.one_test_args.items():  # FR-353
+        if malformed_one_test_argument(cell):
+            yield Finding("testing.md", prd.testing.levels.get(level, 0), "runbook-tests",
+                          f"level '{level}': One test argument '{cell.strip()}' is not path or name")
     for s in prd.operations.steps:
         for level in s.tests or []:
             line = s.labels["Run"][1]
@@ -265,9 +269,7 @@ def runbook_tests(prd: Prd) -> Iterator[Finding]:
 @rule("drift-rows", description="Checks that each Drift row's Check is version or config, and that a config row has contracts/config.yaml. Use one of the two checks, or add the config contract.")
 def drift_rows(prd: Prd) -> Iterator[Finding]:
     for d in prd.operations.drift:
-        if d.check == "schema":
-            yield Finding("operations.md", d.line, "drift-rows", "check 'schema': schema drift arrives in prd-toolkit 0.6")
-        elif d.check not in DRIFT_CHECKS:
+        if d.check not in DRIFT_CHECKS:
             yield Finding("operations.md", d.line, "drift-rows", f"check '{d.check}' is not version or config")
         elif d.check == "config" and not (prd.root / "contracts/config.yaml").is_file():
             yield Finding("operations.md", d.line, "drift-rows", "a config drift row needs contracts/config.yaml")

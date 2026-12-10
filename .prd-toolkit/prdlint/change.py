@@ -599,7 +599,7 @@ def _id_order(id_: str) -> tuple:
     return (_ID_RANK[kind], *(int(g) for g in m.groups()[1:] if g and g.isdigit()))
 
 
-_CITED_BLOCK = re.compile(r"\b((?:UJ|FR|NFR)-\d{3})\b|\bAC-(\d{3})\.\d+\b")
+_CITED_BLOCK = re.compile(r"\b(UJ-\d{2}|(?:FR|NFR)-\d{3})\b|\bAC-(\d{3})\.\d+\b")
 
 
 def _contract_ids(prd: model.Prd, file: str, name: str, items: dict[str, dict[str, str]] | None = None, also: model.Prd | None = None) -> list[str]:
@@ -707,7 +707,7 @@ def _write_prd_md(path: Path, version: str, today: str, row: str, index_rows: li
     if log is None:
         raise ChangeError("§14 has no changelog table")
     last = log.rows[-1] if log.rows else None
-    if last is not None and len(last.cells) > 2 and last.cells[0] == version and last.cells[2].endswith("; pending"):
+    if last is not None and len(last.cells) > 2 and last.cells[2].endswith("; pending"):
         lines[last.line - 1] = row
     elif last is not None:
         lines.insert(last.line, row)
