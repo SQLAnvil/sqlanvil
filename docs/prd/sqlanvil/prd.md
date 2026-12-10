@@ -146,49 +146,49 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | ID | Title | Status | File | Since |
 |---|---|---|---|---|
 | UJ-01 | Explore a project's catalog and last run | live | features/artifacts.md | 1.0.0 |
-| FR-001 | Write the catalog Parquet files | verified | features/artifacts.md |  |
+| FR-001 | Write the catalog Parquet files | live | features/artifacts.md | 3.0.2 |
 | FR-002 | Shape one catalog row per action | live | features/artifacts.md | 1.0.0 |
 | FR-003 | Shape one dependency row per dependency edge | live | features/artifacts.md | 1.0.0 |
 | FR-004 | Shape one column row per documented column | live | features/artifacts.md | 1.0.0 |
-| FR-005 | Write a run-history Parquet file per run | verified | features/artifacts.md |  |
-| FR-006 | Keep the columns of an empty artifact file | verified | features/artifacts.md |  |
+| FR-005 | Write a run-history Parquet file per run | live | features/artifacts.md | 3.0.2 |
+| FR-006 | Keep the columns of an empty artifact file | live | features/artifacts.md | 3.0.2 |
 | FR-007 | Remove the staging file after a Parquet write | live | features/artifacts.md | 1.0.0 |
 | FR-008 | Never fail the caller when artifacts cannot be written | live | features/artifacts.md | 1.0.0 |
 | FR-009 | Read the project's artifacts, and refuse without a catalog | live | features/artifacts.md | 1.0.0 |
-| FR-010 | Expose the artifacts as DuckDB views | verified | features/artifacts.md |  |
-| FR-011 | Run SQL over the artifacts with the query command | verified | features/artifacts.md |  |
+| FR-010 | Expose the artifacts as DuckDB views | live | features/artifacts.md | 3.0.2 |
+| FR-011 | Run SQL over the artifacts with the query command | live | features/artifacts.md | 3.0.2 |
 | FR-012 | Print query results as JSON | live | features/artifacts.md | 1.0.0 |
 | FR-013 | Require SQL for the query command | live | features/artifacts.md | 1.0.0 |
 | FR-014 | Return 64-bit integers as JSON-safe values | live | features/artifacts.md | 1.0.0 |
 | FR-015 | Open a fresh in-memory DuckDB for each artifact query | live | features/artifacts.md | 1.0.0 |
 | FR-016 | Redirect DuckDB's home directory when HOME is unset | live | features/artifacts.md | 1.0.0 |
 | FR-017 | Report a DuckDB binding that fails to load | live | features/artifacts.md | 1.0.0 |
-| FR-018 | Summarize the artifacts with the inspect command | verified | features/artifacts.md |  |
-| FR-019 | Print the inspect summary as JSON | verified | features/artifacts.md |  |
+| FR-018 | Summarize the artifacts with the inspect command | live | features/artifacts.md | 3.0.2 |
+| FR-019 | Print the inspect summary as JSON | live | features/artifacts.md | 3.0.2 |
 | FR-020 | Write the HTML catalog with the docs command | live | features/artifacts.md | 1.0.0 |
-| FR-021 | Build the docs catalog model from the artifacts | verified | features/artifacts.md |  |
+| FR-021 | Build the docs catalog model from the artifacts | live | features/artifacts.md | 3.0.2 |
 | FR-022 | Render the docs catalog as one self-contained HTML page | live | features/artifacts.md | 1.0.0 |
 | FR-023 | Run a warehouse query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-024 | Evaluate a query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-025 | Build the CLI npm tarball | live | features/release.md | 2.3.0 |
 | FR-026 | Build the core npm tarball | approved | features/release.md |  |
-| FR-027 | Stamp the CLI package manifest | verified | features/release.md |  |
+| FR-027 | Stamp the CLI package manifest | live | features/release.md | 3.0.2 |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
-| FR-029 | Carry the shared npm metadata in every package manifest | verified | features/release.md |  |
-| FR-030 | Generate a package manifest from layers | verified | features/release.md |  |
+| FR-029 | Carry the shared npm metadata in every package manifest | live | features/release.md | 3.0.2 |
+| FR-030 | Generate a package manifest from layers | live | features/release.md | 3.0.2 |
 | FR-031 | Bundle the CLI with rollup | live | features/release.md | 2.3.0 |
 | FR-032 | Bundle core with webpack | live | features/release.md | 2.3.0 |
 | FR-033 | Publish a package with its publish target | live | features/release.md | 2.3.0 |
 | FR-034 | Run the CLI from source with the dev entry point | live | features/release.md | 2.3.0 |
 | FR-035 | Build the sample extension package | approved | features/release.md |  |
-| FR-036 | Build the GitHub release title and notes from whats-new | verified | features/release.md |  |
+| FR-036 | Build the GitHub release title and notes from whats-new | live | features/release.md | 3.0.2 |
 | FR-037 | Preview a GitHub release with DRY_RUN | live | features/release.md | 2.3.0 |
-| FR-038 | Tag the release commit and create or update the GitHub release | verified | features/release.md |  |
+| FR-038 | Tag the release commit and create or update the GitHub release | live | features/release.md | 3.0.2 |
 | FR-039 | Bump DF_VERSION's patch with update_version | removed | features/release.md | 2.3.0 |
-| FR-040 | Refuse to regenerate the reference pages outside bazel run or without the site | verified | features/release.md |  |
-| FR-041 | Regenerate the reference pages into sqlanvil-com | verified | features/release.md |  |
-| FR-042 | Ship no script that bumps DF_VERSION | verified | features/release.md |  |
-| FR-043 | Refuse to run the CLI on Node.js below 22.12.0 | verified | features/release.md |  |
+| FR-040 | Refuse to regenerate the reference pages outside bazel run or without the site | live | features/release.md | 3.0.2 |
+| FR-041 | Regenerate the reference pages into sqlanvil-com | live | features/release.md | 3.0.2 |
+| FR-042 | Ship no script that bumps DF_VERSION | live | features/release.md | 3.0.2 |
+| FR-043 | Refuse to run the CLI on Node.js below 22.12.0 | live | features/release.md | 3.0.2 |
 
 ## 12. Assumptions index
 

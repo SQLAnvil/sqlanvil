@@ -32,7 +32,7 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: verified
+Status: live (since 3.0.2)
 Source: packages/@sqlanvil/cli/BUILD:62 @403c06fc
   packages/@sqlanvil/cli/BUILD:29 @403c06fc
   packages/@sqlanvil/cli/package.layer.json:2 @403c06fc
@@ -59,7 +59,7 @@ Tests: T-028.1 [integration], T-028.2 [integration]  (test-cases/release.yaml)
 Traces: `//packages/@sqlanvil/core:json`
 
 ### FR-029 Carry the shared npm metadata in every package manifest
-Status: verified
+Status: live (since 3.0.2)
 Source: packages/@sqlanvil/package.layer.json:2 @9cabe4e4
 Acceptance (EARS):
 - AC-029.1 The manifests of `@sqlanvil/cli`, `@sqlanvil/core` and `@sqlanvil/sample-extension` shall each have homepage `https://sqlanvil.com`, repository `{"type": "git", "url": "git+https://github.com/sqlanvil/sqlanvil.git"}`, bugs `{"url": "https://github.com/sqlanvil/sqlanvil/issues"}`, license `Apache-2.0`, keywords `["sqlanvil", "etl", "data-pipeline", "big-data", "data-modelling", "sql", "bigquery", "dataops", "postgres", "postgresql", "supabase", "mysql"]` and publishConfig `{"access": "public"}`.
@@ -69,7 +69,7 @@ Tests: T-029.1 [integration]  (test-cases/release.yaml)
 Traces: FR-027, FR-028, FR-035
 
 ### FR-030 Generate a package manifest from layers
-Status: verified
+Status: live (since 3.0.2)
 Source: packages/gen_package_json.ts:21 @9cabe4e4
   packages/gen_package_json.ts:30 @9cabe4e4
   packages/gen_package_json.ts:41 @9cabe4e4
@@ -168,7 +168,7 @@ Tests: T-035.1 [integration], T-035.2 [integration], T-035.3 [integration], T-03
 Traces: core extension tests (`core/main_test.ts`, outside the boundary); E-013
 
 ### FR-036 Build the GitHub release title and notes from whats-new
-Status: verified
+Status: live (since 3.0.2)
 Source: scripts/release_github:21 @9cabe4e4
   scripts/release_github:22 @ce64ced2
   scripts/release_github:26 @9cabe4e4
@@ -203,7 +203,7 @@ Tests: T-037.1 [integration], T-037.2 [integration]  (test-cases/release.yaml)
 Traces: FR-036
 
 ### FR-038 Tag the release commit and create or update the GitHub release
-Status: verified
+Status: live (since 3.0.2)
 Source: scripts/release_github:49 @3d50c489
 Flow: 1. release commit = the newest commit reachable from HEAD whose message matches `release: SQLAnvil <version>`, else the newest matching `SQLANVIL_VERSION.*<version>`, else HEAD → 2. annotated tag if missing → 3. `git push origin v<version>` → 4. `gh release view` → edit or create in SQLAnvil/sqlanvil, with `--latest` only when the version is the `SQLANVIL_VERSION` of `version.bzl`
 Acceptance (EARS):
@@ -236,7 +236,7 @@ Edge cases: retired (owner, 2026-11-25, Q-15): DF_VERSION is set by hand at each
 Traces: E-016
 
 ### FR-040 Refuse to regenerate the reference pages outside bazel run or without the site
-Status: verified
+Status: live (since 3.0.2)
 Source: tools/docs/update_reference.ts:16 @744207ae
 Flow: `bazel run //docs:update_reference` runs update_reference, the `js_binary` `//tools/docs:update_reference` → 1. no `BUILD_WORKSPACE_DIRECTORY`: refuses (AC-040.5) → 2. resolves the site checkout from `COM_REPO` (AC-040.4, AC-040.6) → 3. no reference directory there: refuses (AC-040.1) → 4. FR-041
 Acceptance (EARS):
@@ -251,7 +251,7 @@ Edge cases: run from a directory other than the repository root → AC-040.4 (ow
 Tests: T-040.1 [integration], T-040.4 [integration], T-040.5 [integration], T-040.6 [integration]  (test-cases/release.yaml)
 
 ### FR-041 Regenerate the reference pages into sqlanvil-com
-Status: verified
+Status: live (since 3.0.2)
 Source: tools/docs/update_reference.ts:37 @744207ae
 Flow: 1. update_reference reads the doc comments of 11 classes from `core/session.ts` and `core/actions/*.ts` with the TypeScript compiler API, and the messages, enums and comments of `protos/*.proto` with protobufjs, all from `BUILD_WORKSPACE_DIRECTORY` → 2. renders 11 class pages and `configs.md` → 3. puts each page's body under the page's own front matter → 4. writes a page only when its content changes
 Acceptance (EARS):
@@ -269,7 +269,7 @@ Tests: T-041.1 [integration], T-041.2 [integration], T-041.3 [integration], T-04
 Traces: `sqlanvil-com` `src/content/docs/docs/reference/`; upstream #2523, #2534
 
 ### FR-042 Ship no script that bumps DF_VERSION
-Status: verified
+Status: live (since 3.0.2)
 Flow: DF_VERSION in `version.bzl` is edited by hand at each upstream sync, and the review is recorded in `version.bzl`'s notes; no script in the repository bumps it
 Acceptance (EARS):
 - AC-042.1 The repository shall hold no file at `scripts/update_version`.
@@ -279,7 +279,7 @@ Tests: T-042.1 [integration]  (test-cases/release.yaml)
 Traces: E-016
 
 ### FR-043 Refuse to run the CLI on Node.js below 22.12.0
-Status: verified
+Status: live (since 3.0.2)
 Source: packages/@sqlanvil/cli/node_version_guard.js:1 @744207ae
 Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 22.12.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
 Acceptance (EARS):

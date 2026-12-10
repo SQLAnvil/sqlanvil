@@ -8,7 +8,7 @@ Flow: 1. A data engineer runs `sqlanvil compile` or `sqlanvil run` on a project,
 Traces: FR-001, FR-005, FR-011, FR-018, FR-020
 
 ### FR-001 Write the catalog Parquet files
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/api/commands/artifacts.ts:89 @d6eab0db
   cli/api/dbadapters/duckdb_artifacts.ts:28 @d6eab0db
   cli/api/dbadapters/duckdb_artifacts.ts:44 @81a1434f
@@ -61,7 +61,7 @@ Tests: T-004.1 [integration], T-004.2 [integration]  (test-cases/artifacts.yaml)
 Traces: `target/catalog/columns.parquet`
 
 ### FR-005 Write a run-history Parquet file per run
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/api/commands/artifacts.ts:84 @d6310e44
   cli/api/commands/artifact_rows.ts:181 @d6310e44
   cli/api/commands/artifact_rows.ts:64 @d6310e44
@@ -84,7 +84,7 @@ Tests: T-005.1 [integration], T-005.2 [integration], T-005.3 [integration], T-00
 Traces: UJ-01; `target/runs/run_<run id>.parquet`; `target/run_summary/run_<run id>.parquet`
 
 ### FR-006 Keep the columns of an empty artifact file
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/api/dbadapters/duckdb_artifacts.ts:33 @0ac7a311
 Acceptance (EARS):
 - AC-006.1 When a rowset is empty, the artifact writer shall write a Parquet file with zero rows whose column names are that file's column list, in order, and whose column types are the types the same columns have in a file written from rows.
@@ -131,7 +131,7 @@ Tests: T-009.1 [integration], T-009.2 [integration], T-009.3 [integration], T-00
 Traces: -
 
 ### FR-010 Expose the artifacts as DuckDB views
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/commands/artifact_views.ts:33 @d6310e44
   cli/commands/artifact_views.ts:28 @f4b3f49e
   cli/api/dbadapters/duckdb_artifacts.ts:74 @d6eab0db
@@ -148,7 +148,7 @@ Tests: T-010.1 [integration], T-010.2 [integration], T-010.3 [integration], T-01
 Traces: views `actions`, `dependencies`, `columns`, `runs`, `run_summary`
 
 ### FR-011 Run SQL over the artifacts with the query command
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/commands/query_command.ts:18 @f4b3f49e
   cli/commands/artifact_views.ts:43 @b3206484
 Acceptance (EARS):
@@ -223,7 +223,7 @@ Tests: T-017.1 [integration]  (test-cases/artifacts.yaml)
 Traces: -
 
 ### FR-018 Summarize the artifacts with the inspect command
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/commands/inspect_command.ts:23 @d6310e44
   cli/commands/inspect_command.ts:26 @d6310e44
   cli/commands/inspect_command.ts:38 @d6310e44
@@ -239,7 +239,7 @@ Tests: T-018.1 [integration], T-018.2 [integration], T-018.3 [integration], T-01
 Traces: UJ-01
 
 ### FR-019 Print the inspect summary as JSON
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/commands/inspect_command.ts:34 @d6310e44
 Acceptance (EARS):
 - AC-019.1 When `sqlanvil inspect <project-dir> --json` runs on a project with a catalog and a recorded run, the inspect command shall print on stdout one JSON object, indented four spaces, with `actionsByType` (type and n per type, ordered by type), `latestRun` (run_id, run_status, succeeded, failed and wall_ms of the latest run as AC-018.2 defines it, wall_ms computed as in AC-018.2) and `failures` (readable_name and error_message of the first 20 FAILED rows of that run in readable_name order), and exit with code 0.
@@ -263,7 +263,7 @@ Tests: T-020.1 [integration], T-020.2 [integration], T-020.3 [integration]  (tes
 Traces: UJ-01; `target/docs/index.html`
 
 ### FR-021 Build the docs catalog model from the artifacts
-Status: verified
+Status: live (since 3.0.2)
 Source: cli/api/commands/docs.ts:42 @d6310e44
 Acceptance (EARS):
 - AC-021.1 When buildDocsModel is called with the artifact views, the docs builder shall return one model per actions row, ordered by type and then readable_name, each with its readable name, type, tags parsed from the tags JSON, description, and `dependsOn`: the to_readable of every dependencies row whose from_target_key is the model's target_key, in the order of the dependencies file.

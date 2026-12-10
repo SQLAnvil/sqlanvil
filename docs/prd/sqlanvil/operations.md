@@ -41,3 +41,9 @@ a version number is never reused.
 
 - The npm publish credential: the maintainer's own `npm login` session with two-factor authentication; never stored in the repository.
 - `test_credentials/bigquery.json`: the BigQuery test project's credentials for the integration level; git-ignored, never committed. It is kept only on the owner's machine and held by the owner (Ivan Histand); it is in no CI system and no secret store (owner, 2026-11-22).
+
+## Deployed
+
+| Environment | PRD version | Commit | Date | Run |
+|---|---|---|---|---|
+| npm | 3.0.2 | 8132ac0 | 2026-12-10 | 20261210T023640Z-all |
