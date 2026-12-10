@@ -46,4 +46,4 @@ a version number is never reused.
 
 | Environment | PRD version | Commit | Date | Run |
 |---|---|---|---|---|
-| npm | 3.0.2 | 8132ac0 | 2026-12-10 | 20261210T023640Z-all |
+| npm | 3.0.3 | 505c62b | 2026-12-10 | 20261210T135345Z-all |
