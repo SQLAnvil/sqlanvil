@@ -1177,6 +1177,15 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
       expect(parsed.actions[0].tasks[0].status).equals(
         sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL,
       );
+      // Dry runs report the statistics of BigQuery's dry-run job (upstream #2433).
+      const bigqueryMetadata = parsed.actions[0].tasks[0].metadata.bigquery;
+      expect(bigqueryMetadata.totalBytesProcessed).deep.equals({
+        low: 0,
+        high: 0,
+        unsigned: false,
+      });
+      expect(bigqueryMetadata.referencedTables).deep.equals([]);
+      expect(bigqueryMetadata.schemaFields).deep.equals([{ name: "id", primitive: "INTEGER" }]);
     });
 
     test("run --json executes actions and outputs a RunResult", { timeout: 120000 }, async () => {
@@ -1192,9 +1201,11 @@ DROP SCHEMA IF EXISTS \`\${sqlanvil.projectConfig.defaultDatabase}.\${sqlanvil.p
       expect(parsed.status).equals(sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL);
       expect(parsed.actions).to.have.lengthOf(1);
       expect(parsed.actions[0].status).equals(sqlanvil.ActionResult.ExecutionStatus.SUCCESSFUL);
-      expect(parsed.actions[0].tasks[0].metadata?.bigquery?.jobId)
-        .to.be.a("string")
-        .and.not.equal("");
+      const bigqueryMetadata = parsed.actions[0].tasks[0].metadata?.bigquery;
+      expect(bigqueryMetadata?.jobId).to.be.a("string").and.not.equal("");
+      // Their contents depend on what BigQuery reports for the statement, so only check they're set.
+      expect(bigqueryMetadata.referencedTables).to.be.an("array");
+      expect(bigqueryMetadata.schemaFields).to.be.an("array");
     });
 
     test(

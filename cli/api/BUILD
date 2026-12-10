@@ -116,6 +116,7 @@ ts_test_suite(
         "//:node_modules/google-auth-library",
         "//:node_modules/fs-extra",
         "//:node_modules/js-yaml",
+        "//:node_modules/long",
         "//:node_modules/ts-mockito",
     ],
 )
