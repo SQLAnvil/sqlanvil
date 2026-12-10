@@ -552,7 +552,7 @@ integrationSuite("@sqlanvil/integration/bigquery", { parallel: true }, ({ before
       );
       return {
         evaluate: (action) => dbadapter.evaluate(action as any),
-        execute: (sql) => dbadapter.execute(sql).then(() => undefined),
+        execute: (sql) => dbadapter.execute(sql).then((): void => undefined),
         validationStubSql: (t) => executionSql.validationStubSql(t),
         createSchemaSql: (s) => executionSql.createSchemaSql(s),
         dropSchemaCascadeSql: (s) => executionSql.dropSchemaCascadeSql(s),

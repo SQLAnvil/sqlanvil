@@ -178,7 +178,7 @@ export async function writeViaDuckdb(
   uri: string,
   format: string,
 ): Promise<void> {
-  await withDuckdb(async (conn) => {
+  await withDuckdb(async (conn): Promise<void> => {
     await runAsync(
       conn,
       `COPY (${selectSql}) TO '${toCopyTarget(uri)}' (FORMAT ${(format || "").toLowerCase()})`,

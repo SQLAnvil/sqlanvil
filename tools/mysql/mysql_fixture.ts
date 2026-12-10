@@ -83,7 +83,7 @@ export class MysqlFixture {
           return false;
         } finally {
           if (conn) {
-            await conn.end().catch(() => undefined);
+            await conn.end().catch((): void => undefined);
           }
         }
       }, 500);

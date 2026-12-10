@@ -579,7 +579,7 @@ suite("@sqlanvil/integration/mysql", { parallel: false }, ({ before, after }) =>
       const executionSql = new ExecutionSql({ warehouse: "mysql" }, "2.0.0");
       const deps: ValidateDeps = {
         evaluate: (action) => dbadapter.evaluate(action as any),
-        execute: (sql) => dbadapter.execute(sql).then(() => undefined),
+        execute: (sql) => dbadapter.execute(sql).then((): void => undefined),
         validationStubSql: (t) => executionSql.validationStubSql(t),
         createSchemaSql: (s) => executionSql.createSchemaSql(s),
         dropSchemaCascadeSql: (s) => executionSql.dropSchemaCascadeSql(s),

@@ -145,7 +145,7 @@ export async function runValidate(argv: any): Promise<number> {
   process.on("SIGINT", () => {
     Promise.all(
       shadowSchemas.map((schema) =>
-        dbadapter.execute(executionSql.dropSchemaCascadeSql(schema)).catch(() => undefined),
+        dbadapter.execute(executionSql.dropSchemaCascadeSql(schema)).catch((): void => undefined),
       ),
     ).then(
       () => process.exit(1),
@@ -163,7 +163,7 @@ export async function runValidate(argv: any): Promise<number> {
     // Pre/post-ops are dry-run against the action's fresh shadow stub — only BigQuery's
     // planner can dry-run DDL (Postgres/MySQL EXPLAIN rejects it, so ops aren't validated there).
     evaluateOp: warehouse === "bigquery" ? (sql: string) => dbadapter.evaluate(sql) : undefined,
-    execute: (sql) => dbadapter.execute(sql).then(() => undefined),
+    execute: (sql) => dbadapter.execute(sql).then((): void => undefined),
     validationStubSql: (table) => executionSql.validationStubSql(table),
     createSchemaSql: (schema) => executionSql.createSchemaSql(schema),
     dropSchemaCascadeSql: (schema) => executionSql.dropSchemaCascadeSql(schema),

@@ -88,7 +88,7 @@ export async function runMysqlExtract(args: MysqlExtractArgs): Promise<{ rowCoun
       byteLimit: byteCap,
     }));
   } finally {
-    await my.close().catch(() => undefined);
+    await my.close().catch((): void => undefined);
   }
   if (rows.length > rowCap) {
     rows = rows.slice(0, rowCap);

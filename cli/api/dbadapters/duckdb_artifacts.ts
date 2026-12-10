@@ -46,7 +46,7 @@ export async function writeParquet(
       );
     });
   } finally {
-    await fs.remove(tmp).catch(() => undefined);
+    await fs.remove(tmp).catch((): void => undefined);
   }
 }
 

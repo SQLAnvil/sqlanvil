@@ -37,7 +37,9 @@ suite("@sqlanvil/integration/supabase-rls", { parallel: true }, ({ before, after
       { disableSslForTestsOnly: true },
     );
 
-    await dbadapter.execute(`drop schema if exists "${SCHEMA}" cascade`).catch(() => undefined);
+    await dbadapter
+      .execute(`drop schema if exists "${SCHEMA}" cascade`)
+      .catch((): void => undefined);
 
     // Roles (idempotent — present already on a real Supabase stack).
     await dbadapter.execute(`

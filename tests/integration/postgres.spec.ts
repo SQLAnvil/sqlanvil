@@ -437,7 +437,7 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
       const executionSql = new ExecutionSql({ warehouse: "postgres" }, "2.0.0");
       return {
         evaluate: (action) => dbadapter.evaluate(action as any),
-        execute: (sql) => dbadapter.execute(sql).then(() => undefined),
+        execute: (sql) => dbadapter.execute(sql).then((): void => undefined),
         validationStubSql: (t) => executionSql.validationStubSql(t),
         createSchemaSql: (s) => executionSql.createSchemaSql(s),
         dropSchemaCascadeSql: (s) => executionSql.dropSchemaCascadeSql(s),
@@ -614,7 +614,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_options";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
 
       const table: sqlanvil.ITable = {
@@ -668,7 +670,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
       expect(byName["ix_indexed_table_label"].indexdef).to.contain("UNIQUE");
       expect(byName["ix_indexed_table_label"].indexdef).to.contain("WHERE (label IS NOT NULL)");
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -677,7 +681,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_mv";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
 
       const mv: sqlanvil.ITable = {
@@ -707,13 +713,17 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
       );
       expect(counted.rows[0].n).to.equal(2);
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
   test("index operator class applies on real Postgres", { timeout: 60000 }, async () => {
     const schema = "sa_integration_test_opclass";
-    await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+    await dbadapter
+      .execute(`drop schema if exists "${schema}" cascade`)
+      .catch((): void => undefined);
     await dbadapter.execute(`create schema "${schema}"`);
 
     const table: sqlanvil.ITable = {
@@ -745,7 +755,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     expect(idx.rows.length).to.equal(1);
     expect(idx.rows[0].indexdef).to.contain("jsonb_path_ops");
 
-    await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+    await dbadapter
+      .execute(`drop schema if exists "${schema}" cascade`)
+      .catch((): void => undefined);
   });
 
   test(
@@ -753,7 +765,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_part";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
 
       const table: sqlanvil.ITable = {
@@ -807,7 +821,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
       );
       expect(stage.rows[0].n).to.equal(0);
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -816,7 +832,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_mvref";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
       await dbadapter.execute(`create table "${schema}"."src" (id int)`);
       await dbadapter.execute(`insert into "${schema}"."src" values (1), (2)`);
@@ -869,13 +887,17 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
       const val = await dbadapter.execute(`select n from "${schema}"."mv"`);
       expect(val.rows[0].n).to.equal(3);
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
   test("matview WITH NO DATA is created unpopulated", { timeout: 60000 }, async () => {
     const schema = "sa_integration_test_mvnodata";
-    await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+    await dbadapter
+      .execute(`drop schema if exists "${schema}" cascade`)
+      .catch((): void => undefined);
     await dbadapter.execute(`create schema "${schema}"`);
 
     const mv: sqlanvil.ITable = {
@@ -897,7 +919,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     );
     expect(pop.rows[0].relispopulated).to.equal(false);
 
-    await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+    await dbadapter
+      .execute(`drop schema if exists "${schema}" cascade`)
+      .catch((): void => undefined);
   });
 
   test(
@@ -905,7 +929,9 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_ops";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
       await dbadapter.execute(`create table "${schema}"."log" (n int)`);
 
@@ -941,7 +967,9 @@ $$`,
       const res = await dbadapter.execute(`select count(*)::int as n from "${schema}"."log"`);
       expect(res.rows[0].n).to.equal(3);
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -950,7 +978,9 @@ $$`,
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_meta";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
       await dbadapter.execute(`create table "${schema}"."t" (id int, label text)`);
 
@@ -972,7 +1002,9 @@ $$`,
       expect(byName["id"].description).to.equal("the id");
       expect(byName["label"].description).to.equal("the label");
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -981,7 +1013,9 @@ $$`,
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_metamv";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
       await dbadapter.execute(
         `create materialized view "${schema}"."mv" as select 1 as id, 'a'::text as label`,
@@ -1003,7 +1037,9 @@ $$`,
       expect(meta.description).to.equal("an example matview");
       expect(keyBy(meta.fields, (f) => f.name)["id"].description).to.equal("the id");
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -1012,7 +1048,9 @@ $$`,
     { timeout: 60000 },
     async () => {
       for (const s of ["sa_integration_test_assert", "sa_integration_test_assertions_assert"]) {
-        await dbadapter.execute(`drop schema if exists "${s}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${s}" cascade`)
+          .catch((): void => undefined);
       }
 
       const compiledGraph = await compile("tests/integration/postgres_assertion_project", "assert");
@@ -1045,7 +1083,9 @@ $$`,
       );
 
       for (const s of ["sa_integration_test_assert", "sa_integration_test_assertions_assert"]) {
-        await dbadapter.execute(`drop schema if exists "${s}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${s}" cascade`)
+          .catch((): void => undefined);
       }
     },
   );
@@ -1055,7 +1095,9 @@ $$`,
     { timeout: 60000 },
     async () => {
       const schema = "sa_integration_test_meta2";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
 
       // described_table uses the string shorthand: description + columns { col: "desc" }
       // on a plain `type: "table"` — the acuantia authoring style.
@@ -1073,7 +1115,9 @@ $$`,
       expect(byName["id"].description).to.equal("the identifier");
       expect(byName["label"].description).to.equal("the label's text");
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 
@@ -1088,10 +1132,10 @@ $$`,
 
       await dbadapter
         .execute(`drop schema if exists "${extSchema}" cascade`)
-        .catch(() => undefined);
+        .catch((): void => undefined);
       await dbadapter
         .execute(`drop schema if exists "${remoteSchema}" cascade`)
-        .catch(() => undefined);
+        .catch((): void => undefined);
 
       // Seed a "remote" source table. Loopback FDW (same instance, separate schema):
       // enough to exercise postgres_fdw + the user mapping's authentication.
@@ -1132,10 +1176,10 @@ $$`,
 
       await dbadapter
         .execute(`drop schema if exists "${extSchema}" cascade`)
-        .catch(() => undefined);
+        .catch((): void => undefined);
       await dbadapter
         .execute(`drop schema if exists "${remoteSchema}" cascade`)
-        .catch(() => undefined);
+        .catch((): void => undefined);
     },
   );
 
@@ -1145,7 +1189,9 @@ $$`,
       { timeout: 120000 },
       async () => {
         const schema = `sa_integration_test_export_${format}`;
-        await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${schema}" cascade`)
+          .catch((): void => undefined);
         await dbadapter.execute(`create schema "${schema}"`);
         await dbadapter.execute(
           `create table "${schema}"."orders" as select 1 as id, 'a' as name union all select 2, 'b'`,
@@ -1178,7 +1224,9 @@ $$`,
           { id: 2, name: "b" },
         ]);
 
-        await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${schema}" cascade`)
+          .catch((): void => undefined);
       },
     );
   }
@@ -1189,7 +1237,9 @@ $$`,
       { timeout: 120000 },
       async () => {
         const schema = `sa_integration_test_import_${format}`;
-        await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${schema}" cascade`)
+          .catch((): void => undefined);
         await dbadapter.execute(`create schema "${schema}"`);
         await dbadapter.execute(
           `create table "${schema}"."src" as select 1 as id, 'a' as name union all select 2, 'b'`,
@@ -1244,7 +1294,9 @@ $$`,
         );
         expect(count).equals(4);
 
-        await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+        await dbadapter
+          .execute(`drop schema if exists "${schema}" cascade`)
+          .catch((): void => undefined);
       },
     );
   }
@@ -1257,7 +1309,9 @@ $$`,
     { timeout: 120000 },
     async () => {
       const schema = "sa_integration_test_script_chain";
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
       await dbadapter.execute(`create schema "${schema}"`);
 
       const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "sa-script-"));
@@ -1341,7 +1395,9 @@ $$`,
       );
       expect(bad).equals(0);
 
-      await dbadapter.execute(`drop schema if exists "${schema}" cascade`).catch(() => undefined);
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
     },
   );
 });

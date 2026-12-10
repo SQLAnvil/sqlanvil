@@ -45,7 +45,7 @@ export class PostgresDbAdapter implements IDbAdapter {
     try {
       await queryExecutor.verifyConnection();
     } catch (e) {
-      await queryExecutor.close().catch(() => undefined);
+      await queryExecutor.close().catch((): void => undefined);
       throw new ErrorWithCause(
         `Could not connect to Postgres at ${credentials.host}:${credentials.port} ` +
           `as "${credentials.user}": ${e.message}`,

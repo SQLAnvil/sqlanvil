@@ -5,8 +5,7 @@ export default {
     dts({
       respectExternal: true,
       compilerOptions: {
-        baseUrl: process.cwd(),
-        paths: { "sa/*": ["*"] },
+        paths: { "sa/*": ["./*"] },
       },
     }),
   ],

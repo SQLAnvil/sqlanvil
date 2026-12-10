@@ -1,14 +1,11 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "sa/*": [
-        "*",
-        "bazel-bin/*",
-        "bazel-genfiles/*"
-      ]
+      "sa/*": ["./*", "./bazel-bin/*", "./bazel-genfiles/*"]
     },
     "module": "commonjs",
+    "declaration": true,
+    "strict": false,
     "noImplicitAny": true,
     "noImplicitThis": true,
     "preserveConstEnums": true,
@@ -17,16 +14,10 @@
     "sourceMap": true,
     "skipLibCheck": true,
     "experimentalDecorators": true,
-    "lib": [
-      "es2019",
-      "dom"
-    ],
+    "lib": ["es2019", "dom"],
+    "types": ["*"],
     "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
-    "declaration": true
+    "esModuleInterop": true
   },
-  "exclude": [
-    "bazel-*",
-    "node_modules"
-  ]
+  "exclude": ["bazel-*", "node_modules"]
 }
