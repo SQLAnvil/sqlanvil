@@ -1063,4 +1063,57 @@ SQLANVIL_VERSION = "1.42.0"
 #   Resolutions: `check_upstream_resolutions 3.2.0` reports nothing missing; our fast-uri ^3.1.9 is
 #   still newer than upstream's ^3.1.7.
 #
-DF_VERSION = "3.2.0"
+# 3.2.1 reviewed (2026-12-10); 21 upstream commits past 3.2.0. Tracking issue: SQLAnvil/sqlanvil#76.
+# The toolchain and dependency majors were decided on #76 (2026-12-10): take each if green.
+#
+#   * #2543 `!` a second inline-assertions call on one action is a compile error. TAKEN (90d4563b):
+#     ActionBuilder.checkNoExistingInlineAssertions in core/actions/base.ts; table, view and
+#     incremental_table call it from assertions().
+#
+#   * #2501 statement end found with stripCommentsAndQuotedContent. TAKEN (08d21e54) in
+#     cli/api/utils/query_transforms.ts, replacing our hasRawLiteralPrefix stripper; our own
+#     concatenateQueries does not use it, so only the wrap and setsDatasetId cases are ported.
+#
+#   * #2556 JSDoc for the session and action builder API. TAKEN (4938b03d), worded for sqlanvil
+#     (the default database or schema, not only BigQuery's).
+#
+#   * #2433 BigQuery dry run returns its job statistics without reading the result stream.
+#     TAKEN (48bf35cc): BigqueryMetadata gains referenced_tables = 4 and schema_fields = 5.
+#
+#   * #2554 glob 14.0.6 and minimatch 11.0.8 for their advisories, one google-auth-library.
+#     TAKEN (e265734a). scripts/check_upstream_resolutions now also reads the `overrides:` of
+#     pnpm-workspace.yaml (2e58844b): at 3.2.1 upstream's pins live there, and the check had read
+#     none and passed.
+#
+#   * #2528 Bazel 9.3.3, protobuf 36.2. TAKEN (d421e807). Cloud Build files not taken.
+#
+#   * #2532 pnpm 12, #2551 / #2562 pnpm 12.21.0 and Node.js 24.23.0. TAKEN (8f0b3827): the pnpm
+#     overrides and build allow-list move from package.json to pnpm-workspace.yaml, which is new
+#     here (#2530 was not taken). The generated CI's `corepack pnpm install --frozen-lockfile`
+#     passes in a fresh clone.
+#
+#   * #2566 @google-cloud/bigquery 9, google-auth-library 11. TAKEN (2d9c9e65), with upstream's
+#     three dropped overrides; dataplex and lineage are not carried here. Live BigQuery passes;
+#     impersonation (field 6) is covered by unit tests only.
+#
+#   * #2572 runtime and #2574 dev-tooling Dependabot groups. TAKEN (45772433, ac51f1fa) on the
+#     same ranges: typeid-js 0.7.0, eslint 10.15.0, prettier 3.10.1, webpack 5.112.2 and others.
+#
+#   * #2567 TypeScript 6.0.3. TAKEN (baa0f459). TS 6's implicit-any-return check (TS7011) also
+#     fires in our own Postgres/Supabase/MySQL/DuckDB code, fixed with `(): void => undefined`.
+#     Upstream's jit_worker / compile_test / jit.spec hunks are not taken: they patch its JiT
+#     worker refactor, which is not here. @sqlanvil/core's bundle.d.ts is byte-identical.
+#
+#   * #2548 Lakehouse targets marked in the compiled graph (Target.target_type = 5). NOT TAKEN:
+#     it marks targets of the `lakehouse` block from #2460, which is not here (as #2535 in 3.2.0).
+#   * #2541 token handling in scripts/run_canary_test. NOT TAKEN: no such script here.
+#   * #2549 auto-update queued auto-merge PRs, #2536 weekly major-updates report, #2552 merge only
+#     mergeable dependency PRs, #2560 Bazel in the Toolchain updates workflow, #2565 security
+#     updates deferred only to PRs that fix the package. NOT TAKEN (Google infra; we run none of
+#     these workflows).
+#   * #2563 version bump.
+#
+#   Resolutions: `check_upstream_resolutions 3.2.1` reports nothing missing; our fast-uri ^3.1.9 is
+#   still newer than upstream's ^3.1.7.
+#
+DF_VERSION = "3.2.1"
