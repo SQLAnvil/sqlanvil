@@ -1,6 +1,6 @@
 ---
 prd: sqlanvil
-version: 3.0.2
+version: 3.0.3
 status: Approved
 owner: Ivan Histand
 updated: 2026-12-09
@@ -15,8 +15,8 @@ sql-dialect: duckdb
 
 ## 1. Metadata & stack
 
-- Language: TypeScript 5.5.4 on Node.js 24.13.0 (the Node toolchain Bazel downloads, `MODULE.bazel`)
-- Framework: Bazel 7.7.3 with bzlmod, rules_js 3.6.1 and rules_ts 3.10.1 over a pnpm 9.7.1 lockfile; protobuf for the compiled graph and the config schema (`protos/`)
+- Language: TypeScript 6.0.3 on Node.js 24.23.0 (the Node toolchain Bazel downloads, `MODULE.bazel`)
+- Framework: Bazel 9.3.3 with bzlmod, rules_js 3.6.1 and rules_ts 3.10.1 over a pnpm 12.21.0 lockfile (its overrides and build allow-list in `pnpm-workspace.yaml`); protobuf for the compiled graph and the config schema (`protos/`)
 - Database: none of its own. sqlanvil compiles to and runs against the user's warehouse: BigQuery, PostgreSQL, Supabase or MySQL/MariaDB. DuckDB is bundled for file imports and exports and for the queryable artifacts under `target/`.
 - Hosting: none. It ships as the npm packages `@sqlanvil/cli` and `@sqlanvil/core` and runs on the user's machine or runner.
 - Build backend: Bazel; `bazel build //packages/@sqlanvil/cli:package_tar //packages/@sqlanvil/core:package_tar` builds the two npm tarballs.
@@ -129,7 +129,7 @@ See adoption.md.
 ## 9. Versioning
 
 - Version scheme: `SQLANVIL_VERSION` in `version.bzl` is sqlanvil's own SemVer line and the published `@sqlanvil/*` version; `DF_VERSION` is the upstream Dataform release the fork is synced to, shown as metadata (`sqlanvil --version`) only.
-- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.2.0`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, and to `3.1.9` by the sync on SQLAnvil/sqlanvil#72).
+- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.2.1`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, to `3.1.9` by the sync on SQLAnvil/sqlanvil#72, to `3.2.0` by the sync on SQLAnvil/sqlanvil#73, and to `3.2.1` by the sync on SQLAnvil/sqlanvil#76).
 - Compatibility: the CLI requires a `@sqlanvil/core` with the same major version and at least the CLI's `major.minor.0`.
 - Breaking for the CLI: a removed or renamed command or flag, a changed exit code, or a changed field in `--json` output. Human-readable text output may change in a minor release (owner, 2026-11-22).
 - Breaking for projects: a `workflow_settings.yaml` key, an action config key or an `actions.yaml` key that is removed or changes meaning, so a project that compiled before fails or behaves differently. A new optional key is not breaking (owner, 2026-11-22).
@@ -228,3 +228,4 @@ None.
 | 3.0.0 | 2026-12-03 | upstream 3.2.0 sync (#73): FR-043 CLI refuses Node.js below 22.12.0 and AC-027.1 engines >=22.12.0 (upstream #2540); FR-040/FR-041 regenerate the reference pages with update_reference (bazel run //docs:update_reference, upstream tools/docs generators) in place of regenerate_docs, typedoc and protoc-gen-doc (upstream #2523, #2534); Bazel 7.7.3 wording; DF_VERSION tag 3.2.0; dry run T-027.1, T-040.1, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3, 0 open questions, 1 dismissed by quote | FR-027, FR-040, FR-041, FR-043, AC-027.1, AC-040.1, AC-040.2, AC-040.3, AC-040.4, AC-040.5, AC-040.6, AC-041.1, AC-041.2, AC-041.3, AC-041.4, AC-041.5, AC-041.6, AC-041.7, AC-041.8, AC-043.1, AC-043.2, AC-043.3, T-027.1, T-040.1, T-040.2, T-040.3, T-040.4, T-040.5, T-040.6, T-041.1, T-041.2, T-041.3, T-041.4, T-041.5, T-041.6, T-041.7, T-041.8, T-043.1, T-043.2, T-043.3 |
 | 3.0.1 | 2026-12-04 | testing.md Levels: One test command for the unit level, for the E-023 red run; no dry run (no T-ids: testing.md One test column only) | - |
 | 3.0.2 | 2026-12-09 | testing.md Harness gains a Runner setup bullet: every CI job installs the root node_modules with corepack pnpm install --frozen-lockfile, for E-024; no dry run (harness only) | - |
+| 3.0.3 | 2026-12-09 | upstream 3.2.1 sync (#76): wording only; the stack moves to TypeScript 6.0.3, Node.js 24.23.0, Bazel 9.3.3 and pnpm 12.21.0 (upstream #2567, #2551/#2562, #2528, #2532), the runner tools in testing.md with it, and the upstream citation tag to 3.2.1; no dry run (wording only) | - |
