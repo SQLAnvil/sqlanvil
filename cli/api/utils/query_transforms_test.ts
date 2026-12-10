@@ -1,6 +1,10 @@
 import { expect } from "chai";
 
-import { setsDatasetId, wrapWithCreateSchemaIfNotExists } from "sa/cli/api/utils/query_transforms";
+import {
+  setsDatasetId,
+  stripCommentsAndQuotedContent,
+  wrapWithCreateSchemaIfNotExists,
+} from "sa/cli/api/utils/query_transforms";
 import { suite, test } from "sa/testing";
 
 suite("setsDatasetId", () => {
@@ -22,7 +26,7 @@ suite("setsDatasetId", () => {
     expect(setsDatasetId("SELECT 'SET @@dataset_id = \"my_ds\"'")).equals(false);
     expect(setsDatasetId("SELECT \"SET @@dataset_id = 'my_ds'\"")).equals(false);
     expect(setsDatasetId("SELECT '''\nSET @@dataset_id = 'my_ds'\n'''")).equals(false);
-    expect(setsDatasetId("SELECT r'\\' -- not a comment\n, 'SET @@dataset_id = \"my_ds\"'")).equals(
+    expect(setsDatasetId("SELECT r'a\\'' -- comment\n, 'SET @@dataset_id = \"my_ds\"'")).equals(
       false,
     );
     expect(setsDatasetId("SELECT * FROM `SET @@dataset_id = 'my_ds'`")).equals(false);
@@ -81,8 +85,10 @@ suite("wrapWithCreateSchemaIfNotExists", () => {
   });
 
   test("terminates a raw string ending in a backslash before a trailing comment", () => {
-    expect(wrapWithCreateSchemaIfNotExists("project", "dataset", "SELECT r'\\' -- comment")).equals(
-      "create schema if not exists `project.dataset`;\nbegin\nSELECT r'\\'; -- comment\nend;",
+    expect(
+      wrapWithCreateSchemaIfNotExists("project", "dataset", "SELECT r'\\\\' -- comment"),
+    ).equals(
+      "create schema if not exists `project.dataset`;\nbegin\nSELECT r'\\\\'; -- comment\nend;",
     );
   });
 
@@ -105,5 +111,40 @@ suite("wrapWithCreateSchemaIfNotExists", () => {
     expect(wrapWithCreateSchemaIfNotExists(undefined, "dataset", "SELECT 1;")).equals(
       "create schema if not exists `dataset`;\nbegin\nSELECT 1;\nend;",
     );
+  });
+});
+
+suite("stripCommentsAndQuotedContent", () => {
+  test("keeps a semicolon after a raw string with an escaped quote", () => {
+    // r'a\'' is one literal, so the semicolon after it is code, and the next ' opens a literal.
+    expect(stripCommentsAndQuotedContent("SELECT r'a\\'' AS s; SELECT 'b'")).equals(
+      "SELECT r'   ' AS s; SELECT ' '",
+    );
+  });
+
+  test("keeps the length of unterminated literals and ends them with their quote", () => {
+    for (const [statement, expected] of [
+      ["SELECT '''a", "SELECT ''''"],
+      ["SELECT 'a", "SELECT ''"],
+      ['SELECT "a', 'SELECT ""'],
+      ["SELECT `a", "SELECT ``"],
+      ["SELECT '", "SELECT '"],
+      ["SELECT r'\\", "SELECT r''"],
+      ["SELECT 'a\\", "SELECT ' '"],
+    ]) {
+      expect(stripCommentsAndQuotedContent(statement)).equals(expected);
+    }
+  });
+});
+
+suite("query transforms on unterminated literals and lone \\r", () => {
+  test("puts the terminator after an unterminated literal, not inside it", () => {
+    expect(wrapWithCreateSchemaIfNotExists("p", "d", "SELECT 'abc  def")).equals(
+      "create schema if not exists `p.d`;\nbegin\nSELECT 'abc  def;\nend;",
+    );
+  });
+
+  test("ends a line comment at a lone \\r, like BigQuery", () => {
+    expect(setsDatasetId("SELECT 1 # c\rSET @@dataset_id = 'd'")).equals(true);
   });
 });
