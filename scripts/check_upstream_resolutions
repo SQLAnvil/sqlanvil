@@ -5,9 +5,10 @@ set -euo pipefail
 # Compare our package.json "resolutions" block against upstream dataform-co/dataform.
 #
 # Upstream moved from yarn to pnpm in 3.1.0 (#2352) and we followed right after 1.34.0, so pins
-# live in `pnpm.overrides` on both sides now. Both `resolutions` and `pnpm.overrides` are still
-# read and keys are normalized to a bare package name (`**/foo` -> `foo`, `pkg@1.2.3>foo` ->
-# `foo`), so older refs on either side keep comparing.
+# live in `pnpm.overrides`. Upstream 3.2.1 (#2532, #2566) moved them again, to the `overrides:`
+# block of pnpm-workspace.yaml. All three places are read on both sides, and keys are
+# normalized to a bare package name (`**/foo` -> `foo`, `pkg@1.2.3>foo` -> `foo`,
+# `foo@>=7.0.0 <11.0.8` -> `foo`), so older refs on either side keep comparing.
 #
 # WHY THIS EXISTS
 # Upstream adds security pins to their overrides via Dependabot PRs that land on their `main`
@@ -60,11 +61,32 @@ fi
 
 ours=$(git show HEAD:package.json 2>/dev/null || cat package.json)
 theirs=$(git show "${REF}:package.json")
+ours_ws=$(git show HEAD:pnpm-workspace.yaml 2>/dev/null || true)
+theirs_ws=$(git show "${REF}:pnpm-workspace.yaml" 2>/dev/null || true)
 
-OURS="$ours" THEIRS="$theirs" REF="$REF" python3 <<'PY'
-import json, os, sys
+OURS="$ours" THEIRS="$theirs" OURS_WS="$ours_ws" THEIRS_WS="$theirs_ws" REF="$REF" python3 <<'PY'
+import json, os, re, sys
 
-def pins(pkg):
+def workspace_overrides(text):
+    # The `overrides:` mapping of pnpm-workspace.yaml: one `key: value` line per pin, indented
+    # under it, either side optionally quoted. Read by hand so the check needs no YAML library.
+    out, inside = {}, False
+    for line in text.splitlines():
+        if re.match(r"^overrides:\s*$", line):
+            inside = True
+            continue
+        if inside:
+            if line.strip() == "" or line.lstrip().startswith("#"):
+                continue
+            if not line.startswith((" ", "\t")):
+                break
+            m = re.match(r'^\s+("([^"]+)"|\'([^\']+)\'|([^:\s]+)):\s*(.+?)\s*$', line)
+            if m:
+                key = m.group(2) or m.group(3) or m.group(4)
+                out[key] = m.group(5).strip("'\"")
+    return out
+
+def pins(pkg, workspace=""):
     # yarn `resolutions` (ours, and upstream before 3.1.0) plus pnpm `overrides` (upstream since
     # 3.1.0, #2352). Keys collapse to the bare dependency name so the two syntaxes compare:
     #   "**/foo", "@google-cloud/storage/**/uuid"   (yarn glob selectors)
@@ -72,8 +94,10 @@ def pins(pkg):
     out = {}
     merged = dict(pkg.get("resolutions", {}))
     merged.update(pkg.get("pnpm", {}).get("overrides", {}))
+    merged.update(workspace_overrides(workspace))
     for key, value in merged.items():
-        name = key.split(">")[-1].split("/**/")[-1]
+        # `>` separates a parent selector, but `>=` belongs to a version range.
+        name = re.split(r">(?!=)", key)[-1].split("/**/")[-1]
         if name.startswith("**/"):
             name = name[3:]
         # a bare "name@range" selector (pnpm) -> name
@@ -84,8 +108,8 @@ def pins(pkg):
             out[name] = value if name not in out else out[name] + " | " + value
     return out
 
-ours = pins(json.loads(os.environ["OURS"]))
-theirs = pins(json.loads(os.environ["THEIRS"]))
+ours = pins(json.loads(os.environ["OURS"]), os.environ["OURS_WS"])
+theirs = pins(json.loads(os.environ["THEIRS"]), os.environ["THEIRS_WS"])
 ref = os.environ["REF"]
 
 missing = {k: v for k, v in theirs.items() if k not in ours}
@@ -123,7 +147,7 @@ if extra:
     print()
 
 if missing or differing:
-    print("ACTION: add the missing/differing pins to package.json, then:")
+    print("ACTION: add the missing/differing pins to package.json (or pnpm-workspace.yaml), then:")
     print("    bazel run -- @pnpm//:pnpm --dir \"$PWD\" install   # regenerate pnpm-lock.yaml")
     print("    bazel test //core/... //cli/... --config=macos-cpp")
     print("Check the advisory for each before assuming it is only a version bump.")
