@@ -1,0 +1,1310 @@
+# The command catalogue: one entry per command a person types after `prd`, and one per internal piece.
+# prd help prints it and the docs site renders it. The exact formats live in docs/prd/prd-toolkit/contracts/cli.yaml;
+# each entry's `covers` names the cli.yaml keys it describes, as <script>.<key>, or a whole <script> for an
+# internal entry. Text is plain sentences for a person: no FR or AC IDs, placeholders only inside backticks.
+
+commands:
+
+  # --- The launcher -------------------------------------------------------------------------------------------
+
+  - command: prd
+    stage: inspect
+    what: The one command that runs every prd-toolkit script, as `prd <command> [arguments]`.
+    when: >-
+      Any time you use the toolkit from a shell. In a repository whose hooks are installed, run the vendored copy
+      `.prd-toolkit/prd`; before the first install, run the plugin's `scripts/prd`.
+    usage: prd <command> [arguments] | prd --help | prd --version
+    covers: [prd_dispatch.invocation, prd_dispatch.commands, prd_dispatch.script, prd_dispatch.plugin_only,
+             prd_dispatch.output, prd_dispatch.exit_codes]
+    details:
+      commands: The commands the launcher knows. `prd --help` lists each one whose script is present.
+      script: Each command runs the script of the same name beside the dispatcher, `prd_` and the command with `-` written `_`, so `build-check` runs `prd_build_check.py`.
+      plugin_only: Commands that run only from the plugin. `brief` and `publish` are the two, so a vendored copy refuses them.
+    outputs:
+      help: The usage line, then one line per command, its name and the first line of what it does.
+      version: The toolkit's version, from the vendored copy's VERSION file or else the plugin's own.
+      unknown: You typed a command the launcher does not know. The second line lists the ones it does, so check the spelling.
+      missing_script: The vendored copy lacks that command's script, usually because it predates the command. Run `prd hooks install <prd folder>` from the plugin to refresh it.
+      no_uv: uv is not on PATH, so no command can run. Install uv.
+      plugin_only: "`brief` and `publish` run only from the plugin. Run the plugin's `scripts/prd brief` or `scripts/prd publish` instead of the vendored copy."
+    exit_codes:
+      0: Help or the version was printed.
+      2: The command is unknown, its script is missing, `brief` or `publish` ran from a vendored copy, or uv is not on PATH. Read the line it printed; for uv, install it.
+      other: Any other code is the command's own. See that command's page.
+
+  # --- Inspect ------------------------------------------------------------------------------------------------
+
+  - command: lint
+    stage: inspect
+    what: Checks a PRD folder against the PRD grammar and prints one line per problem it finds.
+    when: >-
+      After every edit to the PRD, and before any commit that touches it. The CI job runs it on every merge
+      request, and the Claude Code plugin reports any lint error a session's PRD edits left. Each finding names its rule: look the rule up on the Findings page or with `prd help --rule <rule>`.
+    usage: prd lint [--json] [--ci] <prd folder> | prd lint --list-rules | prd lint --list-packs | prd lint <prd folder> --sample-tids N
+    covers: [prd_lint.invocation, prd_lint.arguments, prd_lint.output, prd_lint.encoding, prd_lint.exit_codes,
+             prd_lint.structure_findings, prd_lint.registries_findings, prd_lint.testcases_findings,
+             prd_lint.contracts_findings, prd_lint.links_findings]
+    arguments:
+      prd_dir: The PRD folder to lint, such as `docs/prd/<slug>`. Not needed with --list-rules, --list-packs or --interface.
+      --list-rules: Prints every lint rule and its severity, one per line, without reading a folder.
+      --list-packs: Prints every pack on this machine, the toolkit's own first, without reading a folder.
+      --ci: Skips the checks that need this machine's skills and linters, as the CI job does.
+      --sample-tids N: Prints up to N randomly chosen non-unit test cases instead of linting. A PRD change uses it to pick the test cases of its dry run.
+      --json: &json_arg Prints one JSON document instead of lines, for a program to read.
+      --interface: &interface_arg Prints the JSON interface number this toolkit speaks, 1, and reads nothing else.
+      "-h, --help": &help_arg Prints the help.
+    outputs:
+      finding: One problem, the file and line where it is, the rule that found it and what is wrong. Look the rule up on the Findings page or with `prd help --rule <rule>`.
+      warn_finding: A warning, marked `warn:`. It does not fail lint, but says something is likely wrong.
+      rule_name: One rule and its severity, `error` or `warn`.
+      pack: One pack, its version and where it comes from, with its description when it has one.
+      vendored_note: Printed when --list-packs runs from the vendored copy, which lists only the packs it vendored. The plugin's own `prd lint --list-packs` lists every pack on this machine.
+      sample: One sampled test case and the file it is in.
+      usage: The usage line, printed when the arguments cannot be parsed.
+      json_document: The whole result for a program, the PRD and its version, every finding, and the error and warning counts.
+      json_error: &json_error With --json, a run that cannot finish prints its error as a JSON document instead.
+      interface: &interface The interface number, 1.
+      unsupported_interface: &unsupported_interface You asked for a JSON interface other than 1, the only one this toolkit speaks. Drop the `=N`, or upgrade the program that asked.
+      argparse_error: &argparse_error The arguments could not be parsed. The usage line comes first, then what was wrong.
+      negative_sample: --sample-tids needs a number of 0 or more.
+      not_a_prd: &not_a_prd The folder holds no `prd.md`, so it is not a PRD folder. Check the path, and that the file name is lowercase `prd.md`.
+      internal_error: &internal_error The toolkit hit a bug of its own. Report the line with the command you ran.
+      rule_crash: One lint rule hit a bug of its own, and the line names it. Report it with the command you ran.
+      no_sample: --sample-tids found no non-unit test case to sample.
+      missing_package: &missing_package A Python package the script needs is missing. Run it through the launcher, which installs what it needs.
+    exit_codes:
+      0: Clean, or only warnings. Also --list-rules, --list-packs, --interface, --help and a printed sample.
+      1: At least one error finding. Fix each one and run lint again. --sample-tids also exits 1 when there is no non-unit test case to sample.
+      2: Lint could not run, from a usage error, an unsupported --json=N, a folder with no prd.md, a missing package or a bug. Read the stderr line.
+
+  - command: status
+    stage: inspect
+    what: Prints where the PRD stands and what it needs next, waiting on you or on an agent.
+    when: When you come back to a PRD, or want to know what to do next; the first part, Next, is the to-do list.
+    usage: prd status [--json] <prd folder>
+    covers: [prd_status.invocation, prd_status.arguments, prd_status.encoding, prd_status.next_text_line,
+             prd_status.next_run_line, prd_status.next_item, prd_status.next_kinds, prd_status.output,
+             prd_status.exit_codes]
+    arguments:
+      prd_dir: The PRD folder.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    details:
+      next_text_line: In the text report, each Next item is one numbered line saying what to do next, most urgent first.
+      next_run_line: Under a Next item that has one, the command that does it, after `run:`.
+      next_item: In the JSON document, each Next item's fields, its sentence and kind, the IDs and area it concerns, the command that does it and who it waits on.
+      next_kinds: The kinds of Next item, in the order they are listed. Lint problems come first, then stopped deploys, open errors, decisions, questions and drafts, then the work to deploy, verify, build and adopt, and idle when nothing waits.
+    outputs:
+      parts: After Next, the report's parts in order, each a heading and its lines. They are the header, requirements by status, areas, the adoption map, what is not built or not verified, open errors, links, change sets, CI, deployments and the test matrix.
+      none_line: A part with nothing to list says `None.`
+      header: The PRD folder, its version and its status.
+      requirements_line: For one area, how many requirements are in each status.
+      areas_line: For one area, its pack and output language.
+      adoption_line: For one area of the adoption map, its state and the paths it covers.
+      block_line: One requirement that is approved but not built, or built but not verified.
+      open_error_line: One open errors.md entry, with its state and class.
+      upstream_line: One upstream PRD this one depends on, the version and commit it is pinned at, and what the last links check found.
+      consumer_line: One PRD that depends on this one, and where it is.
+      change_set_line: One change set and where each of its PRDs stands.
+      ci_line: What the CI file check found stale, or that the folder is not in a git checkout.
+      deployed_line: One environment, the version and commit it runs and since when, or the deploy run that stopped there.
+      matrix_line: One requirement's tests, each test case with its level and whether a test cites it.
+      json_item: In the JSON document, each line of the parts after Next, with the part it belongs to.
+      json_error: *json_error
+      interface: *interface
+      usage: The usage line, printed when the arguments cannot be parsed.
+      unsupported_interface: *unsupported_interface
+      not_a_prd: *not_a_prd
+      unmigrated: &unmigrated The PRD predates prd-toolkit 0.3, when the adoption map moved from prd.md section 8 to adoption.md. Move the table there and leave `See adoption.md.` in its place.
+      internal_error: *internal_error
+    exit_codes:
+      0: The report was printed.
+      2: It could not run, from a usage error, a folder with no prd.md, an unmigrated PRD or a bug. Read the stderr line.
+
+  - command: help
+    stage: inspect
+    what: Explains a command, a field of the PRD grammar or a lint rule, offline, from the catalogue the toolkit ships.
+    when: When a finding names a rule you do not know, or you need to know what a command or a PRD field is for.
+    usage: prd help | prd help --command <command> | prd help --key <key> | prd help --rule <rule> [--json]
+    covers: [prd_help.invocation, prd_help.arguments, prd_help.output, prd_help.keys, prd_help.encoding,
+             prd_help.exit_codes]
+    arguments:
+      --key KEY: Prints the catalogue entry of one PRD field, such as `block.tests`.
+      --rule RULE: Prints one lint rule, why it exists, the PRD fields it checks and its notes on each message.
+      --command COMMAND: Prints one command, such as `error resolve`, then its subcommands. Quote a command of two or more words.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    details:
+      keys: The PRD-field keys the shipped catalogue must describe, from the kinds of block to each key of a test case.
+    outputs:
+      index_command: With no option, one line per command, its name and its stage, or `internal` for a piece nobody types.
+      index_entry: After the commands, one line per PRD field, its key and name.
+      index_rule: After the fields, one line per lint rule, its name and severity.
+      entry_text: One field, what it is and why it exists, its rules, the lint rules that check it and where the format reference describes it.
+      rule_text: One rule, its severity, what it checks and why, the fields it checks, and each note on a message it prints with its fix.
+      command_text: One command, what it does, when to run it and its usage, then its arguments, exit codes, outputs and details, then its subcommands.
+      json_document: The whole catalogue for a program, every field entry, every rule, every command and every setting.
+      json_error: *json_error
+      interface: *interface
+      no_entry: No field has that key. Run `prd help` to list the keys.
+      no_rule: No lint rule has that name. Run `prd lint --list-rules` to list them.
+      no_command: No command has those words. Run `prd help` to list the commands.
+      bad_catalogue: A catalogue file cannot be used, and the line names it and says why. With PRD_HELP_DIR set, check the folder it names; otherwise refresh the toolkit.
+      unsupported_interface: *unsupported_interface
+      usage: The usage line, printed when the arguments cannot be parsed.
+      argparse_error: *argparse_error
+    exit_codes:
+      0: An answer was printed.
+      2: It cannot answer, from an unknown key or rule, a usage error, or a catalogue that cannot be used. Read the stderr line.
+
+  - command: trace
+    stage: inspect
+    what: Checks the PRD against the repository's tests and commits, so every requirement's tests exist and every commit cites what it changes.
+    when: Before a merge; the CI job runs it on the merge request's range.
+    usage: prd trace [--range BASE..HEAD] [--json] <prd folder>
+    covers: [prd_trace.invocation, prd_trace.arguments, prd_trace.output, prd_trace.exit_codes]
+    arguments:
+      prd_dir: The PRD folder.
+      --range BASE..HEAD: Also checks each commit in this range against the commit rule, that it cites what it changes. The CI job passes the merge request's range.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    outputs:
+      finding: One problem, where it is, the trace rule that found it and what is wrong. The rules check that every test case has a test, that tests cite live test cases, that commits cite their IDs, that statuses are current and that known-failing tags match.
+      json_document: The whole result for a program, the PRD, every finding and the counts.
+      json_error: *json_error
+      interface: *interface
+      unsupported_interface: *unsupported_interface
+      usage: The usage line, printed when the arguments cannot be parsed.
+      not_a_prd: *not_a_prd
+      unmigrated: *unmigrated
+      bad_range: The --range value is not a range git understands. The line gives git's own message.
+      internal_error: *internal_error
+    exit_codes:
+      0: No finding.
+      1: At least one finding. Fix each one and run trace again.
+      2: It could not run, from a usage error, no prd.md, an unmigrated PRD, a bad range, a missing package or a bug.
+
+  - command: trd
+    stage: inspect
+    what: Prints the PRD's technical view, its stack, architecture and contracts beside the code, for a person to read.
+    when: When you want the engineering picture of a PRD in one page; nothing checks it and it is never part of the PRD.
+    usage: prd trd <prd folder> [--out FILE]
+    covers: [prd_trd.invocation, prd_trd.arguments, prd_trd.output, prd_trd.exit_codes]
+    arguments:
+      prd_dir: The PRD folder. It must be in a git work tree with at least one commit.
+      --out FILE: Writes the view to this file instead of printing it. The file may not be inside the PRD folder or .prd-toolkit/.
+      "-h, --help": *help_arg
+    outputs:
+      view: The technical view, its title and when it was generated, then the stack, architecture, components, requirements mapped to code, standards, skills, contracts and any code no requirement covers.
+      wrote: With --out, the file written.
+      refused_out: The --out path is inside the PRD folder or .prd-toolkit/, where the view may not go. Choose a path outside both.
+      not_a_prd: *not_a_prd
+      no_work_tree: The PRD folder is not in a git work tree, which the view needs.
+      no_commit: The repository has no commit yet. Make one first.
+      cannot_write: The --out file could not be written, and the line says why.
+    exit_codes:
+      0: The view was printed or written.
+      1: The --out path was refused.
+      2: It could not run, from no prd.md, no git work tree, no commit, a file it cannot write or a usage error.
+
+  - command: publish
+    stage: inspect
+    what: Renders the PRD as one self-contained HTML page to share with people who do not read the repository.
+    when: To show the PRD to the business or a reviewer. It runs only from the plugin, not from a vendored copy.
+    usage: prd publish render <prd folder> --out FILE [--summaries JSON]
+    covers: [prd_publish.invocation, prd_publish.output, prd_publish.exit_codes]
+    outputs:
+      missing_package: *missing_package
+    exit_codes:
+      0: The page was written.
+      1: Refused, such as an --out file inside the PRD folder. The line says why.
+      2: A usage error, a missing package or a bug. Read the stderr line.
+
+  - command: brief
+    stage: inspect
+    what: Writes a brief for the person who asked for a change, from one area or one change set, checks it, renders it as one page and collects the answers to it.
+    when: When the requester should see what they will get before or while it is built. /prd-toolkit:prd-brief runs it for you. It runs only from the plugin, not from a vendored copy.
+    usage: prd brief scope <prd folder> <area or CS-nnn> | check <brief> | render <brief> --out FILE | collect <brief> --answers FILE | --append WORKLIST
+    covers: [prd_brief.invocation, prd_brief.arguments, prd_brief.encoding, prd_brief.output, prd_brief.rules,
+             prd_brief.exit_codes]
+    arguments:
+      scope <prd_dir> <scope>: Prints, as one JSON line, what a brief of an area or a change set may say, from every PRD it covers, and refreshes an existing brief's state, made-from and pack blocks.
+      check <brief>: Lints one brief file, then reports what it cites that has changed since, what could not be checked and words the requester may not know.
+      render <brief> --out <path>: Writes the brief as one HTML page that loads nothing, outside the PRD folder.
+      collect <brief> --answers <file> | --append <worklist>: Matches the requester's answers to the questions and claims they answer, or appends an approved worklist to the brief's Answers section.
+      "-h, --help": *help_arg
+    outputs:
+      usage: The arguments could not be parsed. The usage line comes first, then what was wrong.
+      not_a_brief: The path is not a brief. A brief is a file `briefs/<name>.md` directly in a PRD folder.
+      internal_error: *internal_error
+      finding: One problem with the brief, its file, line, rule and message. `prd help --rule <rule>` says how to fix it.
+      stale: The IDs the brief cites whose requirement has changed since the version the brief was made from. Run scope again and revise the brief before you share it.
+      unchecked: An ID of a PRD whose checkout is not on this machine, so it could not be checked.
+      jargon: A word of the area's pack that a requester may not know, and its line. Say it in plain words.
+      scope: Everything a brief of that scope may say, for the skill that writes it.
+      scope_member: One area of one PRD the brief covers, its pack, its requirements, glossary, open questions and cited contracts, and the renderer's blocks when its pack has one.
+      states: The brief's state, the least advanced of what it cites. Proposed while the PRD is still being decided, in development while a cited requirement is being built, and live once all are.
+      no_prd: The folder holds no `prd.md`, so it is not a PRD folder.
+      no_area: The PRD has no area of that name. Check the spelling against its features files.
+      no_record: The PRD has no change-set record of that ID under changes/.
+      member_not_found: A PRD of the change set is not checked out where its Location says. Clone it there first.
+      renderer_failed: The pack's renderer failed, printed something other than its blocks, or drew a picture that loads something. The brief was left unchanged.
+      refused_out: The page would be written inside the PRD folder, which must hold only the brief's source. Choose a path outside it.
+      wrote: The page was written to that path.
+      worklist: Each answer with what it answers, a question, a claim and its IDs, or nothing it could be matched to.
+      anchors: What an answer was matched to. An unanchored answer is kept, never matched to the nearest paragraph.
+      answers_error: The answers file could not be read, is not a JSON list, or holds an answer without its who, when, via and text.
+      answers_line: The line the brief's Answers section gains for each approved answer.
+      appended: How many answers were appended to the brief.
+      worklist_error: The worklist could not be read, is not one, is for another brief, or holds an item with no outcome.
+      collect_options: collect needs exactly one of --answers or --append.
+    details:
+      rules: The seven lint rules a brief must pass, which lint also runs on every brief of the PRD folder.
+    exit_codes:
+      0: Scope or collect finished, or check or render found nothing wrong.
+      1: Check or render found a problem with the brief, or render was refused.
+      2: A usage error, a path that is not a brief, a scope, renderer or collect error, a missing package or a bug. Read the stderr line.
+
+  - command: brief scope
+    stage: inspect
+    what: Prints what a brief of an area or a change set may say, and refreshes an existing brief's state, made-from and pack blocks.
+    when: Before writing or revising a brief, and again whenever check reports it stale.
+    usage: prd brief scope <prd folder> <area or CS-nnn>
+    covers: []
+
+  - command: brief check
+    stage: inspect
+    what: Lints one brief file, then reports what has changed since it was made, what could not be checked and words a requester may not know.
+    when: After every edit to a brief, before you render or share it.
+    usage: prd brief check <brief>
+    covers: []
+
+  - command: brief render
+    stage: inspect
+    what: Writes a brief that passes its checks as one HTML page that loads nothing, outside the PRD folder.
+    when: To give the requester a page to read; the page is shared and never committed.
+    usage: prd brief render <brief> --out FILE
+    covers: []
+
+  - command: brief collect
+    stage: inspect
+    what: Matches the requester's answers to the questions and claims of a brief, then appends the approved ones to its Answers section.
+    when: When the requester has answered, once to make the worklist and again after the owner has approved each outcome.
+    usage: prd brief collect <brief> --answers FILE | --append WORKLIST
+    covers: []
+
+  # --- Author -------------------------------------------------------------------------------------------------
+
+  - command: practices
+    stage: author
+    what: Lists the best-practice sources and practices of the PRD's practices.md, optionally only those that apply to given paths.
+    when: When writing or reviewing code, to see which approved practices cover the files you touch.
+    usage: prd practices [--paths PATH ...] [--json] <prd folder>
+    covers: [prd_practices.invocation, prd_practices.arguments, prd_practices.output, prd_practices.encoding,
+             prd_practices.lint_findings, prd_practices.exit_codes]
+    arguments:
+      prd_dir: The PRD folder. It comes before --paths, which takes every argument after it.
+      --paths PATH [PATH ...]: Prints only the code practices whose glob matches at least one of these paths, each relative to the repository root.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    outputs:
+      source_line: One source of practices, its ID and decision, when it was read, its title, where it is and what it covers.
+      practice_line: One practice, its ID and source, whether it applies to code or to the PRD, its glob and the practice itself.
+      json_document: Every source and practice, for a program.
+      json_error: *json_error
+      interface: *interface
+      not_a_prd: *not_a_prd
+      internal_error: *internal_error
+      usage: The usage line, printed when the arguments cannot be parsed.
+      argparse_error: *argparse_error
+      unsupported_interface: *unsupported_interface
+    exit_codes:
+      0: The list was printed, even when it is empty.
+      2: It could not run, from a usage error, no prd.md or a bug.
+
+  - command: pack
+    stage: author
+    what: Compares two PRDs to find what a shared pack could hold, and checks a pack written from them.
+    when: When two or more PRDs declare the same custom contract types and you want to write a pack for them.
+    usage: prd pack compare <prd A> <prd B> [--json] | prd pack check <pack folder> <prd A> <prd B> [--json]
+    covers: [prd_pack.invocation, prd_pack.arguments, prd_pack.output, prd_pack.encoding, prd_pack.exit_codes]
+    arguments:
+      compare: Compares two PRD folders, A first, and prints what they share, part by part.
+      check: Checks a pack folder against the two PRD folders it was written from.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    outputs:
+      part_title: In compare, the heading of each part, for contract types, target kinds, levels, harness, standards, skills and vocabulary, in that order.
+      contract_type_line: A contract type, its files and its validator.
+      target_kind_line: A target kind, as each PRD has it.
+      level_line: A test level, its command, environment, gate and timeout.
+      harness_line: A harness slot and its text.
+      standard_line: A standard, the files it covers and its linter.
+      skill_line: An activity and the skill it uses.
+      vocabulary_line: A word both PRDs use, and what each says it means.
+      mark: Each line starts with `both` when the two PRDs agree, with `A` then `B` when they differ, or with the one PRD that holds the item. A pack can hold only what is marked both.
+      compare_json: The comparison for a program.
+      nothing_shared: The two PRDs share no custom contract type, so there is nothing for a pack to hold.
+      finding: In check, one problem with the pack, in the order the checks run.
+      finding_manifest: The pack's pack.yaml cannot be loaded, and the line says why.
+      finding_validator: A contract type's validator does not work on one of the PRDs. Its glob matches nothing, or it cannot be parsed, found, run or finished, or it failed.
+      finding_pack_folder: A validator works from the PRD but fails when run from the pack folder. Make its paths relative to the pack.
+      finding_no_sample: A contract type has no bad sample. Add a file the validator must refuse, so the check can prove it refuses something.
+      finding_sample_accepted: The validator accepts a sample meant to be refused, so it would let a bad file through.
+      finding_level: A level's command uses a program that is not on PATH.
+      check_json: The check's findings, for a program.
+      json_error: *json_error
+      interface: *interface
+      not_a_prd: *not_a_prd
+      internal_error: *internal_error
+      usage: The usage text, then what was wrong with the arguments.
+      unsupported_interface: *unsupported_interface
+    exit_codes:
+      0: The comparison was printed, or the check found nothing.
+      1: Compare found nothing shared, or check found at least one problem.
+      2: It could not run, from a usage error, no prd.md or a bug.
+
+  - command: pack compare
+    stage: author
+    what: Prints, part by part, what two PRDs share and where they differ, for the parts a pack can hold.
+    when: Before writing a pack, to see what the two PRDs have in common.
+    usage: prd pack compare <prd A> <prd B> [--json]
+    covers: []
+
+  - command: pack check
+    stage: author
+    what: Checks a pack folder against the two PRDs it was written from, including that each sample it carries is refused.
+    when: After writing or changing a pack, before you lift a PRD onto it.
+    usage: prd pack check <pack folder> <prd A> <prd B> [--json]
+    covers: []
+
+  - command: confirm
+    stage: author
+    what: Confirms an adopted area with its owner, through a form in the browser or one answer at a time.
+    when: During adoption, once an area's requirements have been extracted from the code and need the owner's word.
+    usage: prd confirm serve | status | answer | done | open …
+    covers: []
+    exit_codes:
+      0: Done, or the step succeeded.
+      1: answer, done or open refused. The line after `refused:` says why.
+      2: A usage or tool error. Read the stderr line.
+      3: serve stopped before the form was Done.
+
+  # --- Change -------------------------------------------------------------------------------------------------
+
+  - command: change
+    stage: change
+    what: Keeps the books of a PRD change, the next free IDs, the version bump, the changelog row and the approval commit, so no one counts or types them.
+    when: During every PRD change; /prd-toolkit:prd-change runs it for you, one subcommand per step.
+    usage: prd change ids next | digest | bump | record | pack | approve …
+    covers: [prd_change.invocation, prd_change.kinds, prd_change.arguments, prd_change.output, prd_change.exit_codes]
+    details:
+      kinds: The kinds `ids next` counts, FR, NFR and UJ blocks, S sources and P practices, and the next AC of a block (`AC-<nnn>`) or the next test case of a requirement (`T-<nnn>`).
+    arguments:
+      --base: For bump and record, the git ref the PRD folder is compared with, usually where the change's branch started.
+      --bump: For record, the level, patch, minor or major. A needs-judgment level must be decided first.
+      --change: For record, the changelog row's text, one line with no `|`.
+      --reply: For approve, the owner's reply, word for word.
+      --dry-run: For approve, the dry-run record, or `no dry run (<why>)`.
+      --refs: For approve, the IDs the approval commit cites, on one line.
+      --interface: *interface_arg
+    outputs:
+      next_id: The next free ID of the kind.
+      json_document: With --json, the next ID for a program.
+      unknown_kind: The kind is not one `ids next` counts. The line lists the ones it does.
+      usage: The usage line, printed with no subcommand.
+      refused: &refused The step was refused, and the reason says what to fix. Fix it and run the step again.
+      unsupported_interface: *unsupported_interface
+      not_a_prd: The PRD folder could not be loaded, and the line says why.
+      internal_error: *internal_error
+      json_error: *json_error
+      no_block: No requirement block has that number. Check the ID.
+      digest: The PRD folder's fingerprint, 64 hex digits.
+      bump_item: One changed item, the level it needs, its ID, where it is and why. The last line is the level of the whole change.
+      bump_json: The bump for a program.
+      bump_no_base: The base ref has no copy of the PRD folder, so there is nothing to compare with. Pass the ref the change started from.
+      bump_no_repo: The PRD folder is not in a git repository.
+      record_lines: The new version, then the changelog row written, its dry-run record still pending.
+      record_json: The record for a program.
+      record_refusals: Why record refused. A needs-judgment level is not yet decided, the change text is empty or holds `|`, the level is lower than the diff needs, or prd.md lacks its changelog table or a frontmatter key.
+      record_no_version: The base prd.md has no version in its frontmatter.
+      pack_refusals: Why the pack move refused. The version is not X.Y.Z, no line names the pack, the lines disagree, the PRD already names that version, the PRD folder has uncommitted changes, or the pack cannot be found.
+      approve_line: The approval commit, with the PRD, its new version and the commit.
+      approve_json: The approval commit for a program.
+      approve_refusals: Why approve refused. The reply is empty, the dry-run record is missing or pending, there is no review or it is not ready, the PRD changed after its review, lint fails, a non-unit test change has no dry run, it is a first approval, record has not run, or a file it must commit has other changes. Fix the one named and run approve again.
+      approve_refs_usage: --refs must be one line.
+      approve_commit: The approval commit's message, the PRD and version, the owner's reply, the dry-run record and the Refs line.
+    exit_codes:
+      0: Done.
+      1: Refused. The line after `refused:` says what to fix.
+      2: It could not run, from a usage error, no prd.md, a missing base, no git repository, a missing package or a bug.
+
+  - command: change ids next
+    stage: change
+    what: Prints the next free ID of a kind, counting removed IDs and the changelog, so an ID is never reused.
+    when: Whenever a change adds a requirement, an acceptance criterion, a test case, a journey, a source or a practice.
+    usage: prd change ids next <prd folder> <kind>
+    covers: []
+
+  - command: change digest
+    stage: change
+    what: Prints a fingerprint of the PRD folder, so an approval can prove it approves the text that was reviewed.
+    when: The review records it; you rarely run it by hand.
+    usage: prd change digest <prd folder>
+    covers: []
+
+  - command: change bump
+    stage: change
+    what: Compares the PRD with a base and says which version level the change needs, item by item.
+    when: After editing the PRD and before recording the change.
+    usage: prd change bump <prd folder> --base <ref>
+    covers: []
+
+  - command: change record
+    stage: change
+    what: Writes the new version, the updated date and the changelog row for the change.
+    when: After bump, once every item it left to judgment is decided.
+    usage: prd change record <prd folder> --base <ref> --bump patch|minor|major --change <text>
+    covers: []
+
+  - command: change pack
+    stage: change
+    what: Moves the PRD to a new version of its pack, or lifts a PRD that names no pack onto one written from its own contract types.
+    when: When a pack release is out (a version move), or after writing a pack for this PRD (a lift, with --lift).
+    usage: prd change pack <prd folder> <name> <X.Y.Z> [--lift [--source SOURCE]] [--json]
+    covers: [prd_change_pack_lift.invocation, prd_change_pack_lift.arguments, prd_change_pack_lift.output,
+             prd_change_pack_lift.exit_codes]
+    arguments:
+      --lift: Moves a PRD that names no pack onto a pack that declares the PRD's own custom contract types.
+      --source SOURCE: With --lift, takes the pack from this source when more than one source has the name and version.
+    outputs:
+      lift_lines: The new version, then the changelog row written, still pending.
+      lift_json: The lift for a program.
+      lift_writes: What a lift writes in prd.md, the Pack line in section 1, `pack` in the Validator cell of each custom contract type the pack declares, and the version, date and changelog row. Nothing is staged or committed.
+      names_pack: The PRD already names a pack, so this is a version move or a conversion, not a lift.
+      not_found: No such pack is on this machine. Install the plugin that holds it, then check with `prd lint --list-packs`.
+      more_than_one: Two sources have that pack and version. Name one with --source.
+      no_types: The pack declares no contract type, so there is nothing to lift onto.
+      not_custom: The pack declares a contract type that is not a custom row of the PRD's section 7.
+      glob: The pack and section 7 name different files for a contract type, and they must be the same.
+      dirty: The PRD folder has uncommitted changes. Commit them or set them aside first.
+      bad_version: The version must be X.Y.Z.
+      source_without_lift: --source goes only with --lift.
+    exit_codes:
+      0: The lift was written and recorded.
+      1: The lift was refused, and the line says why.
+      2: The version is not X.Y.Z, or --source was given without --lift.
+
+  - command: change approve
+    stage: change
+    what: Makes the approval commit of a reviewed change, with the owner's reply and the dry-run record.
+    when: Once the owner has approved the change, in the chat or in the decision inbox.
+    usage: prd change approve <prd folder> --reply <reply> --dry-run <record> [--refs <ids>]
+    covers: []
+
+  - command: gates
+    stage: change
+    what: Lists the decisions waiting on the PRD's owner, passes one reply on, waits for one, or serves the decision inbox.
+    when: When a change, an error class, a deploy step, an adoption or a sign-off waits on a person.
+    usage: prd gates list | answer | wait | serve <prd folder> …
+    covers: [prd_gates.output, prd_gates.card_keys, prd_gates.gate_areas, prd_gates.gate_url, prd_gates.exit_codes]
+    details:
+      card_keys: What each kind of card in the decision inbox shows beyond the gate's own fields. An approval shows the change's summary, version bump and diff, an error class its diagnosis and explanation, a deploy step what to do and check, an adoption its area, and a sign-off its test case.
+      gate_areas: Which areas each kind of gate concerns, so the inbox can group it.
+      gate_url: Which address each kind of gate links to, so the owner can see what it concerns.
+    outputs:
+      list_line: One pending decision, its ID and title.
+      list_json: Every pending decision for a program, with its question, evidence, choices, areas and address.
+      card: One card of the decision inbox, built from one gate.
+    exit_codes:
+      0: Done. The gates were listed, the answer passed on, or the outcome printed.
+      1: Refused. The line says why, such as a gate that is not pending.
+      2: A usage error, a missing package or a bug. Read the stderr line.
+      3: wait timed out, or serve stopped.
+
+  - command: gates list
+    stage: change
+    what: Prints every pending decision of the PRD, one line each.
+    when: To see what waits on the owner.
+    usage: prd gates list <prd folder> [--worktrees] [--json]
+    covers: [prd_gates.invocation]
+
+  - command: gates answer
+    stage: change
+    what: Passes one reply for one decision to the script that owns it.
+    when: When the owner answers in the chat rather than in the inbox.
+    usage: prd gates answer <prd folder> <gate id> --reply <words> [--choice CHOICE] [--class CLASS]
+    covers: [prd_gates.answer_invocation, prd_gates.answer_output]
+    outputs:
+      question: An error-class decision answered with a question. Nothing is written or committed, the question is logged, and the decision stays pending until it is answered.
+
+  - command: gates wait
+    stage: change
+    what: Waits until the owner answers one decision, then prints the outcome.
+    when: After asking the owner a question in the inbox, so the session picks up the answer as soon as it is given.
+    usage: prd gates wait <prd folder> <gate id>
+    covers: [prd_gates.wait_invocation]
+
+  - command: gates serve
+    stage: change
+    what: Serves the decision inbox, a local web page with every pending decision of the PRD across its worktrees.
+    when: When the owner prefers to answer in a browser.
+    usage: prd gates serve <prd folder>
+    covers: [prd_gates.serve_invocation, prd_gates.listing, prd_gates.inbox_answer]
+    details:
+      listing: What the inbox lists, one group per worktree that holds the PRD, this one first, each with its branch and its cards.
+      inbox_answer: What the inbox does with an answer. It runs the answer in that worktree and commits it there; a question is logged and nothing is committed.
+
+  # --- Build --------------------------------------------------------------------------------------------------
+
+  - command: context
+    stage: build
+    what: Prints the slice of a PRD a task needs, its requirements, cited code and history, as one context pack.
+    when: Before deciding or implementing anything in an area; the build and change skills run it first.
+    usage: prd context [--area AREA] [--req IDS] [--for decide|implement] [--json] <prd folder>
+    covers: [prd_context.invocation, prd_context.implement_parts, prd_context.practices_item, prd_context.json_document,
+             prd_context.area_notes_part, prd_context.arguments, prd_context.output, prd_context.encoding,
+             prd_context.exit_codes, prd_context_profile.invocation, prd_context_profile.part, prd_context_profile.header_version_line,
+             prd_context_profile.header_profile_line, prd_context_profile.header_size_line,
+             prd_context_profile.stack_pack_line, prd_context_profile.harness_defaults_part]
+    details:
+      implement_parts: The parts of an implement pack, in order, header, stack, glossary, requirements, cited code, practices, levels, harness defaults, rubric conventions, cited contracts, upstream contracts, known defects, open questions and history.
+      practices_item: In an implement pack, each approved code practice that matches the area's files.
+      json_document: With --json, the whole pack for a program, its parts in the text's order.
+      area_notes_part: With --area, the area's own notes from its features file, just before its requirements.
+      part: "In every pack, a part runs from its `##` title line to the next one. A pack starts with Header, then Stack."
+      header_version_line: In an implement pack, the Header line naming the PRD folder, its version and the mode.
+      header_profile_line: In an implement pack, the Header line naming the area's pack and output language, or `(default)` when the area names no pack.
+      header_size_line: In an implement pack, the Header's last line, the pack's size and the size of the files it came from.
+      stack_pack_line: The Stack part prints section 1 of prd.md as written, so the PRD's Pack line shows there.
+      harness_defaults_part: With a pack that has a harness, the pack's default for each harness slot, just after the Levels part.
+    arguments:
+      prd_dir: The PRD folder.
+      --area: The area to pack, an adoption.md row's area or a features file's name. Left out, the pack is the repository's, its header, stack and areas.
+      --req: The requirement, journey or error IDs to pack, comma-separated. Needs --area.
+      --for: "`decide`, the default, packs what a decision needs; `implement` adds the code a build needs, and needs --area and a git work tree."
+      --context: How many lines of code to show on each side of a cited line, 20 by default.
+      --json: *json_arg
+      --interface: *interface_arg
+      "-h, --help": *help_arg
+    outputs:
+      part: Each part, its heading, then its items, each separated by an empty line.
+      decide_parts: The parts of a decide pack, in order.
+      repo_parts: The parts of a repository pack, header, stack and areas.
+      header_prd_line: The PRD, its version and the pack's mode.
+      header_area_line: The area, its adoption state and the paths it covers.
+      header_size_line: The pack's size in bytes and roughly in tokens, and the size of the files it came from.
+      areas_line: One area of the repository and its state.
+      cited_missing_code: An error code a requirement cites is not in contracts/errors.yaml.
+      upstream_missing: A contract item cited from an upstream PRD is not in the local snapshot. Run `prd links sync <prd folder> <upstream>`.
+      defects_count: How many open errors.md entries name no requirement.
+      questions_count: How many other open questions prd.md section 13 holds.
+      code_heading: The file, line and commit of a cited piece of code.
+      code_line: One line of cited code with its line number.
+      code_bad_source: A requirement's Source line is not in the `<path>:<line> @<sha>` form, so its code cannot be shown.
+      moved: The cited line has moved, and the pack shows where it is now.
+      stale: The cited code cannot be trusted as it is, and the line says why, such as an unknown commit, a missing file or a changed line. Update the requirement's Source line.
+      harness_line: One harness default, its slot and text.
+      json_part_entry: In the JSON document, one part's entry.
+      json_error: *json_error
+      interface: *interface
+      unsupported_interface: *unsupported_interface
+      usage: The usage text, printed when the arguments cannot be parsed.
+      argparse_error: *argparse_error
+      negative_context: --context must be 0 or more.
+      not_a_prd: *not_a_prd
+      internal_error: *internal_error
+      unmigrated: *unmigrated
+      req_needs_area: --req needs --area. Name the area the IDs belong to.
+      implement_needs_area: --for implement needs --area.
+      req_empty: --req names no ID.
+      unknown_area: No area has that name. The line lists the areas.
+      no_work_tree: --for implement needs the PRD in a git work tree.
+      unknown_ids: No block defines these IDs. The line suggests the requirement's ID when you gave an AC or a test case, and names any error entry that does not exist.
+    exit_codes:
+      0: The pack was printed.
+      1: The pack was printed, but cited code of a counted block is stale. Update that block's Source line.
+      2: It could not run, from a usage or input error. Nothing but the error was printed.
+
+  - command: build-check
+    stage: build
+    what: The build's mechanical checks, that the builder kept out of the tester's tests and the PRD, and that every dispatched test reported.
+    when: The build runs it after each round; you run it by hand only to repeat a check.
+    usage: prd build-check <prd folder> --diff <base>..<head> [--sources FILE] | --results REPORT --tids IDS | --stale --tids IDS
+    covers: [prd_build_check.invocation, prd_build_check.usage, prd_build_check.tester_test, prd_build_check.prd_folder,
+             prd_build_check.vendored_copy, prd_build_check.refresh, prd_build_check.sources, prd_build_check.results,
+             prd_build_check.stale, prd_build_check.errors_stderr, prd_build_check.exit_codes]
+    details:
+      usage: Printed when not exactly one of --diff, --results or --stale is given, or --sources without --diff.
+      tester_test: A path the builder changed is a test the tester wrote, since it cites a non-unit test case. The builder may not edit it, so put the change back and report the test instead.
+      prd_folder: The builder changed a file in the PRD folder, which only a PRD change may edit. Put it back.
+      vendored_copy: The builder changed the vendored .prd-toolkit/ copy. Put it back, since only the toolkit's vendor run writes it.
+      refresh: A .prd-toolkit/ file differs from the plugin's. Refresh it with `prd hooks vendor <prd folder>`.
+      sources: "A problem with the round's sources file, a line not in `<ID>: <path>:<line>` form, a path the round did not change, or a line outside the round's changes."
+      results: A problem with the tester's RESULTS report, a test case not dispatched, a result that is not pass, fail or known-failing, a test case reported twice, or one with no result.
+      stale: A test case changed after its test was written, so the test may test the old case. Have the tester write it again.
+    outputs:
+      not_a_prd: The PRD folder could not be loaded, and the line says why.
+      unmigrated: *unmigrated
+      bad_range: The range is not `<base>..<head>`, or its end is not a commit.
+      vendor_failed: Refreshing the vendored copy at the head commit failed. The line gives the first line of the error.
+      not_in_git: --stale needs the PRD folder in a git work tree.
+      timeout: A git or vendor step took longer than 120 seconds.
+      unreadable_input: The --results or --sources file is missing or not UTF-8.
+    exit_codes:
+      0: No finding.
+      1: At least one finding. Each line says what to put back or fix.
+      2: It could not run, from a usage error, a missing package, a PRD that cannot be loaded, a bad range, a failed vendor run, a timeout, an unreadable input or a bug.
+
+  - command: judge
+    stage: test
+    what: Grades a built output against a judged test case's rubric with a model grader, several times, and compares the median score with the case's threshold.
+    when: When a judged test case runs; the test harness calls it.
+    usage: prd judge <prd folder> <T-id> <output file> [--runs N] [--model MODEL] [--record-dir DIR]
+    covers: [prd_judge.invocation, prd_judge.arguments, prd_judge.environment, prd_judge.default_grader,
+             prd_judge.pack_grader, prd_judge.answer, prd_judge.output, prd_judge.record, prd_judge.exit_codes]
+    details:
+      environment: The two settings the judge reads, PRD_JUDGE_CLAUDE for the default grader's program and PRD_JUDGE_TIMEOUT for the seconds one grader call may run.
+      default_grader: The grader used when the area's pack names none. The judge runs Claude Code in print mode, with no tools, no MCP servers, no setting sources, no slash commands and no saved session, from a new empty temporary folder, and gives it the grader prompt with the rubric and the output filled in.
+      pack_grader: The grader an area's pack names. The judge runs it from its own working folder with the rubric file and the output's path, and nothing on stdin.
+      answer: What a grader prints, as JSON, for each rubric item whether it passes and the quote from the output that shows it. A bad answer gets one more call.
+      record: The grading's record, `<T-id>.json` in the record folder, by default `.prd-judge/` under the first test root. It holds the output's hash, the threshold, the model, the grader, each run's items and score, the median and the verdict. It is not written when the case could not be judged.
+    arguments:
+      prd_dir: The PRD folder.
+      T-id: The judged test case to grade.
+      output: The built output file to grade, UTF-8 text.
+      --runs N: How many times to grade the output, a whole number of at least 1. It overrides the case's `runs:`.
+      --model M: The model the default grader uses, written in the record. A pack's grader never gets it.
+      --record-dir D: The folder the record goes in, relative to the working folder.
+      "-h, --help": *help_arg
+    outputs:
+      pass: The output passed. The line gives the median score and the case's threshold.
+      fail: The output failed. The line gives the median score and the threshold, then one line per rubric item the median run did not pass.
+      cannot_judge: The case could not be judged. The line says why, and a hint line says what to do.
+      messages: The reasons a case cannot be judged, such as an unknown test case, a case with no rubric, a bad rubric, threshold or runs, an unreadable output, a missing or failing grader, a grader that ran out of time, or two bad answers.
+      not_a_prd: *not_a_prd
+      unmigrated: *unmigrated
+      internal_error: *internal_error
+      usage: *argparse_error
+    exit_codes:
+      0: The output passed its rubric's threshold.
+      1: The output failed the threshold.
+      2: The case could not be judged, from a usage error, a missing dependency, Claude missing or signed out, or a bug.
+
+  # --- Deploy -------------------------------------------------------------------------------------------------
+
+  - command: deploy
+    stage: deploy
+    what: Plans and runs the PRD's deploy runbook, step by step, stopping at every human step and every failure.
+    when: To deploy a verified PRD; /prd-toolkit:prd-deploy runs it for you.
+    usage: prd deploy plan | run | resume | confirm | rollback | recover | record | check …
+    covers: [prd_deploy.invocation, prd_deploy.arguments, prd_deploy.output, prd_deploy.log,
+             prd_deploy.command_environment, prd_deploy.errors_stderr, prd_deploy.exit_codes]
+    arguments:
+      plan: Prints the runbook's steps, one line each, up to the --until environment. It runs nothing and takes no lock.
+      run: Checks the plan, takes the repository's deploy lock, runs the pre-flight checks, then runs the steps up to the --until environment, stopping at a human step or a failure.
+      resume: Carries on a stopped run, named by --run, from the step it stopped at.
+      confirm: Gives the reply to a human step of a run, named by --step and --reply; several --step and --reply pairs confirm steps ahead.
+      rollback: Runs the Rollback command of a run's failed step, named by --step.
+      recover: Closes a step whose start the log holds with no result, as failed, with your reply saying what happened.
+      record: Records a deploy done by hand to an environment, at a commit, with your reply, as a run of its own.
+      check: Checks the commits of a deploy's close, over --diff BASE..HEAD, BASE the run's HEAD, for what the close may not change.
+      --timeout: Seconds each command may run, a whole number of at least 1. Without it, a tests step takes its level's Timeout, and any other step 600.
+      --run: The run's id, as the run line printed it. It starts with a letter or digit, then letters, digits, `.`, `_` or `-`.
+    outputs:
+      plan_line: One step of the plan, its number, actor, environment and title, then its command or the test levels it runs.
+      refused: The run was refused. One line per reason, then a summary line naming the step and the run. Fix each reason and run it again.
+      allowed: Before the run, a drift that a change set allows, with the links check line it allows.
+      run_line: The new run's id, its start time in UTC and how far it runs.
+      step_line: One step's result, pass, fail, human, or confirmed ahead when you gave its reply beforehand.
+      rollback_hint: A failed step's Rollback command, which `prd deploy rollback` runs.
+      resume_line: The id of the run being resumed.
+      summary: The last line, done, failed or human, with the step it ended at and the run's id.
+      confirmed: The steps a confirm recorded, and the run's id.
+      rollback_result: The rollback's result, pass or fail, then whether the step was rolled back.
+      recovered: The step recover closed, then the run's summary, failed at that step.
+      record: The id of the run record wrote, or on stderr why record refused it.
+      check: One finding per line for what the close changed and may not, or a refusal when the run is another PRD's.
+      branch_note: The close was committed on another branch, or on a detached HEAD. Push the close commit to the branch it names too.
+      usage: The usage text, then what was wrong with the arguments.
+      timeout_arg: --timeout was less than 1.
+      not_a_prd: The PRD folder could not be loaded, and the line says why.
+      unmigrated: *unmigrated
+      plan: The runbook could not be planned, no step runs on that environment, --until would include a production step, the PRD has no runbook steps, or a step does not match the runbook grammar. Run `prd lint` on the last.
+      confirm: Why confirm refused the reply, or the lock or the log of the run that stopped it.
+      rollback: Why rollback refused, the step is not the run's failed step, it has no Rollback, or its rollback was already started.
+      recover: Recover needs a reply that is not empty.
+      run_id: The run id is not one, no log holds it, or its log cannot be read or has no header.
+      bad_range: The range is not `<base>..<head>`, or its end is not a commit.
+      load_failed: The PRD could not be loaded at the range's base or head, and the line says why.
+      missing_package: *missing_package
+    details:
+      log: Each run's log, one JSON object per line, in the git common folder under prd-toolkit/deploys/, with the repository's deploy lock beside it. It holds the run's header, each step's start and result with the last 4096 bytes of its output, each reply, resume, rollback and recovery, and a digest of the runbook it ran.
+      command_environment: Each step's command runs in bash from the repository root with empty input, in a session of its own, with your environment less TEST_ENV and with PRD_ENV set to the step's environment; a tests step also gets TEST_ENV.
+    exit_codes:
+      0: Done.
+      1: Refused. The line says why.
+      2: A usage or tool error. Read the stderr line.
+      3: The run stopped at a human step. Do what the step says and give the reply; /prd-toolkit:prd-deploy relays it and resumes the run.
+      4: A step failed and the run stopped. Read the step's output; /prd-toolkit:prd-deploy records the failure and offers the step's rollback.
+
+  - command: drift
+    stage: deploy
+    what: Compares what each environment runs with what the PRD's Drift table says it should run.
+    when: To check that production and staging run the version and configuration the PRD expects.
+    usage: prd drift [--env ENV] <prd folder>
+    covers: [prd_drift.invocation, prd_drift.arguments, prd_drift.command_environment, prd_drift.output,
+             prd_drift.errors_stderr, prd_drift.exit_codes]
+    arguments:
+      prd_dir: The PRD folder.
+      --env: Checks only the Drift rows of this environment. An environment no row names is refused.
+    outputs:
+      finding: One drift, of the version or the configuration, at its Drift row in operations.md. It goes to stdout, or to stderr when a check failed to run.
+      tool_error: After the findings, a Drift row whose check could not run, and why.
+      usage: The usage text, then what was wrong with the arguments.
+      not_a_prd: The PRD folder could not be loaded, and the line says why.
+      unmigrated: *unmigrated
+      unknown_env: No Drift row names that environment. The line lists the environments that have rows.
+      internal: *internal_error
+      missing_package: *missing_package
+    details:
+      command_environment: Each row's command runs in bash from the repository root with empty input, in a session of its own, without TEST_ENV and with PRD_ENV set to the row's environment, and is stopped after 120 seconds.
+    exit_codes:
+      0: No drift.
+      1: At least one environment runs something other than what the PRD says. Each line names it.
+      2: A usage or tool error. Read the stderr line.
+
+  # --- Errors -------------------------------------------------------------------------------------------------
+
+  - command: error
+    stage: errors
+    what: Writes and checks the PRD's errors.md ledger, so every error is recorded, classed by its owner and closed by a proof.
+    when: Whenever something goes wrong; /prd-toolkit:prd-error runs it for you, one subcommand per step.
+    usage: prd error new | list | url | propose | confirm | reopen | replay | resolve | check …
+    covers: [prd_error.invocation, prd_error.arguments, prd_error.output, prd_error.encoding, prd_error.lint_findings,
+             prd_error.exit_codes]
+    arguments:
+      --title T: For new, the entry's title, on one line. Required.
+      --source S: For new, where the error came from, such as a failing test or a CI run, written on the entry's Detected line after today's date. Required.
+      --touches IDS: For new and propose, the requirements the error touches, comma-separated, each one defined in the PRD, or `-` alone for none.
+      --evidence-file F: For new, a UTF-8 file of the output that shows the error, at most 20 lines and none that opens a code fence, written as the entry's Evidence lines.
+      --url ADDRESS: For new, the address where the trouble shows, written on the entry's URL line.
+      url: Sets or replaces an entry's URL line, and `-` removes it.
+      --open: For list, only the entries still open.
+      --diagnosis D: For propose, what the run that reproduced the error found, written on the entry's Diagnosis line. Required.
+      --recurrence E-ID: For propose, an earlier entry this error repeats, written on the entry's Recurrence of line.
+      --reply R: For confirm, the owner's reply, quoted on the entry's Confirmed line with today's date.
+      "--t T-ID / --version X.Y.Z / --commit SHA / --run RUN-ID / --not-a-defect WHY": For resolve, the proof that closes the entry. A fix names its regression test case, the PRD version and the fix commit; an environment fix names the deploy run, with or without the test case; and not a defect gives the reason.
+    outputs:
+      new_id: The new entry's ID.
+      new_entry: What new writes to errors.md, the entry with its title, today's date and source, the class unclassified, and the touches, address and evidence you gave.
+      new_refused: Why new refused, and errors.md is unchanged. Touches mixes `-` with IDs or names an ID the PRD does not define, or the title or the evidence would open a code fence, or the evidence is over 20 lines.
+      new_usage: New needs both --title and --source.
+      summary_line: After url, the entry's ID and state, and its class when that differs.
+      list_line: One entry, its ID, state and class, the requirements it touches and its title.
+      bad_url: The address must start with http:// or https:// and hold no spaces.
+      no_entry: &no_entry No entry has that ID.
+      lint_refused: The entry would fail lint, so errors.md was put back as it was. Each line names a finding the write would add. Put quoted output in backticks.
+      not_a_prd: *not_a_prd
+      argparse_error: *argparse_error
+      internal_error: *internal_error
+    exit_codes:
+      0: The entry was written or listed.
+      1: A write was refused, and the line says why.
+      2: A usage error, a missing package or a bug. Read the stderr line.
+
+  - command: error new
+    stage: errors
+    what: Records a new error entry and prints its ID.
+    when: First, before any diagnosis or fix.
+    usage: prd error new <prd folder> --title T --source S [--touches IDS] [--evidence-file F] [--url ADDRESS]
+    covers: []
+
+  - command: error list
+    stage: errors
+    what: Lists the entries of errors.md, one line each, optionally only the open ones.
+    when: To see what is open.
+    usage: prd error list <prd folder> [--open]
+    covers: []
+
+  - command: error url
+    stage: errors
+    what: Sets, replaces or removes the address an entry points to, where the trouble shows.
+    when: When the report gives an address, or it changes.
+    usage: prd error url <prd folder> <E-id> <address or ->
+    covers: []
+
+  - command: error propose
+    stage: errors
+    what: Writes the diagnosis and the proposed class of an entry, and opens the owner's decision on it.
+    when: After a run has reproduced the error and found its cause.
+    usage: prd error propose <prd folder> <E-id> --class CLASS --diagnosis D [--explanation X] [--touches IDS] [--recurrence E-ID]
+    covers: [prd_error.propose_invocation, prd_error.propose_arguments, prd_error.propose_output]
+    arguments:
+      --class CLASS: The proposed class, code bug, spec gap, invalid requirement, environment, standard or not a defect, or unclassified when no run reproduced the error. Unclassified opens no decision for the owner.
+      --explanation X: A plain-words explanation for an owner who has not read the code, written on the entry's Explanation line.
+    outputs:
+      summary_line: The entry and its proposed class.
+      class_usage: --class is not one of the classes. The line lists them and shows what you gave.
+      empty_diagnosis: Propose needs a --diagnosis that is not empty.
+      refused: Why propose refused, and errors.md is unchanged. There is no such entry, it is confirmed or resolved, the recurrence names no entry, the touches are not valid, or the diagnosis would open a code fence.
+      empty_explanation: --explanation was empty.
+      fenced_explanation: --explanation would open a code fence in errors.md. Drop the fence or put text before it.
+
+  - command: error confirm
+    stage: errors
+    what: Records the owner's reply that confirms an entry's class, or corrects it.
+    when: When the owner answers in the chat; the decision inbox writes the same line.
+    usage: prd error confirm <prd folder> <E-id> --reply <reply> [--class CLASS]
+    covers: [prd_error.confirm_invocation, prd_error.confirm_output, prd_error.confirm_arguments]
+    arguments:
+      --class CLASS: A correction, the class the owner says is right instead of the one proposed.
+    outputs:
+      confirmed_line: What confirm writes, a Confirmed line with today's date and the owner's reply; with --class, the entry's class is set first.
+      summary_line: The entry and its confirmed class.
+      empty_reply: --reply was empty.
+      refused: Why confirm refused, and errors.md is unchanged. There is no such entry, it is resolved, unclassified or already confirmed, or the reply would open a code fence.
+
+  - command: error reopen
+    stage: errors
+    what: Takes back a confirmed class, keeping the reply on record, so the entry can be proposed again.
+    when: When the owner's confirmation was doubtful, or a new run no longer reproduces the error or points to another class.
+    usage: prd error reopen <prd folder> <E-id> --reason <why>
+    covers: [prd_error.reopen_invocation, prd_error.reopen_output]
+    outputs:
+      reopened_line: What reopen writes, a Reopened line with the reason that quotes the Confirmed line it replaces.
+      summary_line: The entry, proposed again, with its class.
+      refused: Why reopen refused. There is no such entry, it is resolved or not confirmed, or the reason would break the ledger.
+      empty_reason: --reason was empty.
+
+  - command: error replay
+    stage: errors
+    what: Proves a resolved entry's fix again, running its test on the commit before the fix, where it must fail, and on the fix, where it must pass.
+    when: The resolve step runs it; run it by hand to check an old resolution still holds.
+    usage: prd error replay <prd folder> <E-id> [--timeout SECONDS] [--json]
+    covers: [prd_error.replay_invocation, prd_error.replay_arguments, prd_error.replay_output, prd_error.replay_exit_codes]
+    arguments:
+      --timeout SECONDS: The timeout of each run, in seconds, instead of the level's own and the default of 600.
+      --json: *json_arg
+      --interface: *interface_arg
+    outputs:
+      holds: The proof holds. The test fails on the commit before the fix and passes on the fix.
+      skipped: The entry has no run to replay. It was resolved by an environment run or as not a defect, or its level is a deploy-gate level or has no One test command.
+      findings: Why the proof does not hold. The entry is not resolved or not in a known form, its level, commit or test cannot be found, the test passes before the fix or fails on it, or a run timed out or could not start.
+      trace_holds: A trace fix's proof holds. The toolkit's own trace finds a test citing a test case that is gone on the commit before the fix, and passes on the fix.
+      trace_findings: Why a trace fix's proof does not hold. Its commit cannot be found, trace finds no test citing a test case that is gone before the fix or still fails on it, or a run timed out or could not start.
+      no_entry: *no_entry
+      bad_timeout: --timeout must be a whole number of seconds, 1 or more.
+      json_document: The replay for a program, its outcome, its findings and each run.
+      json_error: *json_error
+      interface: *interface
+      unsupported_interface: *unsupported_interface
+    exit_codes:
+      0: The proof holds, or the entry is skipped.
+      1: At least one finding, or no such entry.
+      2: A usage error, a bad --timeout, an unsupported interface or a bug.
+      130: Interrupted with Ctrl-C. The run was stopped and its clone removed.
+
+  - command: error resolve
+    stage: errors
+    what: Closes an entry once its fix is proven, writing its Resolution line.
+    when: After the fix is committed and its proof holds; a red run replays before it writes.
+    usage: prd error resolve <prd folder> <E-id> (--commit <sha> --red-run <test id> --level <level> | --trace --commit <sha> --version <X.Y.Z> | --ci-run <url> --version <X.Y.Z> | --t <T-id> --version <X.Y.Z> (--commit <sha> | --run <run id>) | --not-a-defect <why>)
+    covers: [prd_error.resolve_red_run_invocation, prd_error.resolve_trace_invocation,
+             prd_error.resolve_ci_run_invocation, prd_error.resolve_arguments, prd_error.resolve_output,
+             prd_error.resolve_exit_codes]
+    arguments:
+      --red-run TEST_ID: For a code bug outside every adopted area, the test the level's One test command runs, which must fail before the fix and pass on it. Takes --commit and --level.
+      --level LEVEL: With --red-run, a build-gate level of testing.md that has a One test command.
+      --trace: For a code bug fixed by a commit that changes tests only, proven by the toolkit's own trace finding a test that cites a test case that is gone before the commit, and passing on it. Takes --commit and --version.
+      --ci-run URL: For an environment or standard entry, the address of a green CI run. Takes --version.
+    outputs:
+      run_line_no_t: What an environment fix proven by a deploy run writes when it names no test case, the PRD version and the run.
+      base_usage: The flags of a test-case fix, a deploy-run fix or a not-a-defect resolution were mixed or malformed. The line names the flag, the version, the T-id or the commit that is wrong.
+      base_refused: Why resolve refused, and errors.md is unchanged. There is no such entry, it is resolved or not confirmed, the T-id has no test case or no level, or the reason would open a code fence.
+      resolved: The entry is resolved, with its class.
+      red_run_line: What a red run writes, the fix commit and the test that ran red.
+      fix_line: What a fix with a regression test case writes, the test case, its level, the PRD version and the fix commit.
+      run_line: What an environment fix proven by a deploy run writes, the test case, the PRD version and the run.
+      not_a_defect_line: What a not-a-defect resolution writes, with its reason.
+      ci_run_line: What a CI-run resolution writes, the PRD version and the run's address.
+      trace_line: What a trace fix writes, the PRD version and the fix commit.
+      ci_run_usage: --ci-run was mixed with flags it does not take, or its address or the version is malformed.
+      ci_run_refused: Why a CI-run resolve refused. There is no such entry, it is resolved or not confirmed, or its class is not environment or standard.
+      flag_mix: --red-run was mixed with flags it does not take.
+      trace_usage: --trace was given without --commit and --version, or with flags it does not take, or its commit or version is malformed.
+      trace_refused: Why a trace resolve refused. There is no such entry, it is resolved, not confirmed or not a code bug, the commit changes a file under no test root, or the trace replay found a problem.
+      bad_commit: --commit must be 7 to 40 lowercase hex digits.
+      refused: Why resolve refused. The entry, its class, the level or the test id do not allow it, the fix touches code an adopted area covers (resolve with a regression test case instead), or the replay found a problem.
+    exit_codes:
+      0: The resolution was written. Commit errors.md.
+      1: Refused, and nothing was written. The line says why.
+      2: A mix of flags --red-run or --ci-run does not take, a malformed --commit, or a malformed --ci-run address or version.
+
+  - command: error check
+    stage: errors
+    what: Checks every change to errors.md in a range of commits, so no entry was written by hand or closed without its proof.
+    when: At the end of every error loop, over the range from the commit before it started.
+    usage: prd error check <prd folder> <base>..<head>
+    covers: [prd_error.check_invocation, prd_error.check_findings, prd_error.check_reopen_findings,
+             prd_error.check_usage, prd_error.check_exit_codes]
+    details:
+      check_reopen_findings: Changes to a confirmed entry that check refuses. A Confirmed line was removed or changed without a Reopened line, a Reopened line was changed or added without its Confirmed line, or a code commit cites an entry not yet confirmed.
+      check_usage: The range is not `<base>..<head>`, one end names no commit, or the PRD at the head commit cannot be loaded. The line says which.
+    outputs:
+      structure: An entry was changed in a way the ledger forbids, in a commit of the range. It was deleted, renumbered or moved, its Detected line changed, its class changed after it was confirmed, or its Confirmed line changed.
+      code_commit: A commit changes code outside the PRD folder and cites in its Refs an entry that was not confirmed at that commit. Confirm the entry before the fix.
+      resolution: A resolution added in the range is not valid. The entry was not confirmed, its test case is cited by no test or still known-failing, its PRD version or changelog row does not exist, its commit is not on this branch, or its run did not finish or left no log.
+      order: The order of the findings, the structure findings commit by commit from the oldest, then the code-commit findings, then the resolution findings, each line once.
+      red_run: A red run added in the range is not valid. Its commit is not on this branch, the PRD has no adoption map, the fix touches an adopted area, or its level is unknown.
+      no_form: A resolution is not in any of the known forms.
+      ci_run: A CI-run resolution added in the range is not valid. The entry's class, the version or its changelog row do not allow it.
+      older_forms: A regression-test or deploy-run resolution is not valid. The test case does not exist, or the run has no log.
+      trace: A trace fix added in the range is not valid. The entry is not a code bug, the commit is not on this branch or changes a file under no test root, or the version or its changelog row do not allow it.
+    exit_codes:
+      0: No finding.
+      1: At least one finding. Fix the line each one names.
+      2: The range is malformed, or the PRD at its head commit cannot be loaded. Read the stderr line.
+
+  # --- Links --------------------------------------------------------------------------------------------------
+
+  - command: links
+    stage: links
+    what: Links PRDs in different repositories, so a consumer's PRD cites an upstream's contract items and both sides see a change coming.
+    when: When one repository's PRD depends on another's contracts, and when a change crosses them.
+    usage: prd links add | sync | check | impact | changeset …
+    covers: [prd_links.invocation, prd_links.arguments, prd_links.output, prd_links.record, prd_links.cache,
+             prd_links.git_environment, prd_links.exit_codes]
+    arguments:
+      add: Adds an Upstreams row to this PRD's links.md and the Consumers row to the upstream's. The location is a path to the other repository's root, or `<git URL>#<PRD folder>`, backticks optional; --needs is `verified`, or `live in <env>`.
+      sync: Copies the upstream's items this PRD cites into its snapshot, contracts/upstream/<upstream>/, and locks the version and commit it copied in links.md. --ref names the upstream ref to copy from, by default its default branch.
+      check: Compares every snapshot with its upstream, and the rows on both sides, writing nothing. --ref names the ref to read each upstream at; consumers are read at their own. With --ci, an unreachable side alone exits 0, and drift between members of an open change set is allowed.
+      impact: Lists the contract items this working tree changes against --base, by default HEAD, and the consumers that cite them.
+      changeset new: Numbers a change-set record, changes/CS-nnn.md, titled by --title, and writes this PRD and each --member repository as a row, in order, with Status proposed.
+      changeset set: Sets a row's branch, version, ids or state, given as `<field>=<value>`, the field in any case.
+      changeset approve: Records your approval reply, given by --reply; the proposed rows and the Status become approved. --amendment marks the reply an amendment.
+      changeset stop: Records a stop of one member, with its reason, on the Status and in the Log.
+      changeset log: Adds a dated line to the record's Log.
+      changeset close: Sets the Status to done and writes the Merge order, once every row's State equals its Target.
+      changeset abandon: Sets the Status to abandoned, with its reason. The branches are left for you.
+    outputs:
+      add_upstream: The Upstreams row add wrote to this PRD's links.md.
+      add_consumer: The Consumers row add wrote to the upstream's links.md, or that it already has one for this PRD.
+      add_url: The upstream is not on disk, so add could not write its Consumers row. Add the row the line gives to the upstream's links.md yourself.
+      sync: Each snapshot file sync wrote or removed, in sorted order, then the version and commit it locked. A note says when nothing in this PRD cites the upstream, so the snapshot is empty.
+      check_line: One item or row of a snapshot or a consumer, and its verdict, such as same, changed, removed, newer than lock, orphaned lock, missing row or unreachable, with the reason when there is one.
+      allowed: With --ci, a check line whose drift an open change set allows, and the change set that allows it.
+      impact: Each contract item the working tree changes, in sorted order, then each consumer that cites one, or that could not be reached.
+      changeset: The path of the record a changeset command wrote.
+      refused: The command was refused, and the line says why.
+      usage: The usage text, then that no command, or no changeset action, was given.
+      tool_error: An argument was malformed, git could not run, or impact refused or failed. The line says why.
+      not_a_prd: The PRD folder could not be loaded, and the line says why.
+      internal_error: *internal_error
+    details:
+      record: A change-set record, changes/CS-nnn.md, holds its title, the date and PRD it started in, its Status, each approval with its date and reply, a table of its members, one row each with its order, branch, version, IDs, what it waits for, its target and its state, a Log of dated lines, and once closed its Merge order.
+      cache: Each upstream that is not on disk is read from a bare partial clone, under prd-toolkit/links/ in XDG_CACHE_HOME when that is an absolute path, else in ~/.cache.
+      git_environment: Every git call runs without a terminal prompt, without optional locks and with ssh in batch mode unless you set GIT_SSH_COMMAND, and is stopped after PRD_LINKS_TIMEOUT seconds.
+    exit_codes:
+      0: Done, or nothing drifted.
+      1: Refused, or a snapshot drifted from its upstream; for impact, a consumer cites a changed item.
+      2: A usage or tool error, such as git that cannot run. Read the stderr line.
+      3: For check and impact, nothing drifted but one side could not be reached.
+
+  # --- Hooks --------------------------------------------------------------------------------------------------
+
+  - command: hooks
+    stage: hooks
+    what: Vendors the toolkit into a repository as .prd-toolkit/ and manages its git hooks and CI file.
+    when: Once when a repository adopts a PRD, and again after every toolkit upgrade.
+    usage: prd hooks install | check | uninstall | vendor <prd folder> | prd hooks ci --github|--gitlab [--force] <prd folder>
+    covers: [prd_hooks.full_invocation, prd_hooks.usage_errors, prd_hooks.hook_line, prd_hooks.vendored_files,
+             prd_hooks.gitignore_lines, prd_hooks.all_exit_codes]
+    details:
+      hook_line: The line each git hook runs. It finds the vendored launcher and runs `prd git-hook`, or skips with a message when the branch has no toolkit.
+      vendored_files: What .prd-toolkit/ holds, the scripts, lint rules, hook and page templates, the help catalogue, languages, the packs the PRD names, and the version.
+      gitignore_lines: The lines install adds to the repository's .gitignore, .prd-judge/ and .prd-review.json.
+    outputs:
+      no_forge: ci needs exactly one of --gitlab or --github.
+      forge_flag: --gitlab, --github and --force go only with ci.
+      ci_flag: --ci goes only with check.
+      argparse: *argparse_error
+      not_a_prd: *not_a_prd
+      internal_error: *internal_error
+      outside_repo: The PRD folder is not inside the repository you ran from.
+      not_a_checkout: install, vendor and ci need the PRD folder inside a git checkout.
+      check_from_copy: Run check from the plugin, not from the vendored copy, which cannot compare itself with the plugin.
+    exit_codes:
+      0: Done, or check found nothing.
+      1: check printed a line, ci found a different file without --force, or install refused a broken block marker.
+      2: It could not run, from a usage error, no prd.md, a pack that cannot be found, vendor from the vendored copy, a missing package or a bug.
+
+  - command: hooks install
+    stage: hooks
+    what: Vendors the toolkit, writes the commit-msg and pre-commit hooks, and refreshes the managed blocks of CLAUDE.md and the READMEs.
+    when: When a repository adopts a PRD, and after every toolkit upgrade.
+    usage: prd hooks install <prd folder>
+    covers: [prd_hooks.hooks_invocation, prd_hooks.hook_written, prd_hooks.hook_left_alone, prd_hooks.install_output]
+    details:
+      hook_written: A hook written where core.hooksPath is set.
+      hook_left_alone: Where core.hooksPath is set, install leaves your own hook alone and prints the line to add to it.
+    outputs:
+      vendored: &vendored The toolkit was vendored into .prd-toolkit/, at the version shown.
+      hook_written: A hook install wrote or replaced.
+      hook_left_alone: A hook of yours that install left alone. Add the line it prints to it, before any `exit 0`.
+      refreshed: A managed-block file install refreshed, CLAUDE.md or a README.
+      stale_ci: &stale_ci The CI file is stale. Rerun `prd hooks ci --<forge> --force <prd folder>`.
+      pack_refused: A pack the PRD names cannot be found. Install the plugin that holds it, or move the PRD to the version you have with the command the line gives.
+      blocks_refused: A managed-block marker is broken in the named file. Fix the marker, then run `prd block <prd folder>`.
+
+  - command: hooks check
+    stage: hooks
+    what: Checks that the vendored copy, its packs, the hooks, the managed blocks and the CI file are current, writing nothing.
+    when: After an upgrade, or when the CI job's check fails; run it from the plugin.
+    usage: prd hooks check [--ci] <prd folder>
+    covers: [prd_hooks.hook_stale, prd_hooks.check_output]
+    details:
+      hook_stale: A hook that is the toolkit's but not the current one. Run `prd hooks install <prd folder>`.
+    outputs:
+      no_copy: .prd-toolkit/ is missing. Run `prd hooks install <prd folder>`.
+      version: The vendored copy's version differs from the plugin's. Run `prd hooks install <prd folder>`.
+      file_missing: A vendored file is missing. Run `prd hooks install <prd folder>`.
+      file_differs: A vendored file differs from the plugin's copy. Run `prd hooks install <prd folder>`.
+      file_extra: A file in .prd-toolkit/ is not in the plugin. Run `prd hooks install <prd folder>` to refresh the copy.
+      hook_user_old_line: Your own hook still uses the old `uv run --script` line. Replace it with the line install prints.
+      pack_missing: A vendored pack is missing. Run `prd hooks install <prd folder>`.
+      pack_differs: A vendored pack differs from its source. Run `prd hooks install <prd folder>`.
+      pack_source: A pack was vendored from another source than the one the PRD names. Run `prd hooks install <prd folder>`.
+      block_stale: A managed block is out of date. Run `prd block <prd folder>`.
+      block_broken: A managed block's markers are broken. Fix them, then run `prd block <prd folder>`.
+      not_a_checkout: check --ci needs the PRD folder in a git checkout.
+
+  - command: hooks uninstall
+    stage: hooks
+    what: Removes the toolkit's own git hooks, leaving any hook of yours alone.
+    when: When a repository stops using the toolkit's hooks.
+    usage: prd hooks uninstall <prd folder>
+    covers: [prd_hooks.uninstall_output]
+    outputs:
+      removed: A toolkit hook was removed.
+
+  - command: hooks vendor
+    stage: hooks
+    what: Refreshes .prd-toolkit/ alone, from the plugin, without touching the hooks.
+    when: When the vendored copy is stale but the hooks are fine, such as after a build-check refresh line.
+    usage: prd hooks vendor <prd folder>
+    covers: [prd_hooks.vendor_output]
+    outputs:
+      vendored: *vendored
+      from_copy: vendor runs from the plugin, not from .prd-toolkit/.
+      refused: vendor refused, for the same reasons install refuses, such as a pack that cannot be found.
+
+  - command: hooks ci
+    stage: hooks
+    what: Writes the merge-gate CI file for GitHub or GitLab, which runs lint, trace and the build-gate tests on every merge request.
+    when: Once per repository, and again when the check reports the CI file stale.
+    usage: prd hooks ci --github|--gitlab [--force] <prd folder>
+    covers: [prd_hooks.invocation, prd_hooks.output, prd_hooks.exit_codes, prd_hooks.ci_output, prd_hooks.ci_files,
+             prd_hooks.ci_jobs]
+    details:
+      ci_files: Where the CI file goes, .github/workflows/prd-toolkit.yml for GitHub and .gitlab/prd-toolkit.yml for GitLab.
+      ci_jobs: The CI file's jobs, lint and the hooks check, trace over the merge request's range, one job per build-gate test level, and manual drift and deploy-gate test jobs per environment.
+    outputs:
+      wrote: The CI file written. For GitLab, the include line to add to .gitlab-ci.yml follows.
+      standards_job: A CI job that runs one of the PRD's enforced linters on its files.
+      stale_ci: *stale_ci
+      include: For GitLab, the include line to add to .gitlab-ci.yml.
+      differs: The CI file exists and differs, and the diff shows how. Rerun with --force to overwrite it.
+      predates: The vendored copy predates 0.8.8. Run `prd hooks install <prd folder>` first.
+    exit_codes:
+      0: A CI file was written, or check --ci found nothing stale.
+      1: check --ci found something stale.
+
+  - command: block
+    stage: hooks
+    what: Writes or refreshes the managed prd-toolkit block in CLAUDE.md and the PRD's READMEs, which tells agents where the PRD is and how to work with it.
+    when: Install runs it; run it by hand when check reports a block stale.
+    usage: prd block [--claude-md FILE] [--check] <prd folder>
+    covers: [prd_block.invocation, prd_block.arguments, prd_block.files, prd_block.output, prd_block.encoding,
+             prd_block.exit_codes]
+    arguments:
+      prd_dir: The PRD folder.
+      --claude-md CLAUDE_MD: Writes the block in this file instead of CLAUDE.md at the repository root.
+      --check: Writes nothing, and names each file whose block is stale.
+      "-h, --help": *help_arg
+    details:
+      files: Where the block goes, at the end of CLAUDE.md, at the top of the PRD's README, and at the top of the parent README when the parent folder is named prd, each between the prd-toolkit start and end markers.
+    outputs:
+      stale: With --check, a file whose block is stale or missing.
+      sibling_unreadable: Another PRD folder beside this one could not be read, and the line says why.
+      more_than_one: The file holds more than one prd-toolkit block. Remove the extra one.
+      unbalanced: The file's start and end markers do not pair up. Fix them.
+      marker_in_summary: prd.md section 2 holds a prd-toolkit marker, which would break the block. Remove it.
+      not_a_prd: *not_a_prd
+      unmigrated: *unmigrated
+      usage: The usage line, then what was wrong with the arguments.
+      internal_error: *internal_error
+    exit_codes:
+      0: Every block was written or already current.
+      1: --check found a stale or missing block. Run `prd block <prd folder>` without --check.
+      2: It could not run, from a usage error, no prd.md, a broken marker, a marker in section 2 or a bug.
+
+  # --- Internals: described once, on the Internals page ---------------------------------------------------------
+
+  - command: git-hook
+    internal: true
+    what: >-
+      The logic of the commit-msg and pre-commit hooks. The hooks install writes call it through the vendored
+      launcher: commit-msg checks the Refs line, and pre-commit runs the PRD's enforced linters on the staged paths.
+    covers: [prd_git_hook]
+    details:
+      environment: Reads the GIT_DIR and GIT_WORK_TREE values git sets for a hook.
+      problem: "commit-msg found a problem with the commit message, such as a code commit with no Refs line or one citing an ID that does not exist. Fix the message and commit again."
+      accepted: "After a problem, the two forms a Refs line may take, the IDs the commit implements, or `Refs: none (no behaviour change)`."
+      could_not_run: pre-commit could not run one of the PRD's enforced linters, usually because it is not installed. Install it and commit again.
+      usage: The hook was called with the wrong arguments, so it was installed wrongly. Run `prd hooks install <prd folder>`.
+      not_a_prd: *not_a_prd
+      unmigrated: *unmigrated
+      internal_error: *internal_error
+    outputs:
+      linter_failed: pre-commit ran one of the PRD's enforced linters on the staged files and it failed. Its output follows. Fix what it reports and commit again.
+    exit_codes:
+      0: The commit may go ahead.
+      1: "The commit was blocked. Each line names a problem: fix the commit message's Refs line, or what the linter reports, and commit again."
+      2: The hook could not run, from no prd.md, an unmigrated PRD or a bug. Git stops the commit.
+
+  - command: hook shims
+    internal: true
+    what: >-
+      The two small sh files install writes into the git hooks folder. Each finds the vendored launcher and runs
+      `prd git-hook`, or skips with one line when the branch has no .prd-toolkit/ or no PRD folder.
+    covers: [git_hook_shims]
+    outputs:
+      predates: The branch's .prd-toolkit/ predates 0.8.8 and has no launcher, so the hook skips. Run `prd hooks install <prd folder>` on that branch.
+      skipped: The branch has no .prd-toolkit/ or no PRD folder, so the hook skips and the commit goes ahead unchecked.
+      no_uv: uv is not on PATH, so the hook cannot run. Install uv.
+      marker: The comment on line 2 of each hook file that marks it as the toolkit's, so install and uninstall know which hooks are theirs.
+    exit_codes:
+      0: The hook skipped, or it ran and allowed the commit.
+      1: The commit was blocked. Git names no work tree, uv is not on PATH, or the hook found a problem.
+      other: The hook's own exit code, passed through. See git-hook.
+
+  - command: launcher
+    internal: true
+    what: >-
+      The sh file `prd` itself, plugin and vendored copy alike. It asks uv for a system Python and runs the
+      dispatcher in one shared environment per requirements list.
+    covers: [prd_launcher]
+    details:
+      find: The launcher first asks uv for a system Python, 3.11 or newer.
+      run: It then runs the dispatcher through uv with that Python, or with any Python 3.11 or newer when uv found none.
+    outputs:
+      no_uv: uv is not on PATH, so no command can run. Install uv.
+    exit_codes:
+      2: uv is not on PATH. Install uv.
+      other: The command's own exit code.
+
+
+  - command: edit hook
+    internal: true
+    what: >-
+      The Claude Code plugin hook. After an edit in an area with no approved block it reminds the session to start
+      with /prd-toolkit:prd-change; at the end of a session it reports any lint error the session's PRD edits left.
+    covers: [prd_edit_hook]
+    details:
+      input: What Claude Code passes the hook on stdin. After an edit, the tool, the file it edited, the session and the agent type; at the end of a session, the session.
+      environment: Set PRD_TOOLKIT_EDIT_HOOK to off to turn the hook off.
+    outputs:
+      reminder: The note a session gets after editing a file in an area with no approved requirement, that a behaviour change there starts with /prd-toolkit:prd-change. It comes once per session and area.
+      reminder_new_project: The same note for a PRD with no adoption map, where every path is in its Boundary.
+      report: At the end of a session, the lint errors its PRD edits left, at most 20, with the advice to finish the edit through /prd-toolkit:prd-change.
+      lint_failed: At the end of a session, lint could not run on the PRD, and the line says why.
+      failure: The hook hit a bug of its own. It tells the session nothing, so work goes on.
+      usage: The hook was called with an argument other than post or stop.
+    exit_codes:
+      0: The hook ran. It never blocks the session.
+      2: The hook was called with no argument, or one other than post or stop.
+
+  - command: tester guard
+    internal: true
+    what: >-
+      The Claude Code plugin hook that runs before each tool call. For the prd-tester agent it allows reads of the
+      PRD folders, the scratchpad, the test roots and the vendored packs, and writes to the scratchpad and the test
+      roots only, so the tester can never edit the PRD; every other session passes untouched.
+    covers: [prd_tester_guard]
+    details:
+      input: What Claude Code passes the hook on stdin, the agent type, the working folder, the tool and its input, the scratchpad and the session.
+      reads: What the guard reads to set its roots, the PRD folders under docs/prd/, each one's testing.md for its test roots and harness commands, and the vendored packs.
+      harness_options: The options a harness command may take after it. A path must lie under a test root or the scratchpad, a count of workers is a whole number or auto, a plugin may only be turned off with `no:`, an ini override that names a path is checked like one, and a few options, such as --rootdir and addopts, are refused.
+      grep_options: The options grep may take, its plain flags, the flags that take a value and --include= or --exclude=, with every file it searches readable.
+    outputs:
+      refusal: The call was blocked. The line names what the tester may read, write or run and under which folders.
+      problem: Added to a refusal when a testing.md is missing or names no usable test root, so the tester may only read the PRD folders. Fix testing.md's Test roots.
+      reason: Added to a refusal to say which argument of a harness command or grep was refused.
+      no_cwd: The hook input names no working folder, so the call was blocked.
+      unknown_tool: The guard cannot check that tool, so the call was blocked.
+      unreadable: The hook input was not valid JSON and mentions prd-tester, so the call was blocked.
+      crash: The guard hit a bug of its own. It blocks the call rather than let it through. Report the line.
+      old_python: python3 is older than 3.9, so the guard blocks every tester call. Install a newer Python.
+    exit_codes:
+      0: The call may go ahead, or the session is not the tester's.
+      2: The call was blocked. The stderr line says why.
+
+  - command: eval scaffolds
+    internal: true
+    what: >-
+      The scripts that build the start states of the toolkit's own eval cases. They are not shipped behaviour of
+      any prd command.
+    covers: [eval_scaffolds]
+    details:
+      install_commit: The commit each start state ends with, holding every file install wrote, so the eval case starts from a clean tree.
+    outputs:
+      run_line: For the states that have one, the deploy run's ID, which the eval case resumes.
+    exit_codes:
+      0: The start state was built.
+      other: The build failed, and the eval case does not run.
+
+  - command: site docs
+    internal: true
+    what: >-
+      The prd-toolkit repository script that writes the docs site's reference pages into a prdanvil_com checkout,
+      and checks them. It is not shipped in the plugin.
+    covers: [site_docs]
+    arguments:
+      --site PATH: The prdanvil_com checkout to write into. Left out, the one beside this repository.
+      --check: Writes nothing. Names each page that is missing or differs, each stale page, and what the help catalogue leaves undescribed.
+      "-h, --help": *help_arg
+    details:
+      pages: The pages it writes under the site's docs folder, in order.
+    outputs:
+      wrote: One page written.
+      missing: With --check, a page that does not exist yet. Run it without --check.
+      differs: With --check, a page that differs from what it would write. Run it without --check, and commit the page in prdanvil_com.
+      deleted: A page it wrote once and no longer writes, such as the page of a command taken out of the catalogue, now deleted.
+      stale: With --check, a page it wrote once and no longer writes. Run it without --check to delete it, and commit the deletion in prdanvil_com.
+      coverage: With --check, something cli.yaml lists that the help catalogue does not describe, or a catalogue text that matches nothing. Add or fix the text in prd-toolkit/references/help/.
+      no_site: The site checkout was not found. Clone PRDAnvil/prdanvil_com beside this repository, or pass --site.
+      bad_source: A source file it reads is missing or is not readable YAML. The line names it.
+      help_failed: "`prd help --json` failed or printed no catalogue, so the reference pages cannot be written."
+      no_changelog: The changelog has no version entry for the What's new page.
+      usage: *argparse_error
+    exit_codes:
+      0: The pages were written or already current.
+      1: With --check, a page is missing or differs, a page is stale, or the catalogue leaves something undescribed.
+      2: It could not run, from no site checkout, a source it cannot read, a failed help run, a changelog with no version entry or a usage error.
+
+settings:
+  PRD_LINT_CI: Set to 1, lint skips the checks that need this machine's skills and linters. `prd lint --ci` sets it, and so does `prd error` by default.
+  PRD_PLUGINS_FILE: The installed-plugins file the toolkit reads to find packs and skills, by default Claude Code's own. Tests point it at a fixture.
+  PRD_HELP_DIR: A folder holding a help catalogue, its fields.yaml, commands.yaml and findings.yaml, to read instead of the one the toolkit ships. Tests set it.
+  PRD_VALIDATOR_TIMEOUT: How many seconds a custom contract type's validator may run before lint reports it timed out, 120 by default.
+  PRD_JUDGE_CLAUDE: The program `prd judge` runs as its default grader, `claude` when unset or empty. Tests point it at a stub grader.
+  PRD_JUDGE_TIMEOUT: How many seconds one grader call of `prd judge` may run, 600 by default, and also when it is empty or not a whole number of at least 1.
+  PRD_LINKS_TIMEOUT: How many seconds one git call of `prd links` may run, 60 by default, and also when it is empty or not a number.
+  PRD_LINKS_TODAY: The date `prd links changeset` writes in a change-set record, as YYYY-MM-DD; unset or blank, the local date. Tests set it to fix the date.
+  XDG_CACHE_HOME: Read, never set. When it is an absolute path, `prd links` keeps its clones of upstreams that are not on disk under prd-toolkit/links/ in it; otherwise under ~/.cache.

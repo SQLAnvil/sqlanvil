@@ -84,10 +84,10 @@ def _none(part: str, file: str) -> Item:
     return Item(part, None, file, None, "None.")
 
 
-def _block_text(prd: Prd, b: ReqBlock, area: str) -> str:
+def _block_text(prd: Prd, b: ReqBlock, area: str, label: bool = True) -> str:
     heading = _lines(prd, b.file)[b.line - 1]
     m = _FEATURE.fullmatch(b.file)
-    if m and m.group(1) != area:
+    if label and m and m.group(1) != area:
         heading += f" (area: {m.group(1)})"
     return _trim([heading] + [t for _, t in b.lines])
 
@@ -508,13 +508,14 @@ def build_pack(prd: Prd, area: str | None, req: list[str] | None, mode: str = "d
     blocks, entries, asked = _select(prd, area, req)
     texts = [_block_text(prd, b, area) for b in blocks]
     text = "\n".join(texts)
+    own = "\n".join(_block_text(prd, b, area, label=False) for b in blocks)  # FR-209: never the (area: …) label
     ids = {b.id for b in blocks}
     requirements = [Item("Requirements", b.id, b.file, b.line, t) for b, t in zip(blocks, texts)]
     patterns = [_word(i) for i in sorted(ids | {ac.id for b in blocks for ac in b.acs})] + [_word(area)]
     implement = (_code(blocks, area, repo_root or prd.root, context, asked) + _practices(prd, area, repo_root or prd.root) + _levels(prd) + _harness(prd, area) + _rubrics(prd, area)) if mode == "implement" else []
     from . import contextnotes
     notes = contextnotes.part(prd, area)  # FR-072: directly before Requirements, none without area notes
-    body = (_stack(prd) + _glossary(prd, text) + notes + (requirements or [_none("Requirements", f"features/{area}.md")])
+    body = (_stack(prd) + _glossary(prd, own) + notes + (requirements or [_none("Requirements", f"features/{area}.md")])
             + implement + _cited(prd, area, blocks, text) + _upstream_contracts(prd, blocks, text) + _defects(prd, ids, entries) + _questions(prd, patterns) + _history(prd, area))
     return [_header(prd, area, mode, display, body)] + body
 

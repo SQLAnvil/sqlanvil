@@ -11,11 +11,12 @@ import sys
 from pathlib import Path
 
 _NAMES = (
-    "block", "build-check", "change", "confirm", "context", "deploy", "drift", "error", "gates",
+    "block", "brief", "build-check", "change", "confirm", "context", "deploy", "drift", "error", "gates",
     "git-hook", "help", "hooks", "judge", "links", "lint", "pack", "practices", "publish", "status", "trace",
+    "trd",
 )
 COMMANDS = {name: f"prd_{name.replace('-', '_')}.py" for name in _NAMES}
-PLUGIN_ONLY = ("publish",)  # commands whose script install never vendors
+PLUGIN_ONLY = ("brief", "publish")  # commands whose script install never vendors (AC-119.4)
 
 
 def _summary(script: Path) -> str:
@@ -35,7 +36,7 @@ def _version(here: Path) -> str:
 
 
 def _help(here: Path) -> str:
-    """The usage line, then the commands whose script is beside the dispatcher (a vendored copy has no publish)."""
+    """The usage line, then the commands whose script is beside the dispatcher (a vendored copy has no brief or publish)."""
     lines = ["usage: prd <command> [arguments]"]
     present = sorted(name for name, script in COMMANDS.items() if (here / script).is_file())
     width = max(map(len, present), default=0)

@@ -8,6 +8,7 @@ Exit 0 written or current, 1 stale or missing (--check), 2 usage or error."""
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import textwrap
@@ -116,9 +117,7 @@ def render_block(prd: model.Prd, prd_rel: str) -> str:
         "required_skills": _required_skills(prd),
         "adopted_areas": _adopted_areas(prd),
     }
-    for k, v in slots.items():
-        text = text.replace("{{" + k + "}}", v)
-    return text.rstrip("\n")
+    return _fill(text, slots)
 
 
 def _closed_fences(lines: list[str]) -> set[int]:
@@ -199,10 +198,13 @@ def _location(loc: str) -> str:
     return f"[{bare}]({quote(bare, safe='/.-_~')})"
 
 
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+
+
 def _fill(text: str, slots: dict[str, str]) -> str:
-    for k, v in slots.items():
-        text = text.replace("{{" + k + "}}", v)
-    return text.rstrip("\n")
+    """Fill each placeholder of the template once, in one pass over the template's own text: a value is
+    written as it is, and a `{{…}}` inside a value is never replaced (FR-235, FR-241, FR-242)."""
+    return _PLACEHOLDER.sub(lambda m: slots.get(m.group(1), m.group(0)), text).rstrip("\n")
 
 
 def _check_markers(block: str) -> None:
@@ -312,12 +314,17 @@ def write(tgts: list[Target]) -> list[Path]:
 
 def _replace(real: Path, new: str) -> None:
     real.parent.mkdir(parents=True, exist_ok=True)
+    if real.exists():
+        mode = real.stat().st_mode & 0o7777
+    else:  # mkstemp makes 0o600; a created file takes what the umask gives a new file
+        mask = os.umask(0)
+        os.umask(mask)
+        mode = 0o666 & ~mask
     fd, tmp = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(new.encode("utf-8"))
-        if real.exists():
-            os.chmod(tmp, real.stat().st_mode & 0o7777)
+        os.chmod(tmp, mode)
         os.replace(tmp, real)
     except BaseException:
         if os.path.exists(tmp):
@@ -347,6 +354,9 @@ def main(argv: list[str]) -> int:
         prd = model.load(Path(args.prd_dir))
         if prd.adoption_unmigrated:
             print(f"prd_block: {prd.root.as_posix()}/prd.md: {model.UNMIGRATED}", file=sys.stderr)
+            return 2
+        if not args.claude_md and model.git_toplevel(prd.root) is None:
+            print(f"prd_block: {prd.root.resolve().as_posix()}: not inside a git checkout; name the CLAUDE.md with --claude-md", file=sys.stderr)
             return 2
         root = model.repo_root(prd.root)
         claude_md = Path(args.claude_md) if args.claude_md else root / "CLAUDE.md"

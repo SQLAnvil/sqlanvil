@@ -66,6 +66,8 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--level", help="a build-gate level of testing.md Levels with a One test command; with --red-run only")
     c.add_argument("--ci-run", dest="ci_run",
                    help="the address of a green forge CI run, for an environment or standard entry; with --version only")
+    c.add_argument("--trace", action="store_true",
+                   help="a fix proven by trace, the commit of a removal round, for a code bug; with --commit and --version only")
     c = cmd("url")
     c.add_argument("address", help="the entry's URL, or - to remove its URL: line")
     c = cmd("replay")
@@ -102,6 +104,8 @@ def _run(args: argparse.Namespace, prd: model.Prd, today: date) -> list[str]:
         errors.confirm(prd, args.eid, args.reply, today, args.cls)
     elif args.cmd == "url":
         errors.set_url(prd, args.eid, args.address)
+    elif args.trace:  # FR-322: trace_refusals has passed
+        errorreplay.write_trace(prd, args.eid, args.commit, args.version)
     elif args.red_run is not None:  # FR-080: red_run_refusals has passed
         errorreplay.write_red_run(prd, args.eid, args.commit, args.red_run, args.level)
     elif args.ci_run is not None:  # FR-081: _ci_run_usage has passed
@@ -203,11 +207,33 @@ def _ci_run_usage(args: argparse.Namespace) -> str | None:
     return None
 
 
+TRACE_FLAGS = "--trace takes --commit and --version, and no --t, --run, --red-run, --level, --ci-run or --not-a-defect"
+
+
+def _trace_usage(args: argparse.Namespace) -> str | None:
+    """AC-322.2: the flags `resolve --trace` takes, then its commit's form, then its version's."""
+    if args.commit is None or args.version is None or any(
+            v is not None for v in (args.t, args.run, args.red_run, args.level, args.ci_run, args.not_a_defect)):
+        return TRACE_FLAGS
+    if not errors._COMMIT.fullmatch(args.commit):
+        return f"commit must be 7 to 40 lowercase hex digits; got '{args.commit}'"
+    if not errors.CI_VERSION.fullmatch(args.version):
+        return f"version must be X.Y.Z; got '{args.version}'"
+    return None
+
+
 def _resolve_usage(args: argparse.Namespace) -> str | None:
-    """A `resolve` usage error: AC-080.2's flag mix first, then, with --ci-run, AC-081.7, else AC-080.3."""
+    """A `resolve` usage error: AC-080.2's flag mix first, then, with --ci-run, AC-081.7, then, with --trace, AC-322.2,
+    else AC-080.3."""
     usage = _red_run_usage(args)
-    if args.ci_run is not None and usage != RED_RUN_FLAGS:
-        return _ci_run_usage(args)
+    if usage == RED_RUN_FLAGS:
+        return usage
+    if args.ci_run is not None:
+        ci = _ci_run_usage(args)
+        if ci or not args.trace:
+            return ci
+    if args.trace:
+        return _trace_usage(args)
     return usage
 
 
@@ -273,9 +299,14 @@ def main(argv: list[str], today: date | None = None) -> int:
             refusals = errorreplay.red_run_refusals(prd, model.repo_root(prd.root), args.eid, args.commit, args.red_run, args.level)
             if refusals:
                 raise deploy.Refused(refusals)
+        if args.cmd == "resolve" and args.trace:  # FR-322: refuse, or replay, before the guarded write
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            refusals = errorreplay.trace_refusals(prd, model.repo_root(prd.root), args.eid, args.commit, args.version)
+            if refusals:
+                raise deploy.Refused(refusals)
         out = _run(args, prd, today) if args.cmd in ("check", "list") else _guarded_write(args, prd, today)
     except KeyboardInterrupt:
-        if args.cmd == "resolve" and args.red_run is not None:  # FR-079: its replay's clones are gone
+        if args.cmd == "resolve" and (args.red_run is not None or args.trace):  # FR-079: its replay's clones are gone
             return 130
         raise
     except (model.NotAPrd, ValueError, trace.BadRange) as e:
