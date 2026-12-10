@@ -14,6 +14,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "sh .prd-toolkit/prd lint --ci docs/prd/sqlanvil"
       - run: "sh .prd-toolkit/prd hooks check --ci docs/prd/sqlanvil"
       - run: "sh .prd-toolkit/prd links check --ci docs/prd/sqlanvil"
@@ -25,6 +26,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "sh .prd-toolkit/prd trace docs/prd/sqlanvil --range ${{ github.event.pull_request.base.sha }}..HEAD"
 
   standards-1:
@@ -34,6 +36,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "git ls-files -z --format='./%(path)' -- ':(glob)**/*.ts' ':(exclude).prd-toolkit' | xargs -0 -r scripts/bazel-ci run //:prettier -- --ignore-path .prettierignore --check"
 
   test-unit:
@@ -43,6 +46,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "scripts/bazel-ci test //... --test_tag_filters=-integration --build_tests_only"
 
   test-integration:
@@ -52,4 +56,5 @@ jobs:
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all"
