@@ -489,7 +489,7 @@ export class Session {
   }
 
   /**
-   * Declares the dataset as a sqlanvil data source.
+   * Declares an external data source (`{ database?, schema?, name, description?, columns?, tags?, connection? }`, or `project?` / `dataset?` aliases).
    *
    * Available only in the `/definitions` directory.
    *

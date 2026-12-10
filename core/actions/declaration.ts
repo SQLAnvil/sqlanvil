@@ -35,7 +35,7 @@ interface ILegacyDeclarationConfig extends Omit<
  *
  * You can create declarations in the following ways. Available config options are defined in
  * [DeclarationConfig](configs#sqlanvil-ActionConfig-DeclarationConfig), and are shared across all
- * the followiing ways of creating declarations.
+ * the following ways of creating declarations.
  *
  * **Using a SQLX file:**
  *
@@ -52,15 +52,15 @@ interface ILegacyDeclarationConfig extends Omit<
  * ```yaml
  * # definitions/actions.yaml
  * actions:
- * - declare:
- *   name: name
+ * - declaration:
+ *     name: name
  * ```
  *
  * **Using the Javascript API:**
  *
  * ```js
  * // definitions/file.js
- * declare("name")
+ * declare({ name: "name" })
  * ```
  *
  * **Naming the declaration:**

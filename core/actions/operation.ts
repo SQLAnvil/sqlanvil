@@ -56,7 +56,7 @@ export type JitOperationResult = string | string[] | sqlanvil.IJitOperationResul
  * # definitions/actions.yaml
  * actions:
  * - operation:
- *   filename: name.sql
+ *     filename: name.sql
  * ```
  *
  * ```sql

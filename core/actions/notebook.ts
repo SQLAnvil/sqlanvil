@@ -26,7 +26,7 @@ import { sqlanvil } from "sa/protos/ts";
  * # definitions/actions.yaml
  * actions:
  * - notebook:
- *   filename: name.ipynb
+ *     filename: name.ipynb
  * ```
  *
  * ```ipynb
@@ -38,7 +38,7 @@ import { sqlanvil } from "sa/protos/ts";
  *
  * ```js
  * // definitions/file.js
- * notebook("name", { filename: "name.ipynb" })
+ * notebook({ name: "name", filename: "name.ipynb" })
  * ```
  *
  * ```ipynb
