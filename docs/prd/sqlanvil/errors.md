@@ -318,3 +318,25 @@ Explanation: What was run: the Postgres integration spec, against a local Postgr
 Diagnosis: Root cause: 5923d271 (upstream #2520 port) replaced the template strings in CompilationSql.resolveTarget (core/compilation_sql/index.ts) with quotePostgresIdentifier/quoteMysqlIdentifier, which call `part.replace(...)`; with `target.schema` empty and no `project.defaultSchema`, `schema` is undefined and quotePostgresIdentifier throws. Before (5923d271^): `"${schema}"."${name}"` printed `"undefined".""`; BigQuery's quoteIdentifierPath still takes one interpolated string, so it never throws. Account (code no adopted area covers; core/compilation_sql/** is area compiler, not started): the 5923d271 commit message, `Names without these characters produce the same SQL as before; no existing golden changes.`, and tests/integration/postgres.spec.ts:549 `publish tasks > incremental pre and post ops, core version <= 1.4.8`, which builds `target: { schema: "", name: "", database: "" }` with `new ExecutionSql({ warehouse: "postgres" }, "1.4.8")`. Runs at fe0b1c0b: (1) `bazel test //tests/integration:postgres.spec :supabase.spec :supabase_rls.spec --nocache_test_results` with PG_* env, expected postgres.spec PASSED, printed `TypeError: Cannot read properties of undefined (reading 'replace') at quotePostgresIdentifier (core/compilation_sql/index.ts:23:19)` via dropIfExists/publishTasks, postgres.spec FAILED, 35 others PASSED; (2) the same with postgres.spec alone, same TypeError, exit 3. The supabase.spec failure in run 1 (`relation "documents" already exists`) was parallel specs sharing schema sa_integration_test: supabase.spec alone passed, not this entry.
 Resolution: fixed in 9d7440f44ffc14c324f2f3f3b17c965e4a59102a, red run //core/compilation_sql:resolve_target_missing_part_test [unit]
 Recurrence of: -
+
+### E-024 CI integration level fails T-043.3, T-031.3 and T-032.4: the runner has no root node_modules
+Detected: 2026-12-09, failing CI run (prd-toolkit test-integration, PR #74)
+Classification: unclassified
+Touches: FR-031, FR-032, FR-043
+URL: https://github.com/SQLAnvil/sqlanvil/actions/runs/48346180194/job/148493124327
+Evidence: CI: prd-toolkit workflow, job test-integration, PR #74, run 48346180194 (2026-12-09)
+  Command: scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all
+  INFO: Build completed, 2 tests FAILED
+  //tests/prd/release:bundlers.spec FAILED in 0.8s
+  //tests/prd/release:node_version.spec FAILED in 1.3s
+  T-043.3 v22_12_0: exit code: expected 1 to equal +0
+    Error: Cannot find module 'yargs'
+    Require stack: - /tmp/prd-release-mhe9I7/package/bundle.js
+  T-031.3: [!] Error: Cannot find package '@rollup/plugin-commonjs' imported from /home/runner/work/sqlanvil/sqlanvil/packages/rollup.config.mjs
+    expected stderr to include 'Must explicitly list import as an external: left-pad'
+  T-032.4: packages/@sqlanvil/core/webpack.config.js error: expected 'Cannot find module 'webpack'' to equal 'BAZEL_BINDIR must be set'
+    Require stack: - /home/runner/work/sqlanvil/sqlanvil/packages/@sqlanvil/core/webpack.config.js
+  The other 16 integration targets passed. The same suite passes on the owner's machine, whose checkout has a root node_modules.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
