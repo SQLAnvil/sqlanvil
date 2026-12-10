@@ -322,6 +322,7 @@ Recurrence of: -
 ### E-024 CI integration level fails T-043.3, T-031.3 and T-032.4: the runner has no root node_modules
 Detected: 2026-12-09, failing CI run (prd-toolkit test-integration, PR #74)
 Classification: environment
+Confirmed: 2026-12-09, "Confirm the class (form)"
 Touches: FR-031, FR-032, FR-043
 URL: https://github.com/SQLAnvil/sqlanvil/actions/runs/48346180194/job/148493124327
 Evidence: CI: prd-toolkit workflow, job test-integration, PR #74, run 48346180194 (2026-12-09)
