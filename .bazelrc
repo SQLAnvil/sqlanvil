@@ -1,10 +1,7 @@
-common --enable_bzlmod
 common --@aspect_rules_ts//ts:skipLibCheck=honor_tsconfig
 common --repo_env=ASPECT_TOOLS_TELEMETRY=-all
 
 build --test_output=errors --action_env="GTEST_COLOR=1"
-
-build --incompatible_py3_is_default=false
 
 # This is an optimisation we used to have to speed up open source development. If open source
 # development is too slow, consider setting it back up, so that build results can be shared across
