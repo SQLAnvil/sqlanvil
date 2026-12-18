@@ -28,6 +28,7 @@ MAX_ROWS = 20
 
 _CS = re.compile(r"CS-\d{3}")
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
+CHANGE_NO = re.compile(r"CH-\d{3,}")  # a format-2 member's change number (AC-354.8)
 _FIG_ID = re.compile(r"F\d+")
 _FIG_REF = re.compile(r"\{\{(F\d+)\}\}")
 _SLUG = r"[a-z][a-z0-9-]*"
@@ -687,7 +688,9 @@ def _front_matter(c: _Ctx) -> list[Finding]:
 
 
 def made_from_ok(value) -> bool:
-    return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str) and _VERSION.fullmatch(v)
+    """A mapping from a name to a version X.Y.Z, or to a format-2 member's change number CH-nnn (AC-354.8)."""
+    return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str)
+                                           and (_VERSION.fullmatch(v) or CHANGE_NO.fullmatch(v))
                                            for k, v in value.items())
 
 

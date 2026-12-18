@@ -43,7 +43,7 @@ commands:
     usage: prd lint [--json] [--ci] <prd folder> | prd lint --list-rules | prd lint --list-packs | prd lint <prd folder> --sample-tids N
     covers: [prd_lint.invocation, prd_lint.arguments, prd_lint.output, prd_lint.encoding, prd_lint.exit_codes,
              prd_lint.structure_findings, prd_lint.registries_findings, prd_lint.testcases_findings,
-             prd_lint.contracts_findings, prd_lint.links_findings]
+             prd_lint.contracts_findings, prd_lint.links_findings, prd_lint.packs_findings]
     arguments:
       prd_dir: The PRD folder to lint, such as `docs/prd/<slug>`. Not needed with --list-rules, --list-packs or --interface.
       --list-rules: Prints every lint rule and its severity, one per line, without reading a folder.
@@ -59,6 +59,7 @@ commands:
       rule_name: One rule and its severity, `error` or `warn`.
       pack: One pack, its version and where it comes from, with its description when it has one.
       vendored_note: Printed when --list-packs runs from the vendored copy, which lists only the packs it vendored. The plugin's own `prd lint --list-packs` lists every pack on this machine.
+      skipped_pack: A pack --list-packs could not load, with its folder and why its `pack.yaml` was refused or could not be read. That pack gets no line of its own and the exit code stays 0; fix its `pack.yaml` to list it.
       sample: One sampled test case and the file it is in.
       usage: The usage line, printed when the arguments cannot be parsed.
       json_document: The whole result for a program, the PRD and its version, every finding, and the error and warning counts.
@@ -215,8 +216,26 @@ commands:
     what: Renders the PRD as one self-contained HTML page to share with people who do not read the repository.
     when: To show the PRD to the business or a reviewer. It runs only from the plugin, not from a vendored copy.
     usage: prd publish render <prd folder> --out FILE [--summaries JSON]
-    covers: [prd_publish.invocation, prd_publish.output, prd_publish.exit_codes]
+    covers: [prd_publish.invocation, prd_publish.arguments, prd_publish.encoding, prd_publish.output,
+             prd_publish.exit_codes]
+    arguments:
+      render <prd_dir>: Renders the PRD folder, such as `docs/prd/<slug>`, as one HTML page.
+      --out <path>: Required. Where the page is written. It must lie outside the PRD folder; missing parent folders are created.
+      --summaries <json>: Optional. A JSON file with a summary in plain words for each area, made for the PRD's current version, each text at most 600 characters and naming the area's requirement IDs it speaks for.
+      "-h, --help": *help_arg
     outputs:
+      wrote: The page was written, at the --out path as you gave it.
+      usage: The arguments could not be parsed. The usage line comes first, then what was wrong.
+      not_a_prd: The folder holds no `prd.md`, or its `prd.md` is not a file, so it is not a PRD folder. When a file of another case is there, the line names it; the name is lowercase `prd.md`.
+      unmigrated: The PRD's section 8 still holds the adoption map, which moved to `adoption.md` in prd-toolkit 0.3. Move the table there and leave "See adoption.md." in its place.
+      internal_error: *internal_error
+      refused_out: The --out path lies inside the PRD folder. Write the page somewhere else.
+      cannot_read: The summaries file could not be read, and the line says why.
+      refused_summaries: The summaries do not fit the PRD, one line per problem, such as a version that is not the PRD's, an area that does not exist, an ID that is not defined or belongs to another area, or a text longer than 600 characters. Fix the file and run again.
+      cannot_write: The page could not be written at --out, and the line says why.
+      diagram_note: A diagram could not be drawn, so the page shows its source instead. The line gives the file, the line and the reason, once for each; the page is still written.
+      diagram_reasons: Why a diagram is shown as source, the reason a diagram note gives. The renderer could not load or failed, its SVG could not be read, or the SVG failed a safety check.
+      check_svg_reasons: The safety checks a drawn diagram must pass before the page holds it. Its SVG is one `<svg>` element of drawing elements only, with no script, event handler, outside link or URL, foreign object, comment or tag left open. A diagram that fails one is shown as source.
       missing_package: *missing_package
     exit_codes:
       0: The page was written.
@@ -413,6 +432,7 @@ commands:
       --dry-run: For approve, the dry-run record, or `no dry run (<why>)`.
       --refs: For approve, the IDs the approval commit cites, on one line.
       --interface: *interface_arg
+      range: For check, `<base>..<head>`, two refs that each name a commit holding the PRD's prd.md.
     outputs:
       next_id: The next free ID of the kind.
       json_document: With --json, the next ID for a program.
@@ -433,12 +453,30 @@ commands:
       record_json: The record for a program.
       record_refusals: Why record refused. A needs-judgment level is not yet decided, the change text is empty or holds `|`, the level is lower than the diff needs, or prd.md lacks its changelog table or a frontmatter key.
       record_no_version: The base prd.md has no version in its frontmatter.
+      record_format2_lines: On a format-2 PRD, the change number record claimed (CH-nnn), then the changelog row written, its level in brackets where the version goes and its dry-run record still pending. The frontmatter version is left as it is.
+      record_format2_json: The format-2 record for a program, with the level, the change number and the row.
+      record_format2_refusals: Why record refused on a format-2 PRD. The changelog table has no Change no. column, or the claim of the change number was refused.
+      land_lines: "One line per change of this branch that land gave a version, with its change number and the version, or `land: nothing to land` when there is none."
+      land_json: The landing for a program, each change with its version, and the commit land made, or null when it made none.
+      land_commit: "The commit land makes, `docs(prd): land <changes> as <version>`, citing `Refs: none (no behaviour change)`. During a merge of main it is the merge's commit."
+      land_refusals: Why land refused. The PRD is not format 2, a merge is in progress, the working tree has uncommitted changes, there is no remote or it cannot be reached, main has no prd.md for the PRD, a changelog row is not main's and names no change number, or the merge of main conflicts. Fix the one named and run land again.
+      check_finding: One finding of check, its file, line, rule and message. The rule is history, version-order, unlanded, version-ahead or id-unclaimed.
+      check_json: The findings of check for a program.
+      check_refusals: Why check refused. There is no remote, the ID ledger cannot be fetched or holds no file for the PRD, or the PRD is not format 2 at the head. Check fails closed when it cannot read the ledger.
+      check_usage: The range does not name two commits that hold the PRD's prd.md. The exit is 2.
+      migrate_warning: A branch that changes the PRD folder, one line each. Land it before the PRD's first format-2 change; the migration still exits 0.
+      migrate_refusals: Why migrate refused. The PRD is already format 2 or is not format 1, the PRD folder has uncommitted changes, the changelog table is missing or its header is not Version, Date, Change and IDs, or the claim was refused.
       pack_refusals: Why the pack move refused. The version is not X.Y.Z, no line names the pack, the lines disagree, the PRD already names that version, the PRD folder has uncommitted changes, or the pack cannot be found.
       approve_line: The approval commit, with the PRD, its new version and the commit.
       approve_json: The approval commit for a program.
       approve_refusals: Why approve refused. The reply is empty, the dry-run record is missing or pending, there is no review or it is not ready, the PRD changed after its review, lint fails, a non-unit test change has no dry run, it is a first approval, record has not run, or a file it must commit has other changes. Fix the one named and run approve again.
       approve_refs_usage: --refs must be one line.
       approve_commit: The approval commit's message, the PRD and version, the owner's reply, the dry-run record and the Refs line.
+      claimed_ids: The IDs `ids claim` took on the ID ledger, one per line, in the order of the kinds you named.
+      claimed_json: With --json, the claimed IDs for a program.
+      claim_next_warning: On a format-2 PRD, `ids next` claims the ID it prints. Use `ids claim` instead; the exit stays 0.
+      claim_commit: The commit `ids claim` adds to the prd-ids branch on the remote, one ledger line per ID claimed. Your working tree, index and HEAD are left as they were.
+      claim_refusals: Why the claim refused. The PRD is not format 2, there is no remote or it cannot be reached, the remote refused the commit, five claims in a row lost the race to another clone, or the local and remote ledgers are unrelated. A host that accepts only a known committer needs PRD_IDS_IDENTITY=repository.
     exit_codes:
       0: Done.
       1: Refused. The line after `refused:` says what to fix.
@@ -800,10 +838,12 @@ commands:
       --recurrence E-ID: For propose, an earlier entry this error repeats, written on the entry's Recurrence of line.
       --reply R: For confirm, the owner's reply, quoted on the entry's Confirmed line with today's date.
       "--t T-ID / --version X.Y.Z / --commit SHA / --run RUN-ID / --not-a-defect WHY": For resolve, the proof that closes the entry. A fix names its regression test case, the PRD version and the fix commit; an environment fix names the deploy run, with or without the test case; and not a defect gives the reason.
+      --version CH-NNN: For resolve, on a format-2 PRD only, the change number of the fix's PRD change in place of the PRD version, written as `PRD CH-nnn` on the Resolution line. It goes with any form that takes --version.
     outputs:
       new_id: The new entry's ID.
       new_entry: What new writes to errors.md, the entry with its title, today's date and source, the class unclassified, and the touches, address and evidence you gave.
       new_refused: Why new refused, and errors.md is unchanged. Touches mixes `-` with IDs or names an ID the PRD does not define, or the title or the evidence would open a code fence, or the evidence is over 20 lines.
+      new_claim_refused: On a format-2 PRD, the entry's ID could not be claimed on the ID ledger, and errors.md is unchanged. The line gives the claim's reason.
       new_usage: New needs both --title and --source.
       summary_line: After url, the entry's ID and state, and its class when that differs.
       list_line: One entry, its ID, state and class, the requirements it touches and its title.
@@ -898,6 +938,8 @@ commands:
       findings: Why the proof does not hold. The entry is not resolved or not in a known form, its level, commit or test cannot be found, the test passes before the fix or fails on it, or a run timed out or could not start.
       trace_holds: A trace fix's proof holds. The toolkit's own trace finds a test citing a test case that is gone on the commit before the fix, and passes on the fix.
       trace_findings: Why a trace fix's proof does not hold. Its commit cannot be found, trace finds no test citing a test case that is gone before the fix or still fails on it, or a run timed out or could not start.
+      test_correction_holds: A test correction's proof holds. Each test citing the test case passes on the fix, which changes tests only. No run is made on the commit before it.
+      test_correction_findings: Why a test correction's proof does not hold. The fix changes a file under no test root, no test cites the test case or one still tags it known-failing on the entry, a test fails on the fix, or a run timed out or could not start.
       no_entry: *no_entry
       bad_timeout: --timeout must be a whole number of seconds, 1 or more.
       json_document: The replay for a program, its outcome, its findings and each run.
@@ -914,15 +956,16 @@ commands:
     stage: errors
     what: Closes an entry once its fix is proven, writing its Resolution line.
     when: After the fix is committed and its proof holds; a red run replays before it writes.
-    usage: prd error resolve <prd folder> <E-id> (--commit <sha> --red-run <test id> --level <level> | --trace --commit <sha> --version <X.Y.Z> | --ci-run <url> --version <X.Y.Z> | --t <T-id> --version <X.Y.Z> (--commit <sha> | --run <run id>) | --not-a-defect <why>)
+    usage: prd error resolve <prd folder> <E-id> (--commit <sha> --red-run <test id> --level <level> | --trace --commit <sha> --version <X.Y.Z> | --ci-run <url> --version <X.Y.Z> | --test-correction --t <T-id> --version <X.Y.Z> --commit <sha> | --t <T-id> --version <X.Y.Z> (--commit <sha> | --run <run id>) | --not-a-defect <why>)
     covers: [prd_error.resolve_red_run_invocation, prd_error.resolve_trace_invocation,
-             prd_error.resolve_ci_run_invocation, prd_error.resolve_arguments, prd_error.resolve_output,
-             prd_error.resolve_exit_codes]
+             prd_error.resolve_ci_run_invocation, prd_error.resolve_test_correction_invocation,
+             prd_error.resolve_arguments, prd_error.resolve_output, prd_error.resolve_exit_codes]
     arguments:
       --red-run TEST_ID: For a code bug outside every adopted area, the test the level's One test command runs, which must fail before the fix and pass on it. Takes --commit and --level.
       --level LEVEL: With --red-run, a build-gate level of testing.md that has a One test command.
       --trace: For a code bug fixed by a commit that changes tests only, proven by the toolkit's own trace finding a test that cites a test case that is gone before the commit, and passing on it. Takes --commit and --version.
       --ci-run URL: For an environment or standard entry, the address of a green CI run. Takes --version.
+      --test-correction: For an invalid requirement fixed by a commit that changes tests only, a test case corrected to match its own unchanged criterion, proven by each test citing it passing on the commit, with no run before it. Takes --t, --commit and --version.
     outputs:
       run_line_no_t: What an environment fix proven by a deploy run writes when it names no test case, the PRD version and the run.
       base_usage: The flags of a test-case fix, a deploy-run fix or a not-a-defect resolution were mixed or malformed. The line names the flag, the version, the T-id or the commit that is wrong.
@@ -936,15 +979,19 @@ commands:
       trace_line: What a trace fix writes, the PRD version and the fix commit.
       ci_run_usage: --ci-run was mixed with flags it does not take, or its address or the version is malformed.
       ci_run_refused: Why a CI-run resolve refused. There is no such entry, it is resolved or not confirmed, or its class is not environment or standard.
+      format_2_version: On a format-2 PRD, the version is neither X.Y.Z nor a change number CH-nnn, and errors.md is unchanged.
       flag_mix: --red-run was mixed with flags it does not take.
       trace_usage: --trace was given without --commit and --version, or with flags it does not take, or its commit or version is malformed.
       trace_refused: Why a trace resolve refused. There is no such entry, it is resolved, not confirmed or not a code bug, the commit changes a file under no test root, or the trace replay found a problem.
+      test_correction_line: What a test correction writes, the test case, its level, the PRD version and the commit that corrected the test.
+      test_correction_usage: --test-correction was given without --t, --commit and --version, or with flags it does not take, or its T-id, commit or version is malformed.
+      test_correction_refused: Why a test-correction resolve refused. There is no such entry, it is resolved, not confirmed or not an invalid requirement, the test case or its level does not allow it, the commit changes a file under no test root, or the replay found a problem.
       bad_commit: --commit must be 7 to 40 lowercase hex digits.
       refused: Why resolve refused. The entry, its class, the level or the test id do not allow it, the fix touches code an adopted area covers (resolve with a regression test case instead), or the replay found a problem.
     exit_codes:
       0: The resolution was written. Commit errors.md.
       1: Refused, and nothing was written. The line says why.
-      2: A mix of flags --red-run or --ci-run does not take, a malformed --commit, or a malformed --ci-run address or version.
+      2: A mix of flags --red-run, --ci-run, --trace or --test-correction does not take, a malformed --commit, or a malformed --ci-run address or version.
 
   - command: error check
     stage: errors
@@ -963,9 +1010,11 @@ commands:
       order: The order of the findings, the structure findings commit by commit from the oldest, then the code-commit findings, then the resolution findings, each line once.
       red_run: A red run added in the range is not valid. Its commit is not on this branch, the PRD has no adoption map, the fix touches an adopted area, or its level is unknown.
       no_form: A resolution is not in any of the known forms.
+      change_number: A resolution added in the range names a change number CH-nnn that no row of the PRD's changelog holds in its Change no. cell. It takes the place of the version findings.
       ci_run: A CI-run resolution added in the range is not valid. The entry's class, the version or its changelog row do not allow it.
       older_forms: A regression-test or deploy-run resolution is not valid. The test case does not exist, or the run has no log.
       trace: A trace fix added in the range is not valid. The entry is not a code bug, the commit is not on this branch or changes a file under no test root, or the version or its changelog row do not allow it.
+      test_correction: A test correction added in the range is not valid. The entry is not an invalid requirement, its test case does not exist, the commit is not on this branch or changes a file under no test root, or the version or its changelog row do not allow it.
     exit_codes:
       0: No finding.
       1: At least one finding. Fix the line each one names.
@@ -1307,4 +1356,5 @@ settings:
   PRD_JUDGE_TIMEOUT: How many seconds one grader call of `prd judge` may run, 600 by default, and also when it is empty or not a whole number of at least 1.
   PRD_LINKS_TIMEOUT: How many seconds one git call of `prd links` may run, 60 by default, and also when it is empty or not a number.
   PRD_LINKS_TODAY: The date `prd links changeset` writes in a change-set record, as YYYY-MM-DD; unset or blank, the local date. Tests set it to fix the date.
+  PRD_IDS_IDENTITY: Set to repository, an ID claim's commit uses the repository's git identity, for a host that accepts only a known committer. Unset, empty or any other value, the commit is made as prd-toolkit <prd-toolkit@invalid>.
   XDG_CACHE_HOME: Read, never set. When it is an absolute path, `prd links` keeps its clones of upstreams that are not on disk under prd-toolkit/links/ in it; otherwise under ~/.cache.

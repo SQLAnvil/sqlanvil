@@ -34,9 +34,12 @@ SCHEMA: dict = {
 DEFAULT_RUNS = 3
 RECORD_DIR = ".prd-judge"
 TEMPLATE = "judge/grader.md"
-TIMEOUT = 600  # seconds per grader call
+DEFAULT_TIMEOUT = 600  # seconds per grader call when PRD_JUDGE_TIMEOUT does not set it
 NO_CLAUDE = "install Claude Code or set a pack grader"
+SIGN_IN_HINT = "sign in to Claude Code (claude /login) or fix the grader, then rerun"
+PACK_GRADER_HINT = "check the pack's grader: command"
 _WS = re.compile(r"\s+")
+_WHOLE = re.compile(r"[0-9]+")
 _PLACEHOLDER = re.compile(r"\{\{(RUBRIC|OUTPUT)\}\}")
 
 
@@ -196,20 +199,27 @@ def _items(answer: object, rubric: list[str], output_text: str) -> list[Item]:
     return [Item(r, got[k]["pass"], got[k]["quote"], quote_found(got[k]["quote"], output_text)) for k, r in key.items()]
 
 
+def grader_timeout() -> int:
+    """The seconds one grader call may run: `PRD_JUDGE_TIMEOUT` when it is a whole number of at least 1, else 600."""
+    value = os.environ.get("PRD_JUDGE_TIMEOUT") or ""
+    return int(value) if _WHOLE.fullmatch(value) and int(value) >= 1 else DEFAULT_TIMEOUT
+
+
 def _call(argv: list[str], stdin_prompt: str | None) -> subprocess.CompletedProcess:
     """One grader process. The default grader (a prompt on stdin) runs in a new empty temporary directory, removed
     after; a pack grader runs where prd_judge.py runs, with no stdin."""
     cwd = tempfile.mkdtemp(prefix="prd-judge-") if stdin_prompt is not None else None
-    hint = NO_CLAUDE if stdin_prompt is not None else "check the pack's grader: command"
+    hint = NO_CLAUDE if stdin_prompt is not None else PACK_GRADER_HINT
+    timeout = grader_timeout()
     try:
         return subprocess.run(argv, input=stdin_prompt if stdin_prompt is not None else "", cwd=cwd,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except FileNotFoundError:
         raise CannotJudge(f"{argv[0]}: not found", hint)
     except PermissionError:
         raise CannotJudge(f"{argv[0]}: not executable", hint)
     except subprocess.TimeoutExpired:
-        raise CannotJudge(f"the grader did not answer in {TIMEOUT} s", "run it again, or check the grader by hand")
+        raise CannotJudge(f"the grader did not answer in {timeout} s", "run it again, or check the grader by hand")
     finally:
         if cwd:
             shutil.rmtree(cwd, ignore_errors=True)
@@ -223,7 +233,7 @@ def grade_once(argv: list[str], rubric: list[str], output_text: str, stdin_promp
     for _ in range(2):
         proc = _call(argv, text)
         if proc.returncode != 0:
-            raise CannotJudge(_failure(proc), "sign in to Claude Code (claude /login) or fix the grader, then rerun")
+            raise CannotJudge(_failure(proc), SIGN_IN_HINT if stdin_prompt else PACK_GRADER_HINT)
         try:
             return _items(_answer(proc.stdout), rubric, output_text)
         except BadAnswer as e:
@@ -316,7 +326,8 @@ def judge(prd: Prd, tid: str, output: Path, runs: int | None, model: str | None,
         if scratch:
             shutil.rmtree(scratch, ignore_errors=True)
     median = statistics.median(r.score for r in done)
-    verdict = Verdict(tid, output.resolve().as_posix(), hashlib.sha256(raw).hexdigest(), threshold, model,
+    recorded_model = None if command else model  # --model reaches only the default grader
+    verdict = Verdict(tid, output.resolve().as_posix(), hashlib.sha256(raw).hexdigest(), threshold, recorded_model,
                       command or "default", done, median, median >= threshold)
     target = Path(record_dir) if record_dir is not None else default_record_dir(prd)
     target.mkdir(parents=True, exist_ok=True)

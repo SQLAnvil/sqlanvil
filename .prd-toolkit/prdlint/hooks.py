@@ -570,7 +570,7 @@ def _dedupe(jobs: list[CiJob]) -> list[CiJob]:
 
 
 def ci_jobs(prd, prd_rel: str) -> list[CiJob]:
-    """The merge-gate jobs for a PRD: lint, trace, one per enforced standards row, one per build-gate level."""
+    """The merge-gate jobs for a PRD: lint, trace, check on a format-2 PRD, one per enforced standards row, one per build-gate level."""
     from .model import gate_of
     from .rules.registries import standards_rows
 
@@ -579,6 +579,8 @@ def ci_jobs(prd, prd_rel: str) -> list[CiJob]:
            CiJob("prd-trace", [f"sh {VENDOR_DIR}/prd trace {q} --range {RANGE}"], full_history=True)]
     if prd.links is not None:
         out[0].script.append(f"sh {VENDOR_DIR}/prd links check --ci {q}")
+    if prd.frontmatter.get("format") == "2":  # a format-2 PRD: prd-check directly after prd-trace (AC-114.4)
+        out.append(CiJob("prd-check", [f"sh {VENDOR_DIR}/prd change check {q} {RANGE}"], full_history=True))
     n = 0
     for row in standards_rows(prd):
         if row.decision == "enforced" and row.command:

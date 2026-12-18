@@ -31,7 +31,8 @@ HARNESS_SLOTS = ["Lifecycle", "Environment switch", "Database access", "Tools on
                  "Clean state", "Persistent environments", "Layout", "HTTP requests", "Fixtures",
                  "Browser identity", "Assertions", "Waits", "Effects", "Leaks", "Acceptance"]
 STATUSES = ("Draft", "In review", "Approved")
-FORMAT = 1  # the version of the PRD grammar this toolkit reads; a folder with no `format` key is format 1
+FORMAT = 1  # the version of the PRD grammar a folder with no `format` key is read as
+NEWEST_FORMAT = 2  # the newest version of the PRD grammar this toolkit reads (AC-020.8)
 
 
 def prose(prd: Prd) -> Iterator[tuple[str, int, str]]:
@@ -106,14 +107,14 @@ def _fm_line(prd: Prd, key: str) -> int:
 
 
 def newer_format(prd: Prd) -> Finding | None:
-    """The frontmatter finding for a `format` newer than FORMAT, the one this toolkit reads, or None.
+    """The frontmatter finding for a `format` newer than NEWEST_FORMAT, the newest this toolkit reads, or None.
 
     A folder with that finding gets no other: an older toolkit cannot tell a fault from grammar it does not know."""
     value = prd.frontmatter.get("format")
-    if value is None or not re.fullmatch(r"[1-9][0-9]*", value) or int(value) <= FORMAT:
+    if value is None or not re.fullmatch(r"[1-9][0-9]*", value) or int(value) <= NEWEST_FORMAT:
         return None
     return Finding("prd.md", _fm_line(prd, "format"), "frontmatter",
-                   f"'format: {value}' is newer than this toolkit, which reads format {FORMAT}; "
+                   f"'format: {value}' is newer than this toolkit, which reads formats 1 and 2; "
                    "update prd-toolkit, then run prd hooks install to refresh .prd-toolkit/")
 
 

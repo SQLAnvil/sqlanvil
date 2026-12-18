@@ -142,6 +142,9 @@ def _stopped(prd: Prd, repo_root: Path, env: str, after: str | None) -> str | No
     return None
 
 
+_CHANGE_NO = re.compile(r"(?<![\w-])CH-\d+(?![\w-])")
+
+
 def _deployed(prd: Prd, repo_root: Path) -> list[StatusItem]:
     ops = prd.operations
     rows = {r.env: r for r in ops.deployed}
@@ -150,7 +153,9 @@ def _deployed(prd: Prd, repo_root: Path) -> list[StatusItem]:
     for env in names:
         row = rows.get(env)
         if row:
-            out.append(StatusItem("Deployed", env, f"{env}: {row.version} at {row.commit}, {row.date}"))
+            number = _CHANGE_NO.search(row.version)  # AC-233.5: a change number, as the row holds it, for the version
+            version = number.group(0) if number else row.version
+            out.append(StatusItem("Deployed", env, f"{env}: {version} at {row.commit}, {row.date}"))
         stopped = _stopped(prd, repo_root, env, row.run if row else None)
         if stopped:
             out.append(StatusItem("Deployed", env, f"{env}: {stopped}"))

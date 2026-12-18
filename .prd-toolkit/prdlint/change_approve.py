@@ -19,6 +19,7 @@ NO_REFS = "Refs: none (no behaviour change)"
 @dataclass
 class Approved:
     commit: str
+    change: str | None = None  # the last §14 row's change number on a format-2 PRD (AC-263.7)
 
 
 def _fail(message: str):
@@ -54,24 +55,29 @@ def _lint(prd_root: Path) -> None:
 
 
 def _log_rows(prd_root: Path):
-    from .change import _table_of
+    """The §14 body rows and the index of their Version, Change and IDs cells: on a format-2 PRD the columns its
+    header row names (AC-514.4)."""
+    from .change import _table_of, log_columns
+    from .markdown import frontmatter
 
-    table = _table_of((prd_root / "prd.md").read_text(encoding="utf-8"), 14)
-    return table.rows if table else []
+    text = (prd_root / "prd.md").read_text(encoding="utf-8")
+    table = _table_of(text, 14)
+    cols = log_columns(table.header if table else [], frontmatter(text)[0].get("format") == "2")
+    return (table.rows if table else []), cols
 
 
-def _non_unit(prd_root: Path, last) -> list[str]:
+def _non_unit(prd_root: Path, last, cols: dict) -> list[str]:
     """The T-ids in the last §14 row's IDs cell whose test case is not `unit`; a T-id with no case was removed and is skipped."""
-    from .change import _REQ_ID
+    from .change import _REQ_ID, cell_at
 
     levels = {tc.id: str(tc.data.get("level", "")) for tc in model.load(prd_root).test_cases}
-    cell = last.cells[3] if len(last.cells) > 3 else ""
+    cell = cell_at(last.cells, cols["IDs"])
     tids = [m.group(0) for m in _REQ_ID.finditer(cell) if m.group(0).startswith("T-")]
     return [t for t in tids if t in levels and levels[t] != "unit"]
 
 
 def _checked(repo_root: Path, prd_root: Path, reply: str, dry_run: str):
-    """Run every check, write nothing; return the last §14 row."""
+    """Run every check, write nothing; return the last §14 row and the index of its cells (`_log_rows`)."""
     from . import change
 
     if not reply.strip():
@@ -84,21 +90,22 @@ def _checked(repo_root: Path, prd_root: Path, reply: str, dry_run: str):
     if data.get("digest") != change.digest(prd_root):
         _fail("the PRD changed after its review; review it again")
     _lint(prd_root)
-    rows = _log_rows(prd_root)
+    rows, cols = _log_rows(prd_root)
     last = rows[-1] if rows else None
-    risky = _non_unit(prd_root, last) if last is not None else []
+    risky = _non_unit(prd_root, last, cols) if last is not None else []
     if risky and dry_run.strip().casefold().startswith("no dry run"):
         _fail(f"the change adds or revises a non-unit test ({', '.join(risky)}) and has no dry-run record")
-    if not any(r.cells and r.cells[0].split(".")[0].isdigit() and int(r.cells[0].split(".")[0]) >= 1 for r in rows):
+    versions = [change.cell_at(r.cells, cols["Version"]).split(".")[0] for r in rows]
+    if not any(v.isdigit() and int(v) >= 1 for v in versions):
         _fail("a first approval is authoring's, not a change's")
-    if last is None or len(last.cells) < 3 or not last.cells[2].endswith(PENDING):
+    if last is None or not change.cell_at(last.cells, cols["Change"]).endswith(PENDING):
         _fail("the last §14 row is not recorded and pending; run record first")
     if _claude_dirty(repo_root) and not _only_the_block(repo_root, prd_root):
         _fail("CLAUDE.md has uncommitted changes; commit or set them aside first")
     for rel in _ci_files():
         if not _ignored(repo_root, rel) and _git(repo_root, "status", "--porcelain", "--", rel).stdout.strip():
             _fail(f"{rel} has uncommitted changes; commit or set them aside first")
-    return last
+    return last, cols
 
 
 def _ci_files() -> list[str]:
@@ -237,15 +244,22 @@ def _commit(repo_root: Path, prd_root: Path, message: str, with_claude: bool, ci
 
 def approve(repo_root: Path, prd_root: Path, reply: str, dry_run: str, refs: str | None = None) -> Approved:
     """Approve the recorded change: all checks, then the row, status, CLAUDE.md block, commit and removal of the verdict."""
+    from . import change
+
     repo_root, prd_root = Path(repo_root).resolve(), Path(prd_root).resolve()
-    last = _checked(repo_root, prd_root, reply, dry_run)
+    last, cols = _checked(repo_root, prd_root, reply, dry_run)
     md_path, claude = prd_root / "prd.md", repo_root / "CLAUDE.md"
     old_md = md_path.read_bytes()
     old_claude = claude.read_bytes() if claude.exists() else None
     readmes = [prd_root / "README.md", prd_root.parent / "README.md"] if prd_root.parent.name == "prd" else [prd_root / "README.md"]
     # prd_block writes both READMEs and _refresh_ci the CI files; a failure puts each back
     old_files = {r: r.read_bytes() if r.exists() else None for r in [*readmes, *(repo_root / p for p in _ci_files())]}
-    version = last.cells[0]
+    version = change.cell_at(last.cells, cols["Version"])
+    number = None
+    if model.load(prd_root).frontmatter.get("format") == "2":  # the row's Version cell holds a level until it lands (AC-263.7)
+        cell = change.cell_at(last.cells, cols[change.CHANGE_NO])
+        number = change.change_number(cell) or cell.strip()
+        version = number
     try:
         md_path.write_bytes(_approved_text(old_md.decode("utf-8"), last, dry_run).encode("utf-8"))
         _block(prd_root)
@@ -265,4 +279,4 @@ def approve(repo_root: Path, prd_root: Path, reply: str, dry_run: str, refs: str
                 r.write_bytes(old)
         raise
     (prd_root / REVIEW_FILE).unlink(missing_ok=True)
-    return Approved(sha)
+    return Approved(sha, number)

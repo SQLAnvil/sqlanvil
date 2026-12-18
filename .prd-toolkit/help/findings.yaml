@@ -152,6 +152,9 @@ frontmatter:
 glossary-synonym:
   why: "One concept with two names reads as two concepts. The glossary picks one name so the builder and the tester build and test the same thing."
 
+id-claimed:
+  why: "Two branches that each count the next free ID take the same one, and the clash shows only when the second one merges. An ID claimed on the ID ledger is taken once, so an ID the ledger never names may already be another clone's."
+
 id-format:
   why: "Scripts find IDs by their exact form. An ID written another way is invisible to the index, the trace and the changelog."
 
