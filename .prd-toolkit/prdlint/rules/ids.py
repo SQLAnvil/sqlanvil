@@ -105,6 +105,71 @@ def id_unique(prd: Prd):
             yield Finding(file, n, "id-unique", f"FR-{number} and NFR-{number} share a number; FR and NFR use one sequence")
 
 
+def _ledger_text(prd: Prd) -> str | None:
+    """The ID ledger file of a format-2 PRD from the ledger ref this clone already holds, or None (AC-513.1 to
+    AC-513.3). Every git call here is local; GIT_NO_LAZY_FETCH keeps a partial clone from fetching a missing blob."""
+    import os
+    from pathlib import Path
+
+    from .. import change
+
+    if not change.format_2(prd):
+        return None
+    root = Path(prd.root).resolve()
+    try:
+        try:
+            remote = change._claim_remote(root)
+        except change.ChangeError:  # remotes, but none AC-510.1 picks: no ledger ref to read
+            return None
+        ref = f"refs/remotes/{remote}/{change.LEDGER_BRANCH}" if remote is not None else change.LEDGER_REF
+        env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+        shown = change._git(root, "cat-file", "blob", f"{ref}:{root.name}.ids", env=env)
+    except OSError:  # no git on this machine: no ref is held
+        return None
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def _sequence(token: str):
+    """(sequence, number) of an ID as AC-509.2 numbers it, or None for a token of no claimable form."""
+    from .. import change
+
+    m = change._LEDGER_ID.fullmatch(token)
+    if not m:
+        return None
+    if m.group(1):
+        return change._SEQUENCE.get(m.group(1), m.group(1)), int(m.group(2))
+    return (m.group(3), int(m.group(4))), int(m.group(5))
+
+
+@rule("id-claimed", severity="warn", description="Warns, on a format-2 PRD whose ID ledger this clone already holds, of each defined ID above its sequence's seed line that no line of the ledger's <PRD folder name>.ids names; it reads only local refs and never fails a gate. Take new IDs from prd change ids claim, or fetch the ledger when another clone claimed the ID.")
+def id_claimed(prd: Prd):
+    text = _ledger_text(prd)
+    if text is None:
+        return
+    for file, n, message in unclaimed(prd, text):
+        yield Finding(file, n, "id-claimed", message, severity="warn")
+
+
+def unclaimed(prd: Prd, text: str) -> Iterator[tuple[str, int, str]]:
+    """(file, line, message) of each definition AC-513.1 reports, read against the ID ledger file `text`; `prd
+    change check` reads it against the ledger it fetched (AC-516.6)."""
+    named: set[str] = set()
+    seeds: dict = {}
+    for line in text.split("\n"):
+        words = line.split()
+        if not words:
+            continue
+        named.add(words[0])
+        if len(words) >= 3 and words[2] == "seed" and (seq := _sequence(words[0])):
+            seeds[seq[0]] = max(seeds.get(seq[0], seq[1]), seq[1])
+    for key, places in defined_ids(prd).items():
+        seq = _sequence(key)
+        if seq is None or key in named or (seq[0] in seeds and seq[1] <= seeds[seq[0]]):
+            continue
+        for file, n in places:
+            yield file, n, f"{key} was never claimed on the ID ledger; take new IDs from prd change ids claim"
+
+
 def _removed(prd: Prd) -> tuple[set[str], list[Finding]]:
     """IDs removed in both the index and the block, and findings for the ones that disagree."""
     block = {b.id: b for b in prd.blocks}

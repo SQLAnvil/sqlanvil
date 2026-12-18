@@ -10,7 +10,7 @@ from . import diagrams, languages, overview, status, trace
 from .context import _section
 from .deps import require
 from .markdown import sections
-from .model import Prd, ReqBlock, production_envs
+from .model import Prd, ReqBlock, _field_lines, production_envs
 from .rules.contracts import event_names, operation_ids, schema_tables
 
 markdown_it = require("markdown_it", "markdown-it-py")
@@ -21,7 +21,6 @@ NO_COMMIT = "no commit"
 _MD = markdown_it.MarkdownIt("commonmark", {"html": False}).enable("table").disable("image")
 
 
-DIAGRAM_SOURCE = "Diagram source"
 _DIAGRAMS: dict = {"count": 0, "notes": []}  # this page's diagrams so far, and its (file, line, reason) fallbacks
 
 
@@ -46,7 +45,7 @@ def _diagram(t, env) -> str:
             _DIAGRAMS["notes"].append(note)
         return f'<pre class="mermaid">{source}</pre>\n'
     return (f'<figure class="diagram">{svg}</figure>\n'
-            f'<details><summary>{DIAGRAM_SOURCE}</summary><pre class="mermaid-source">{source}</pre></details>\n')
+            f'<details><summary>{_e(L("diagram_source"))}</summary><pre class="mermaid-source">{source}</pre></details>\n')
 
 
 _DEFAULT_FENCE = markdown_it.renderer.RendererHTML.fence
@@ -145,7 +144,7 @@ def _areas(prd: Prd) -> dict[str, list[ReqBlock]]:
 
 def summary_problems(prd: Prd, summaries: dict) -> list[str]:
     """Why a summaries document cannot be published; [] when it can."""
-    if not isinstance(summaries, dict) or not isinstance(summaries.get("areas", {}), dict):
+    if not isinstance(summaries, dict) or not isinstance(summaries.get("areas"), dict):
         return ["summaries: must be an object with version and areas"]
     out: list[str] = []
     version = prd.frontmatter.get("version", "")
@@ -242,6 +241,23 @@ def commit_of(repo_root: Path) -> str:
         return NO_COMMIT
 
 
+def uncommitted(prd_root: Path) -> bool:
+    """Whether a file under the PRD folder differs from HEAD: changed, staged, deleted or untracked."""
+    try:
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", "."], cwd=prd_root,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=True).stdout
+        return bool(out.strip())
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _commit_text(prd: Prd, repo_root: Path) -> str:
+    commit = commit_of(repo_root)
+    if commit == NO_COMMIT:
+        return L("no_commit")
+    return f"{commit} {L('uncommitted_changes')}" if uncommitted(prd.root) else commit
+
+
 def _header(prd: Prd, repo_root: Path, today: date) -> str:
     fm = prd.frontmatter
     st = fm.get("status", "-")
@@ -249,7 +265,7 @@ def _header(prd: Prd, repo_root: Path, today: date) -> str:
     h1 = _e(_title(prd))
     return (f"<h1>{h1}</h1>\n<dl class=\"facts\">"
             f"<dt>{_e(L('project'))}</dt><dd>{_e(fm.get('prd', '-'))}</dd><dt>{_e(L('prd_version'))}</dt><dd>{_e(fm.get('version', '-'))}</dd>"
-            f"<dt>{_e(L('status'))}</dt><dd>{st_html}</dd><dt>{_e(L('commit'))}</dt><dd>{_e(L('no_commit') if commit_of(repo_root) == NO_COMMIT else commit_of(repo_root))}</dd>"
+            f"<dt>{_e(L('status'))}</dt><dd>{st_html}</dd><dt>{_e(L('commit'))}</dt><dd>{_e(_commit_text(prd, repo_root))}</dd>"
             f"<dt>{_e(L('generated'))}</dt><dd>{_e(today.isoformat())}</dd></dl>")
 
 
@@ -270,7 +286,10 @@ def _deployed(prd: Prd) -> str:
 
 
 def _assumptions(prd: Prd) -> str:
-    open_rows = [r for r in prd.assumptions if len(r.cells) >= 3 and r.cells[2].strip("` ").lower() != "confirmed"]
+    def is_open(st: str) -> bool:
+        st = st.strip("` ").lower()
+        return st == "open" or st.startswith("awaiting ")
+    open_rows = [r for r in prd.assumptions if len(r.cells) >= 3 and is_open(r.cells[2])]
     return _table([_e(L("id")), _e(L("assumption")), _e(L("status"))], [[_inline(c) for c in r.cells[:3]] for r in open_rows])
 
 
@@ -283,7 +302,7 @@ def _journeys(prd: Prd) -> str:
     js = [b for b in prd.blocks if b.kind == "UJ"]
     out = []
     for b in js:
-        flow = next((t[len("Flow:"):].strip() for _, t in b.lines if t.startswith("Flow:")), "")
+        flow = " ".join(t for _, t in _field_lines(b.lines, "Flow") if t)
         out.append(_block(b) + (f"<p>{_inline(flow)}</p>" if flow else ""))
     return "".join(out) or _none()
 
@@ -335,6 +354,8 @@ def _matrix(prd: Prd, repo_root: Path) -> str:
         if item.id is None:
             continue
         block = next(b for b in prd.blocks if b.id == item.id)
+        if block.kind == "UJ":
+            continue
         cells = item.text.split(": ", 1)[1]
         if cells == "no tests":
             rows.append([_e(item.id), _chip(block.status), _e(L("no_tests")), "", "", ""])
@@ -357,8 +378,10 @@ def _runbook(prd: Prd) -> str:
 def _ledger(prd: Prd) -> str:
     out = []
     for e in prd.errors_ledger.values():
-        facts = [(L("state"), e.state), (L("detected"), e.detected), (L("classification"), e.classification),
+        reopened = [(L("reopened"), t[len("Reopened:"):].strip()) for t, _ in e.reopened]
+        facts = [(L("state"), e.state), (L("detected"), e.detected), (L("classification"), e.classification), *reopened,
                  (L("confirmed"), e.confirmed_raw or ""), (L("touches"), ", ".join(t for t, _ in e.touches)),
+                 (L("url"), e.url or ""), (L("explanation"), e.explanation or ""),
                  (L("diagnosis"), e.diagnosis), (L("resolution"), e.resolution), (L("recurrence_of"), e.recurrence)]
         rows = "".join(f"<dt>{_e(k)}</dt><dd>{_inline(v)}</dd>" for k, v in facts if v not in ("", "-"))
         out.append(f'<div class="entry" id="{_e(e.id)}"><h3>{_e(e.id)} {_inline(e.title)}</h3><dl class="facts">{rows}</dl></div>')

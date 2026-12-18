@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from ..citations import cites
 from ..findings import Finding
 from ..markdown import sections, strip_code, tables
-from ..model import LINKS_FILE, SLUG, STATES, Prd
+from ..model import LINKS_FILE, SLUG, Prd
 from ..registry import rule
 
 _HEADINGS = ("# Links", "## Upstreams", "## Consumers")
@@ -63,7 +63,13 @@ def links_format(prd: Prd):
             yield bad("version and commit are both set or both empty")
         if r.needs and not _NEEDS.fullmatch(r.needs):
             yield bad(f"needs '{r.needs}' must be verified or live in <env>")
+    consumers: set[str] = set()
     for r in links.consumers:
+        if not SLUG.fullmatch(r.name):
+            yield Finding(LINKS_FILE, r.line, "links-format", f"consumer '{r.name}' is not a PRD slug")
+        elif r.name in consumers:
+            yield Finding(LINKS_FILE, r.line, "links-format", f"consumer '{r.name}' appears twice")
+        consumers.add(r.name)
         if not _location_ok(r.location):
             yield Finding(LINKS_FILE, r.line, "links-format", _LOCATION_MSG)
 
@@ -166,10 +172,6 @@ _CS_STATE = re.compile(r"(?:proposed|approved|built|verified|live in \S.*)")
 _CS_HEADING = re.compile(r"^# (CS-\d{3})\b")
 
 
-def _rank(state: str) -> int:
-    return STATES.index(state) if state in STATES else len(STATES)  # `live in <env>` is the last
-
-
 @rule("change-sets", description="Checks each changes/CS-nnn.md record against the change-set grammar: the # CS-nnn <title> first line, a Started: line and one Status: line in their forms, each Approval: line, the table header, nine cells a row with Version, IDs, Waits for, State and Target in their forms, Order 1, 2, … in table order, a ## Log section and its lines, Merge order lines, no row short of its target once Status is done, and each CS ID defined once. Records are written by prd_links.py changeset; fix the line the message names to the form it gives.")
 def change_sets(prd: Prd):
     if prd.links is None:  # R-10c: changes/ is an ordinary folder in a PRD without links.md
@@ -210,7 +212,7 @@ def change_sets(prd: Prd):
                 break
         if cs.status == "done":
             for r in cs.rows:
-                if _CS_STATE.fullmatch(r.state) and _CS_STATE.fullmatch(r.target) and _rank(r.state) < _rank(r.target):
+                if _CS_STATE.fullmatch(r.state) and _CS_STATE.fullmatch(r.target) and r.state != r.target:
                     yield bad(f"{cs.id}: Status done, but row {r.prd} is {r.state}, not its target {r.target}", r.line)
     for cid, spots in heading_lines.items():
         for file, n in spots[1:]:

@@ -129,9 +129,29 @@ def toolkit_packs_dir() -> Path:
 def toolkit_version() -> str:
     """This toolkit's version: plugin.json from the plugin, else the vendored VERSION file; 0.0.0 when neither reads."""
     try:
-        return plugin_version(PLUGIN_ROOT) if is_plugin() else (SCRIPTS / "VERSION").read_text(encoding="utf-8").strip()
-    except (OSError, ValueError, KeyError):
+        v = plugin_version(PLUGIN_ROOT) if is_plugin() else (SCRIPTS / "VERSION").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError, KeyError, TypeError):
         return "0.0.0"
+    return "0.0.0" if v is None or v == "" else str(v)
+
+
+def toolkit_version_file() -> Path:
+    """The file toolkit_version() reads, absolute and resolved: plugin.json from the plugin, else the vendored VERSION."""
+    return (PLUGIN_ROOT / ".claude-plugin/plugin.json" if is_plugin() else SCRIPTS / "VERSION").resolve()
+
+
+def _toolkit_service(folder: Path, source: str) -> bool:
+    """The toolkit's own service pack (AC-497.4): the folder service of the toolkit's own packs folder under the source
+    prd-toolkit, or the folder service of a vendored .prd-toolkit/packs/ whose pack-sources.json records it as prd-toolkit
+    or not at all."""
+    if folder.name != "service":
+        return False
+    if source == BUILT_IN and folder.parent.resolve() == toolkit_packs_dir().resolve():
+        return True
+    if not (folder.parent.name == PACKS_DIR and folder.parent.parent.name == VENDOR_DIR):
+        return False
+    recorded = vendored_sources(folder.parent.parent).get(folder.name)
+    return recorded is None or (recorded == BUILT_IN and source == BUILT_IN)
 
 
 def _parts(v: str) -> tuple[int, int, int]:
@@ -228,7 +248,9 @@ def load_manifest(folder: Path, source: str) -> Pack:
     if not all(isinstance(w, str) and w.strip() for w in data.get("vocabulary") or []):
         bad("vocabulary", "vocabulary must be a list of words")
     for kind, ctype in (data.get("target-kinds") or {}).items():
-        if not isinstance(kind, str) or ctype not in types:
+        if not isinstance(kind, str):
+            bad("target-kinds", f"target-kinds: {kind} must be a string")
+        if ctype not in types:
             bad("target-kinds", f"target-kinds: {kind} maps to {ctype}, not a contract type of this pack")
     for slot, text in (data.get("harness") or {}).items():
         if slot not in HARNESS_SLOTS:
@@ -261,16 +283,20 @@ def load_manifest(folder: Path, source: str) -> Pack:
             bad(key, f"{key}: {rel} is not a {kind} in the pack")
     toolkit, have = data["toolkit"], toolkit_version()
     try:
-        fits = isinstance(toolkit, str) and in_range(have, toolkit)
+        well_formed = isinstance(toolkit, str) and in_range("0.0.0", toolkit) is not None  # checks the range's form only
     except ValueError:
-        fits = None
-    if fits is None or not isinstance(toolkit, str):
+        well_formed = False
+    if not well_formed:
         bad("toolkit", "toolkit must be a version range such as >=0.8.0,<0.9: "
                        "comma-separated clauses of >=, >, <=, <, == or != and a version X, X.Y or X.Y.Z")
-    if not fits:
+    if not _VERSION.fullmatch(have):
+        raise ManifestError("toolkit", f"pack {name} cannot check toolkit {toolkit}: this toolkit's version '{have}' "
+                                       f"({toolkit_version_file()}) is not X.Y.Z")
+    if not in_range(have, toolkit):
         raise ManifestError("toolkit", f"pack {name} needs toolkit {toolkit}; this is {have}")
-    if name != "service" and any(ct["validator"] == "built-in" for ct in data.get("contract-types") or []):
-        raise ManifestError("contract-types", f"pack {name}: only the service pack may use validator built-in")
+    if (not _toolkit_service(folder, source)
+            and any(ct["validator"] == "built-in" for ct in data.get("contract-types") or [])):
+        raise ManifestError("contract-types", f"pack {name}: only the toolkit's own service pack may use validator built-in")
     return Pack(name, data["version"], folder, source, data)
 
 
@@ -318,7 +344,7 @@ def resolve(ref: PackRef, repo_root: Path, vendored: bool = True) -> Pack:
             have = _peek_version(folder)
             if ref.version is None or have == ref.version:
                 return load_manifest(folder, ref.source)
-            looked.append(f"{folder}/ (holds {have})")
+            looked.append(f"{folder}/ (holds {have})" if have is not None else f"{folder}/ (no version)")
         else:
             looked.append(f"{folder}/")
     if missing:

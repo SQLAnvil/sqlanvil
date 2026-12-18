@@ -26,6 +26,8 @@ def _sequence(prd: Prd):
     """Gap, first-entry and out-of-order findings, in ledger order, on each entry's heading."""
     entries = list(prd.errors_ledger.values())
     nums = [int(e.id[2:]) for e in entries]
+    # AC-144.7: on a format-2 PRD a skipped number is never reported; the ID ledger may have given it to another branch
+    ledger = prd.frontmatter.get("format") == "2"
     prev = None  # the entry just before this one
     top = 0  # the highest number so far
     for i, e in enumerate(entries):
@@ -35,7 +37,7 @@ def _sequence(prd: Prd):
         if prev is not None and n <= top:
             yield Finding("errors.md", e.line, "error-entries",
                           f"{e.id} follows {prev.id}: entries run from E-001 upward, newest last")
-        elif skipped and not later.intersection(skipped):
+        elif skipped and not ledger and not later.intersection(skipped):
             text, tail = _ids(skipped)
             where = "is the first entry" if prev is None else f"follows {prev.id}"
             yield Finding("errors.md", e.line, "error-entries", f"{e.id} {where}: {text} {tail}")

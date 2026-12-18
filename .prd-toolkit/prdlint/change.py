@@ -3,6 +3,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import tarfile
@@ -36,13 +37,70 @@ def _section(prd: model.Prd, number: int):
     return next((s for s in prd.sections if s.number == number), None)
 
 
-def _table_cells(prd: model.Prd, number: int) -> list[list[str]]:
-    s = _section(prd, number)
-    return [r.cells for t in (tables(s.body) if s else []) for r in t.rows]
-
-
 def _max(numbers) -> int:
     return max(numbers, default=0)
+
+
+CHANGE_NO = "Change no."
+_LOG_COLUMNS = ("Version", "Change", "IDs", CHANGE_NO)
+_CH_ID = re.compile(r"(?<![\w-])CH-(\d{3,})(?![\w-])")
+
+
+def change_number(cell: str) -> str | None:
+    """The change number `CH-nnn` a §14 Change no. cell holds, or None."""
+    m = _CH_ID.search(cell)
+    return m.group(0) if m else None
+
+
+def log_columns(header: list[str], fmt2: bool) -> dict[str, int | None]:
+    """The index of the §14 Version, Change, IDs and Change no. cells: on a format-2 PRD the columns the header row
+    names (AC-514.4), None for one it does not name; on a format-1 PRD the fixed Version | Date | Change | IDs."""
+    if not fmt2:
+        return {"Version": 0, "Change": 2, "IDs": 3, CHANGE_NO: None}
+    names = [h.strip() for h in header]
+    return {k: (names.index(k) if k in names else None) for k in _LOG_COLUMNS}
+
+
+def cell_at(cells: list[str], index: int | None) -> str:
+    return cells[index] if index is not None and index < len(cells) else ""
+
+
+def _changelog_ids(prd: model.Prd) -> str:
+    """The §14 IDs cells, joined by spaces; on a format-2 PRD the column the header names IDs (AC-514.4)."""
+    s = _section(prd, 14)
+    fmt2 = format_2(prd)
+    out = []
+    for t in tables(s.body) if s else []:
+        col = log_columns(t.header, fmt2)["IDs"]
+        out += [c for r in t.rows if (c := cell_at(r.cells, col))]
+    return " ".join(out)
+
+
+def _sp_numbers(rec, letter: str, changelog_ids: str) -> list[int]:
+    """S or P numbers: practices.md's ID cells and the changelog's IDs cells (AC-054.1, AC-054.2)."""
+    cells = [s.id for s in rec.sources] if letter == "S" else [p.id for p in rec.practices]
+    own = re.compile(rf"{letter}-([0-9]+)")
+    nums = [int(f.group(1)) for c in cells if (f := own.fullmatch(c))]
+    return nums + [int(n) for n in re.findall(rf"(?<![\w-]){letter}-([0-9]+)(?![\w-])", changelog_ids)]
+
+
+def _uj_numbers(prd: model.Prd, changelog_ids: str) -> list[int]:
+    nums = [int(b.id[3:]) for b in prd.blocks if b.kind == "UJ"]
+    nums += [int(r.id[3:]) for r in prd.index if r.id.startswith("UJ-") and r.id[3:].isdigit()]
+    return nums + [int(n) for n in re.findall(r"UJ-(\d+)", changelog_ids)]
+
+
+def _fr_numbers(prd: model.Prd, changelog_ids: str) -> list[tuple[int, str]]:
+    """(number, kind) of each FR and NFR ID of the blocks, the index and the changelog: one sequence across both kinds."""
+    nums = [(int(b.id.split("-")[1]), b.kind) for b in prd.blocks if b.kind in ("FR", "NFR")]
+    nums += [(int(r.id.split("-")[1]), r.id.split("-")[0]) for r in prd.index
+             if r.id.startswith(("FR-", "NFR-")) and r.id.split("-")[1].isdigit()]
+    return nums + [(int(n), k) for k, n in re.findall(r"(FR|NFR)-(\d+)", changelog_ids)]
+
+
+def _t_ids(prd: model.Prd, blocks, changelog_ids: str) -> list[str]:
+    """The T-ids of `blocks`' Tests lines, of the test cases and of the changelog."""
+    return [t[0] for b in blocks for t in b.tests] + [c.id for c in prd.test_cases] + re.findall(r"T-\d+\.\d+", changelog_ids)
 
 
 def next_id(prd: model.Prd, kind: str) -> str:
@@ -50,27 +108,16 @@ def next_id(prd: model.Prd, kind: str) -> str:
     m = _KIND.match(kind)
     if not m:
         raise ChangeError(f"unknown kind {kind}; use FR, NFR, UJ, S, P, AC-<nnn> or T-<nnn>")
-    changelog_ids = " ".join(c[3] for c in _table_cells(prd, 14) if len(c) > 3)
+    changelog_ids = _changelog_ids(prd)
     if m.group(4):  # S or P: practices.md's ID cells and the changelog's IDs cells (AC-054.1, AC-054.2)
         from . import practices
 
         letter = m.group(4)
-        rec = practices.load(prd)
-        cells = [s.id for s in rec.sources] if letter == "S" else [p.id for p in rec.practices]
-        own = re.compile(rf"{letter}-([0-9]+)")
-        nums = [int(f.group(1)) for c in cells if (f := own.fullmatch(c))]
-        nums += [int(n) for n in re.findall(rf"(?<![\w-]){letter}-([0-9]+)(?![\w-])", changelog_ids)]
-        return f"{letter}-{_max(nums) + 1:02d}"
+        return f"{letter}-{_max(_sp_numbers(practices.load(prd), letter, changelog_ids)) + 1:02d}"
     if m.group(1) == "UJ":
-        nums = [int(b.id[3:]) for b in prd.blocks if b.kind == "UJ"]
-        nums += [int(r.id[3:]) for r in prd.index if r.id.startswith("UJ-") and r.id[3:].isdigit()]
-        nums += [int(n) for n in re.findall(r"UJ-(\d+)", changelog_ids)]
-        return f"UJ-{_max(nums) + 1:02d}"
+        return f"UJ-{_max(_uj_numbers(prd, changelog_ids)) + 1:02d}"
     if m.group(1):  # FR or NFR: one sequence across both kinds
-        nums = [int(b.id.split("-")[1]) for b in prd.blocks if b.kind in ("FR", "NFR")]
-        nums += [int(r.id.split("-")[1]) for r in prd.index if r.id.startswith(("FR-", "NFR-")) and r.id.split("-")[1].isdigit()]
-        nums += [int(n) for n in re.findall(r"(?:FR|NFR)-(\d+)", changelog_ids)]
-        return f"{m.group(1)}-{_max(nums) + 1:03d}"
+        return f"{m.group(1)}-{_max(n for n, _ in _fr_numbers(prd, changelog_ids)) + 1:03d}"
     nnn = m.group(3)
     block = next((b for b in prd.blocks if b.kind in ("FR", "NFR") and int(b.id.split("-")[1]) == int(nnn)), None)
     if block is None:
@@ -78,8 +125,7 @@ def next_id(prd: model.Prd, kind: str) -> str:
     n = int(nnn)
     if m.group(2) == "AC":
         return f"AC-{n:03d}.{_max(int(a.id.split('.')[1]) for a in block.acs) + 1}"
-    ids = [t[0] for t in block.tests] + [c.id for c in prd.test_cases] + re.findall(r"T-\d+\.\d+", changelog_ids)
-    found = (re.fullmatch(r"T-(\d+)\.(\d+)", i) for i in ids)
+    found = (re.fullmatch(r"T-(\d+)\.(\d+)", i) for i in _t_ids(prd, [block], changelog_ids))
     return f"T-{n:03d}.{_max(int(f.group(2)) for f in found if f and int(f.group(1)) == n) + 1}"
 
 
@@ -591,6 +637,17 @@ _VERSION_LINE = re.compile(r"^version:\s*(\d+)\.(\d+)\.(\d+)\s*$", re.M)
 class Recorded:
     version: str
     row: str
+    change: str | None = None  # the change number a format-2 record wrote (FR-514); None on format 1
+
+    def lines(self) -> str:
+        """What `record` prints: the version, or on a format-2 PRD the change number, then the row (AC-260.1, AC-514.1)."""
+        return f"{self.change or self.version}\n{self.row}\n"
+
+    def payload(self) -> dict:
+        """The --json fields: version and row, and on a format-2 PRD the change number between them (AC-514.1)."""
+        if self.change is None:
+            return {"version": self.version, "row": self.row}
+        return {"version": self.version, "change": self.change, "row": self.row}
 
 
 def _id_order(id_: str) -> tuple:
@@ -697,8 +754,20 @@ def _replace_rows(lines: list[str], table, new_rows: list[str]) -> None:
         lines[table.line + 1 : table.line + 1] = new_rows
 
 
-def _write_prd_md(path: Path, version: str, today: str, row: str, index_rows: list[str]) -> None:
-    """Write the row, the §11 rows, `version` and `updated`; the file's line ending (LF or CRLF) is kept."""
+def _set_frontmatter(lines: list[str], values: tuple[tuple[str, str], ...]) -> None:
+    """Set each `key: value` line of the frontmatter in `lines`; refuse a key it has no line for."""
+    end = lines.index("---", 1) if lines and lines[0].strip() == "---" and "---" in lines[1:] else 0
+    for key, value in values:
+        at = next((n for n in range(1, end) if lines[n].startswith(f"{key}:")), None)
+        if at is None:
+            raise ChangeError(f"prd.md frontmatter has no {key}:")
+        lines[at] = f"{key}: {value}"
+
+
+def _write_prd_md(path: Path, version: str | None, today: str, row: str, index_rows: list[str], replace: bool | None = None) -> None:
+    """Write the row, the §11 rows, `version` (None leaves the line as it is) and `updated`; the file's line ending
+    (LF or CRLF) is kept. `replace` says whether the row takes the last row's place; None decides it as AC-260.4 and
+    AC-260.10 do, from a last Change cell ending `; pending`."""
     raw = path.read_bytes().decode("utf-8")
     eol = "\r\n" if "\r\n" in raw else "\n"
     text = raw.replace("\r\n", "\n")
@@ -707,7 +776,9 @@ def _write_prd_md(path: Path, version: str, today: str, row: str, index_rows: li
     if log is None:
         raise ChangeError("§14 has no changelog table")
     last = log.rows[-1] if log.rows else None
-    if last is not None and len(last.cells) > 2 and last.cells[2].endswith("; pending"):
+    if replace is None:
+        replace = last is not None and len(last.cells) > 2 and last.cells[2].endswith("; pending")
+    if last is not None and replace:
         lines[last.line - 1] = row
     elif last is not None:
         lines.insert(last.line, row)
@@ -716,17 +787,30 @@ def _write_prd_md(path: Path, version: str, today: str, row: str, index_rows: li
     idx = _table_of(text, 11)
     if idx is not None:
         _replace_rows(lines, idx, index_rows)
-    end = lines.index("---", 1) if lines and lines[0].strip() == "---" and "---" in lines[1:] else 0
-    for key, value in (("version", version), ("updated", today)):
-        at = next((n for n in range(1, end) if lines[n].startswith(f"{key}:")), None)
-        if at is None:
-            raise ChangeError(f"prd.md frontmatter has no {key}:")
-        lines[at] = f"{key}: {value}"
+    _set_frontmatter(lines, (("version", version), ("updated", today)) if version is not None else (("updated", today),))
     path.write_bytes(eol.join(lines).encode("utf-8"))
 
 
+def _pending_change(prd_root: Path) -> str | None:
+    """On a format-2 PRD, before any claim: refuse what AC-260.8 and AC-514.5 refuse, and return the change number
+    of a last §14 row that is pending and holds one in its Change no. cell, which `record` keeps (AC-514.2)."""
+    text = (prd_root / "prd.md").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    log = _table_of(text, 14)
+    if log is None:
+        raise ChangeError("§14 has no changelog table")
+    cols = log_columns(log.header, True)
+    if cols[CHANGE_NO] is None:
+        raise ChangeError("§14 of a format-2 PRD has no Change no. column")
+    _set_frontmatter(text.split("\n"), (("updated", ""),))  # a frontmatter with no updated: is refused before the claim
+    last = log.rows[-1] if log.rows else None
+    if last is None or not cell_at(last.cells, cols["Change"]).endswith("; pending"):
+        return None
+    return change_number(cell_at(last.cells, cols[CHANGE_NO]))
+
+
 def record(repo_root: Path, prd_root: Path, base: str, level: str, text: str, today: str) -> Recorded:
-    """Write the version bumped from `base`'s, `updated`, the §14 row (`<text>; pending`) and the §11 rows; run again, it gives the same file."""
+    """Write the version bumped from `base`'s, `updated`, the §14 row (`<text>; pending`) and the §11 rows; run again, it gives the same file.
+    On a format-2 PRD the row carries the level and a change number instead, and the version stays (FR-514)."""
     repo_root, prd_root = Path(repo_root).resolve(), Path(prd_root).resolve()
     if level == "needs-judgment":
         raise ChangeError("a needs-judgment bump must be decided first")
@@ -744,8 +828,14 @@ def record(repo_root: Path, prd_root: Path, base: str, level: str, text: str, to
         for i in result.items:
             if i.file.startswith("contracts/") and not _REQ_ID.fullmatch(i.id):
                 cited.update(_contract_ids(old, i.file, i.id, cited_old, now) if i.change == "removed" else _contract_ids(now, i.file, i.id, cited_now, old))
-    version = _bumped(base_md, level)
     ids = ", ".join(_record_ids(result.items, now, old, extra=frozenset(cited))) or "-"
+    if format_2(now):
+        kept = _pending_change(prd_root)  # AC-260.8 and AC-514.5 refuse before any claim
+        number = kept or claim_change(repo_root, now, today)  # AC-514.2, AC-514.3
+        row = f"| ({level}) | {number} | {today} | {text.strip()}; pending | {ids} |"
+        _write_prd_md(prd_root / "prd.md", None, today, row, _index_rows(base_md, now, result.items), replace=kept is not None)
+        return Recorded(f"({level})", row, number)
+    version = _bumped(base_md, level)
     row = f"| {version} | {today} | {text.strip()}; pending | {ids} |"
     _write_prd_md(prd_root / "prd.md", version, today, row, _index_rows(base_md, now, result.items))
     return Recorded(version, row)
@@ -910,6 +1000,893 @@ def lift(repo_root: Path, prd_root: Path, name: str, version: str, source: str |
         path.write_bytes(eol.join(lines).encode("utf-8"))
         return record(repo_root, prd_root, "HEAD", "patch", f"pack {name} {version} lifted", today)
     except BaseException:  # a refused record leaves prd.md as it was
+        path.write_bytes(was)
+        raise
+
+
+# ---------------------------------------------------------------- ids claim (the ID ledger of a format-2 PRD)
+
+LEDGER_BRANCH = "prd-ids"
+LEDGER_REF = "refs/heads/" + LEDGER_BRANCH
+CLAIM_TRIES = 5
+_CLAIM_KIND = re.compile(r"^(?:(UJ|FR|NFR)|(AC|T)-(\d+)|(S|P|A|CS|E))$")
+_LEDGER_ID = re.compile(r"(UJ|FR|NFR|E|S|P|A|CS|CH)-(\d+)|(AC|T)-(\d+)\.(\d+)")
+_WIDTH = {"UJ": 2, "FR": 3, "NFR": 3, "E": 3, "CS": 3, "CH": 3, "S": 2, "P": 2, "A": 2}
+_SEQUENCE = {"FR": "FR", "NFR": "FR"}  # FR and NFR share one sequence; every other letter kind is its own
+_SEED_ORDER = ("UJ", "FR", "AC", "T", "E", "S", "P", "A", "CS", "CH")  # CH, the change numbers, follows CS (AC-514.3)
+_ASSUMPTION_ID = re.compile(r"\[ASSUMPTION A-(\d+):")
+_RACE = ("non-fast-forward", "fetch first")
+NEUTRAL_NAME = "prd-toolkit"
+NEUTRAL_EMAIL = "prd-toolkit@invalid"
+IDENTITY_SETTING = "PRD_IDS_IDENTITY"
+_KNOWN_COMMITTER = f"; if the host requires a known committer, set {IDENTITY_SETTING}=repository"
+
+
+def prd_format(prd: model.Prd) -> str:
+    """The frontmatter's `format` value, or 1 where it has none (AC-509.7)."""
+    return prd.frontmatter.get("format") or "1"
+
+
+def format_2(prd: model.Prd) -> bool:
+    """Is the PRD folder a format-2 PRD (`format: 2` in prd.md's frontmatter)?"""
+    return prd.frontmatter.get("format") == "2"
+
+
+def check_next_format(prd: model.Prd) -> None:
+    """Refuse `ids next` on a PRD whose format is neither 1 nor 2 (AC-509.7)."""
+    n = prd_format(prd)
+    if n not in ("1", "2"):
+        raise ChangeError(f"ids next reads formats 1 and 2; {Path(prd.root).resolve().name} is format {n}")
+
+
+def _put(numbers: dict, key, n: int, kind: str) -> None:
+    if key not in numbers or n > numbers[key][0]:
+        numbers[key] = (n, kind)
+
+
+def tree_numbers(prd: model.Prd) -> dict:
+    """Sequence -> (highest number, the kind that holds it), as AC-509.3 finds them in a PRD folder. The sequences
+    are UJ, FR (FR and NFR), ("AC", <block number>), ("T", <block number>), E, S, P, A and CS."""
+    from . import practices
+    from .rules.structure import all_lines
+
+    out: dict = {}
+    log = _changelog_ids(prd)
+    for n in _uj_numbers(prd, log):
+        _put(out, "UJ", n, "UJ")
+    for n, kind in _fr_numbers(prd, log):
+        _put(out, "FR", n, kind)
+    for b in prd.blocks:
+        if b.kind in ("FR", "NFR"):
+            for a in b.acs:
+                _put(out, ("AC", int(b.id.split("-")[1])), int(a.id.split(".")[1]), "AC")
+    for i in _t_ids(prd, prd.blocks, log):
+        if f := re.fullmatch(r"T-(\d+)\.(\d+)", i):
+            _put(out, ("T", int(f.group(1))), int(f.group(2)), "T")
+    rec = practices.load(prd)
+    for letter in ("S", "P"):
+        for n in _sp_numbers(rec, letter, log):
+            _put(out, letter, n, letter)
+    for eid in prd.errors_ledger:
+        _put(out, "E", int(eid[2:]), "E")
+    for r in prd.assumptions:
+        if r.cells and (f := re.fullmatch(r"A-(\d+)", r.cells[0].strip("`"))):
+            _put(out, "A", int(f.group(1)), "A")
+    for _rel, _n, text in all_lines(prd):
+        for f in _ASSUMPTION_ID.finditer(text):
+            _put(out, "A", int(f.group(1)), "A")
+    for cid in prd.change_sets:
+        _put(out, "CS", int(cid[3:]), "CS")
+    for n in _change_numbers(prd):
+        _put(out, "CH", n, "CH")
+    return out
+
+
+def _change_numbers(prd: model.Prd) -> list[int]:
+    """The numbers of the change numbers in §14's Change no. cells of a format-2 PRD (AC-514.3); none on format 1."""
+    s = _section(prd, 14)
+    if s is None or not format_2(prd):
+        return []
+    out = []
+    for t in tables(s.body):
+        col = log_columns(t.header, True)[CHANGE_NO]
+        out += [int(m.group(1)) for r in t.rows for m in _CH_ID.finditer(cell_at(r.cells, col))]
+    return out
+
+
+def _ledger_numbers(text: str) -> dict:
+    """Sequence -> (highest number, kind) of the IDs the ID ledger file's lines name (each line's first word)."""
+    out: dict = {}
+    for line in text.split("\n"):
+        word = line.split(" ", 1)[0]
+        m = _LEDGER_ID.fullmatch(word)
+        if not m:
+            continue
+        if m.group(1):
+            _put(out, _SEQUENCE.get(m.group(1), m.group(1)), int(m.group(2)), m.group(1))
+        else:
+            _put(out, (m.group(3), int(m.group(4))), int(m.group(5)), m.group(3))
+    return out
+
+
+def _format_id(key, n: int, kind: str) -> str:
+    if isinstance(key, tuple):
+        return f"{key[0]}-{key[1]:03d}.{n}"
+    return f"{kind}-{n:0{_WIDTH[kind]}d}"
+
+
+def _claim_keys(prd: model.Prd, kinds: list[str]) -> list[tuple]:
+    """(sequence, kind) of each given kind, every one checked before any is claimed (AC-509.6)."""
+    numbers = {int(b.id.split("-")[1]) for b in prd.blocks if b.kind in ("FR", "NFR")}
+    out = []
+    for kind in kinds:
+        m = _CLAIM_KIND.match(kind)
+        if not m:
+            raise ChangeError(f"unknown kind {kind}; use FR, NFR, UJ, S, P, A, CS, E, AC-<nnn> or T-<nnn>")
+        if m.group(2):
+            if int(m.group(3)) not in numbers:
+                raise ChangeError(f"no block FR-{m.group(3)} or NFR-{m.group(3)}")
+            out.append(((m.group(2), int(m.group(3))), m.group(2)))
+        else:
+            letter = m.group(1) or m.group(4)
+            out.append((_SEQUENCE.get(letter, letter), letter))
+    return out
+
+
+def _numbered(keys: list[tuple], ledger: dict, tree: dict) -> list[str]:
+    """Each claimed ID, one above the higher of the ID ledger's and the working tree's highest (AC-509.2)."""
+    high = {k: max(ledger.get(k, (0,))[0], tree.get(k, (0,))[0]) for k in {*ledger, *tree}}
+    out = []
+    for key, kind in keys:
+        high[key] = high.get(key, 0) + 1
+        out.append(_format_id(key, high[key], kind))
+    return out
+
+
+def _seed_lines(numbers: dict, today: str) -> list[str]:
+    """One `<ID> <date> seed` line per sequence that holds a number, in AC-512.2's order."""
+    def rank(key):
+        return (_SEED_ORDER.index(key[0]), key[1]) if isinstance(key, tuple) else (_SEED_ORDER.index(key), 0)
+
+    return [f"{_format_id(k, *numbers[k])} {today} seed" for k in sorted(numbers, key=rank)]
+
+
+def _merge(into: dict, numbers: dict) -> None:
+    for k, (n, kind) in numbers.items():
+        _put(into, k, n, kind)
+
+
+def _git(cwd: Path, *args: str, input: str | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", input=input, env=env)
+
+
+def _plumb(cwd: Path, *args: str, input: str | None = None, env: dict | None = None) -> str:
+    """A git plumbing call that must succeed; its stdout, stripped."""
+    r = _git(cwd, *args, input=input, env=env)
+    if r.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def _unreachable(remote: str, stderr: str) -> ChangeError:
+    last = next((ln.strip() for ln in reversed(stderr.splitlines()) if ln.strip()), "")
+    return ChangeError(f"cannot reach the remote {remote}: {last}; retry when it is reachable")
+
+
+def _claim_remote(repo: Path) -> str | None:
+    """The remote a claim goes to (AC-510.1), or None when the repository has no remote (AC-510.3)."""
+    remotes = _git(repo, "remote").stdout.split()
+    if not remotes:
+        return None
+    named = _git(repo, "config", "branch.main.remote").stdout.strip()
+    if named:
+        return named
+    if "origin" in remotes:
+        return "origin"
+    raise ChangeError("no remote to claim on: set branch.main.remote or add the remote origin")
+
+
+def _rev(repo: Path, ref: str) -> str | None:
+    r = _git(repo, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def _fetch_remote_tip(repo: Path, remote: str) -> str | None:
+    """The remote's `prd-ids` tip, fetched; None when the remote has no `prd-ids`."""
+    r = _git(repo, "ls-remote", remote, LEDGER_REF)
+    if r.returncode != 0:
+        raise _unreachable(remote, r.stderr)
+    if not any(ln.split("\t")[-1] == LEDGER_REF for ln in r.stdout.splitlines()):
+        return None
+    # the refspec is given here and --refmap= drops the configured ones, so a single-branch clone fetches it too
+    f = _git(repo, "fetch", "--no-tags", "--quiet", "--refmap=", remote, LEDGER_REF)
+    if f.returncode != 0:
+        raise _unreachable(remote, f.stderr)
+    return _plumb(repo, "rev-parse", "FETCH_HEAD")
+
+
+def _push(repo: Path, remote: str, sha: str, neutral: bool = False) -> bool:
+    """Push `sha` to the remote's `prd-ids` without force: True on success, False when it lost a race (AC-510.2).
+    `neutral` says the commit carries the neutral identity, so a refusal names the setting (AC-511.3)."""
+    r = _git(repo, "push", "--porcelain", remote, f"{sha}:{LEDGER_REF}")
+    status = None
+    for ln in r.stdout.splitlines():
+        parts = ln.split("\t")
+        if len(parts) >= 3 and parts[1].split(":")[-1] == LEDGER_REF:
+            status = (parts[0], parts[2])
+    if status is None:
+        if r.returncode != 0:
+            raise _unreachable(remote, r.stderr)
+        return True
+    flag, summary = status
+    if flag != "!":
+        return True
+    m = re.search(r"\((.*)\)\s*$", summary)
+    reason = m.group(1) if m else summary.strip()
+    if reason in _RACE:
+        return False
+    raise ChangeError(f"the remote {remote} refused the claim: {reason}" + (_KNOWN_COMMITTER if neutral else ""))
+
+
+def _joined_tip(repo: Path, remote: str, remote_tip: str | None) -> str | None | bool:
+    """The tip to claim on after joining a local `prd-ids` to the remote's (AC-510.4); False when the join push lost
+    a race."""
+    local = _rev(repo, LEDGER_REF)
+    if local is None:
+        return remote_tip
+    if remote_tip is not None and (local == remote_tip or _git(repo, "merge-base", "--is-ancestor", local, remote_tip).returncode == 0):
+        return remote_tip
+    if remote_tip is None or _git(repo, "merge-base", "--is-ancestor", remote_tip, local).returncode == 0:
+        return local if _push(repo, remote, local) else False
+    raise ChangeError(f"the local {LEDGER_BRANCH} {local[:7]} and {remote}/{LEDGER_BRANCH} {remote_tip[:7]} "
+                      "are unrelated ledgers; join them by hand")
+
+
+def _seed_numbers(repo: Path, remote: str | None, rel: str, prd: model.Prd) -> dict:
+    """The highest numbers of every branch's PRD folder (the remote's, fetched, else the local ones; `prd-ids` left
+    out) and of the working tree (AC-512.3)."""
+    out = dict(tree_numbers(prd))
+    if remote is not None:
+        f = _git(repo, "fetch", "--no-tags", "--quiet", "--refmap=", remote, f"+refs/heads/*:refs/remotes/{remote}/*", f"^{LEDGER_REF}")
+        if f.returncode != 0:
+            raise _unreachable(remote, f.stderr)
+        prefix = f"refs/remotes/{remote}/"
+        skip = {prefix + "HEAD", prefix + LEDGER_BRANCH}
+    else:
+        prefix = "refs/heads/"
+        skip = {LEDGER_REF}
+    refs = [r for r in _plumb(repo, "for-each-ref", "--format=%(refname)", prefix).splitlines() if r and r not in skip]
+    for ref in refs:
+        with tempfile.TemporaryDirectory(prefix="prd-seed-") as tmp:
+            try:
+                branch_prd = _load_base(repo, rel, ref, Path(tmp))
+            except UsageError:  # a branch without this PRD folder holds no number of it
+                continue
+            _merge(out, tree_numbers(branch_prd))
+    return out
+
+
+def _identity(repo: Path) -> tuple[dict, bool]:
+    """The environment that makes the claim commit's author and committer `prd-toolkit <prd-toolkit@invalid>`, or the
+    repository's git identity where PRD_IDS_IDENTITY is `repository` (AC-509.4); and whether it is the neutral one."""
+    env = dict(os.environ)
+    if os.environ.get(IDENTITY_SETTING) != "repository":
+        env.update(dict.fromkeys(("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"), NEUTRAL_NAME))
+        env.update(dict.fromkeys(("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"), NEUTRAL_EMAIL))
+        return env, True
+    for key, names in (("user.name", ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME")),
+                       ("user.email", ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"))):
+        value = _git(repo, "config", key).stdout.strip()
+        if value:
+            env.update(dict.fromkeys(names, value))
+    return env, False
+
+
+def _claim_commit(repo: Path, tip: str | None, name: str, text: str, ids: list[str], env: dict) -> str:
+    """A commit on `tip` (none: a root commit) whose tree is the tip's with `name` holding `text`."""
+    blob = _plumb(repo, "hash-object", "-w", "--stdin", input=text)
+    entries = [e for e in (_plumb(repo, "ls-tree", "-z", tip).split("\0") if tip else []) if e and e.split("\t", 1)[1] != name]
+    entries.append(f"100644 blob {blob}\t{name}")
+    tree = _plumb(repo, "mktree", "-z", input="".join(e + "\0" for e in entries))
+    message = f"ids: claim {', '.join(ids)} [skip ci]"
+    return _plumb(repo, "commit-tree", tree, *(["-p", tip] if tip else []), "-m", message, env=env)
+
+
+def claim(repo_root: Path, prd: model.Prd, kinds: list[str], today: str) -> list[str]:
+    """Claim one ID per kind on the ID ledger, in order (FR-509 to FR-512); the working tree, the index and HEAD are
+    left as they were. A refusal is a ChangeError and claims none of the IDs."""
+    prd_root = Path(prd.root).resolve()
+    if not format_2(prd):
+        raise ChangeError(f"ids claim needs a format-2 PRD; {prd_root.name} is format {prd_format(prd)}")
+    return _claim(repo_root, prd, _claim_keys(prd, kinds), today)
+
+
+def claim_change(repo_root: Path, prd: model.Prd, today: str) -> str:
+    """Claim the next change number `CH-nnn` on the ID ledger as `ids claim` claims an ID (AC-514.3)."""
+    return _claim(repo_root, prd, [("CH", "CH")], today)[0]
+
+
+def _claim(repo_root: Path, prd: model.Prd, keys: list[tuple], today: str) -> list[str]:
+    """Claim one ID per (sequence, kind) of `keys` on the ID ledger, as `claim` says."""
+    prd_root = Path(prd.root).resolve()
+    repo = Path(repo_root).resolve()
+    rel = prd_root.relative_to(repo).as_posix()
+    name = f"{prd_root.name}.ids"
+    tree = tree_numbers(prd)
+    env, neutral = _identity(repo)
+    remote = _claim_remote(repo)
+    for _ in range(CLAIM_TRIES):
+        if remote is not None:
+            tip = _joined_tip(repo, remote, _fetch_remote_tip(repo, remote))
+            if tip is False:
+                continue
+        else:
+            tip = _rev(repo, LEDGER_REF)
+        shown = _git(repo, "cat-file", "blob", f"{tip}:{name}") if tip else None
+        if shown is not None and shown.returncode == 0:
+            text = shown.stdout
+            if text and not text.endswith("\n"):
+                text += "\n"
+        else:
+            text = "".join(ln + "\n" for ln in _seed_lines(_seed_numbers(repo, remote, rel, prd), today))
+        ids = _numbered(keys, _ledger_numbers(text), tree)
+        text += "".join(f"{i} {today} claim\n" for i in ids)
+        commit = _claim_commit(repo, tip, name, text, ids, env)
+        if remote is not None:
+            if _push(repo, remote, commit, neutral):
+                _plumb(repo, "update-ref", f"refs/remotes/{remote}/{LEDGER_BRANCH}", commit)
+                return ids
+        elif _git(repo, "update-ref", LEDGER_REF, commit, tip or "").returncode == 0:
+            return ids
+    raise ChangeError(f"{CLAIM_TRIES} claims in a row lost the race to another claim; retry")
+
+
+# ---------------------------------------------------------------- land, check and migrate (format 2)
+
+_LEVEL_CELL = re.compile(r"\((patch|minor|major)\)")
+_SEMVER_CELL = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_MARK_OURS, _MARK_BASE, _MARK_SPLIT, _MARK_THEIRS = "<" * 7, "|" * 7, "=" * 7, ">" * 7
+_SECTION_HEAD = re.compile(r"^##\s+(\d+)\.")
+_ANY_HEAD = re.compile(r"^#{1,2}\s")
+_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
+NO_REFS = "Refs: none (no behaviour change)"
+
+
+def _version(text: str | None) -> tuple[int, int, int] | None:
+    m = _SEMVER_CELL.fullmatch((text or "").strip())
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+
+
+def _vtext(v: tuple[int, int, int]) -> str:
+    return f"{v[0]}.{v[1]}.{v[2]}"
+
+
+def _raised(v: tuple[int, int, int], level: str) -> tuple[int, int, int]:
+    """`v` bumped by `level`: major X+1.0.0, minor X.Y+1.0, patch X.Y.Z+1."""
+    return {"major": (v[0] + 1, 0, 0), "minor": (v[0], v[1] + 1, 0), "patch": (v[0], v[1], v[2] + 1)}[level]
+
+
+def _rise(before: tuple[int, int, int], after: tuple[int, int, int]) -> str:
+    """The level by which `after` rises from `before`."""
+    if after[0] > before[0]:
+        return "major"
+    if after[0] == before[0] and after[1] > before[1]:
+        return "minor"
+    return "patch"
+
+
+def _pick_remote(repo: Path, refusal: str) -> str | None:
+    """The remote AC-510.1 picks, None where the repository has none, and `refusal` where it picks none of them."""
+    try:
+        return _claim_remote(repo)
+    except ChangeError:
+        raise ChangeError(refusal) from None
+
+
+def _last_line(stderr: str) -> str:
+    return next((ln.strip() for ln in reversed(stderr.splitlines()) if ln.strip()), "")
+
+
+def _show(repo: Path, ref: str, path: str) -> str | None:
+    """The text of `path` at `ref`, LF line endings, or None when the ref holds no such file."""
+    r = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=repo, capture_output=True)
+    return r.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n") if r.returncode == 0 else None
+
+
+@dataclass
+class _Log:
+    """A prd.md text's §14 table, the index of its cells and its frontmatter."""
+    rows: list
+    header: list[str]
+    cols: dict
+    fm: dict
+    table: object
+
+    @classmethod
+    def of(cls, text: str) -> "_Log":
+        from .markdown import frontmatter
+
+        fm = frontmatter(text)[0]
+        t = _table_of(text, 14)
+        header = t.header if t else []
+        return cls(t.rows if t else [], header, log_columns(header, fm.get("format") == "2"), fm, t)
+
+    def has_change_no(self) -> bool:
+        return CHANGE_NO in [h.strip() for h in self.header]
+
+    def cells(self, row) -> list[str]:
+        """A row's cells, given the Change no. cell `-` second when the table has no such column (AC-515.4)."""
+        return list(row.cells) if self.has_change_no() else [*row.cells[:1], "-", *row.cells[1:]]
+
+    def number(self, row) -> str | None:
+        return change_number(cell_at(row.cells, self.cols[CHANGE_NO])) if self.has_change_no() else None
+
+
+def _insert_second_cell(line: str, text: str = "-") -> str:
+    """A table row with the cell `text` put second, after its first cell."""
+    pipes, in_code, i = [], False, 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line) and line[i + 1] == "|":
+            i += 2
+            continue
+        if c == "`":
+            in_code = not in_code
+        elif c == "|" and not in_code:
+            pipes.append(i)
+        i += 1
+    at = pipes[1] if len(pipes) > 1 else len(line.rstrip())
+    return line[:at].rstrip() + f" | {text} " + line[at:]
+
+
+def _segments(text: str) -> list | None:
+    """The file's text as ("line", text) and ("hunk", ours, theirs) parts, ours and theirs the two sides of a conflict
+    hunk (a diff3 base part left out); None when a hunk has no end."""
+    lines = text.split("\n")
+    out: list = []
+    i = 0
+    while i < len(lines):
+        if not lines[i].rstrip("\r").startswith(_MARK_OURS):
+            out.append(("line", lines[i]))
+            i += 1
+            continue
+        ours: list[str] = []
+        theirs: list[str] = []
+        part = ours
+        i += 1
+        while i < len(lines) and not lines[i].rstrip("\r").startswith(_MARK_THEIRS):
+            mark = lines[i].rstrip("\r")
+            if mark.startswith(_MARK_BASE):
+                part = []
+            elif mark == _MARK_SPLIT:
+                part = theirs
+            else:
+                part.append(lines[i])
+            i += 1
+        if i == len(lines):
+            return None
+        out.append(("hunk", ours, theirs))
+        i += 1
+    return out
+
+
+def _resolved(segments: list) -> str:
+    """The text with each hunk taken as its own side (HEAD's); `land` rewrites those parts after (AC-515.4)."""
+    return "\n".join(ln for seg in segments for ln in ([seg[1]] if seg[0] == "line" else seg[1]))
+
+
+def _prd_hunks_ok(segments: list) -> bool:
+    """Are the lines of each hunk, on both sides, all frontmatter `version:` or `updated:` lines or §14 body rows (AC-515.3)?"""
+    fm = None  # None before the first line, True inside the frontmatter, False after it
+    section, table_lines = None, 0
+    for seg in segments:
+        if seg[0] == "line":
+            t = seg[1].rstrip("\r")
+            if fm is None:
+                fm = t.strip() == "---"
+            elif fm:
+                fm = t.strip() != "---"
+            elif m := _SECTION_HEAD.match(t):
+                section, table_lines = int(m.group(1)), 0
+            elif _ANY_HEAD.match(t):
+                section = None
+            elif section == 14 and t.lstrip().startswith("|"):
+                table_lines += 1
+            continue
+        ours, theirs = seg[1], seg[2]
+        for t in (x.rstrip("\r") for x in ours + theirs):
+            if fm:
+                ok = re.match(r"^(?:version|updated):", t) is not None
+            else:
+                ok = fm is False and section == 14 and table_lines >= 2 and t.lstrip().startswith("|") and not _TABLE_SEP.match(t)
+            if not ok:
+                return False
+        if fm is False and section == 14:
+            table_lines += sum(1 for x in ours if x.lstrip().startswith("|"))
+    return True
+
+
+def _claude_hunks_ok(segments: list) -> bool:
+    """Does each hunk lie inside the block prd_block.py manages, neither side holding one of its markers (AC-515.3)?"""
+    from_block = _prd_block()
+    inside = False
+    marks = (from_block.START, from_block.END)
+    for seg in segments:
+        if seg[0] == "line":
+            t = seg[1].strip()
+            if t == from_block.START:
+                inside = True
+            elif t == from_block.END:
+                inside = False
+            continue
+        if not inside or any(x.strip() in marks for x in seg[1] + seg[2]):
+            return False
+    return True
+
+
+def _prd_block():
+    import sys
+
+    scripts = str(Path(__file__).resolve().parent.parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import prd_block
+
+    return prd_block
+
+
+@dataclass
+class Landed:
+    landed: list[tuple[str, str]]  # (change number, version) per own row, in order
+    commit: str | None
+
+
+def _fetch_main(repo: Path, remote: str | None) -> tuple[str | None, str]:
+    """(main's commit, or None when there is no main; the name the refusals give it) (AC-515.1)."""
+    if remote is None:
+        return _rev(repo, "refs/heads/main"), "main"
+    listed = _git(repo, "ls-remote", remote, "refs/heads/main")
+    if listed.returncode != 0:
+        raise _unreachable(remote, listed.stderr)
+    if not any(ln.split("\t")[-1] == "refs/heads/main" for ln in listed.stdout.splitlines()):
+        return None, f"{remote}/main"
+    # the refspec is given here and --refmap= drops the configured ones (AC-515.1)
+    f = _git(repo, "fetch", "--no-tags", "--quiet", "--refmap=", remote, f"+refs/heads/main:refs/remotes/{remote}/main")
+    if f.returncode != 0:
+        raise _unreachable(remote, f.stderr)
+    return _rev(repo, f"refs/remotes/{remote}/main"), f"{remote}/main"
+
+
+def land(repo_root: Path, prd_root: Path, today: str) -> Landed | None:
+    """Merge main into HEAD and give each of the branch's own §14 rows its version (FR-515); None when there is
+    nothing to land."""
+    repo, prd_root = Path(repo_root).resolve(), Path(prd_root).resolve()
+    prd = model.load(prd_root)
+    rel = prd_root.relative_to(repo).as_posix()
+    md_rel = (prd_root / "prd.md").relative_to(repo).as_posix()
+    if not format_2(prd):
+        raise ChangeError(f"land needs a format-2 PRD; {prd_root.name} is format {prd_format(prd)}")
+    if _rev(repo, "MERGE_HEAD") is not None:
+        raise ChangeError("a merge is in progress; finish it and commit it first")
+    status = _git(repo, "status", "--porcelain", "--untracked-files=no")
+    if status.returncode != 0 or status.stdout.strip():
+        raise ChangeError("the working tree has uncommitted changes; commit or set them aside first")
+    remote = _pick_remote(repo, "no remote to land from: set branch.main.remote or add the remote origin")
+    main_sha, main_name = _fetch_main(repo, remote)
+    main_text = _show(repo, main_sha, md_rel) if main_sha else None
+    if main_text is None:
+        raise ChangeError(f"{main_name} has no {rel}/prd.md")
+    head_text = _show(repo, "HEAD", md_rel)
+    if head_text is None:
+        raise RuntimeError(f"HEAD has no {md_rel}")
+    head, main = _Log.of(head_text), _Log.of(main_text)
+    main_rows = [main.cells(r) for r in main.rows]
+    main_numbers = {n for r in main.rows if (n := main.number(r))}
+    for n, r in enumerate(head.rows, 1):
+        if list(r.cells) not in main_rows and head.number(r) is None:
+            raise ChangeError(f"§14 row {n} is not main's and names no change number")
+    own = [(n, r) for n, r in enumerate(head.rows, 1) if head.number(r) not in main_numbers | {None}]
+    if not own:
+        return None
+    if _git(repo, "merge-base", "--is-ancestor", main_sha, "HEAD").returncode != 0:
+        _merge_main(repo, main_sha, main_name, md_rel)
+    # AC-515.4: the versions, from main's frontmatter version, each own row raised by its level
+    prev = _version(main.fm.get("version"))
+    if prev is None:
+        raise RuntimeError(f"{main_name}'s {md_rel} has no frontmatter version")
+    vcol = head.cols["Version"]
+    landed: list[tuple[str, str]] = []
+    new_rows = [ln if main.has_change_no() else _insert_second_cell(ln) for ln in (main_text.split("\n")[r.line - 1] for r in main.rows)]
+    head_lines = head_text.split("\n")
+    for n, r in own:
+        cell = cell_at(r.cells, vcol).strip()
+        lv = _LEVEL_CELL.fullmatch(cell)
+        if lv:
+            level = lv.group(1)
+        else:
+            mine = _version(cell)
+            before = next((v for k in range(n - 2, -1, -1) if (v := _version(cell_at(head.rows[k].cells, vcol)))), (0, 0, 0))
+            if mine is None:
+                raise RuntimeError(f"§14 row {n}'s Version cell names neither a level nor a version")
+            level = _rise(before, mine)
+        prev = _raised(prev, level)
+        landed.append((head.number(r), _vtext(prev)))
+        new_rows.append(_with_cell(head_lines[r.line - 1], vcol, f" {_vtext(prev)} "))
+    version = landed[-1][1]
+    md_path, claude = prd_root / "prd.md", repo / "CLAUDE.md"
+    old_md = md_path.read_bytes()
+    raw = old_md.decode("utf-8")
+    eol = "\r\n" if "\r\n" in raw else "\n"
+    lines = raw.replace("\r\n", "\n").split("\n")
+    t = _table_of("\n".join(lines), 14)
+    if t is None:
+        raise RuntimeError(f"{md_rel} has no §14 table after the merge")
+    _replace_rows(lines, t, new_rows)
+    _set_frontmatter(lines, (("version", version), ("updated", today)))
+    md_path.write_bytes(eol.join(lines).encode("utf-8"))
+    paths = [md_rel]
+    ops_path = prd_root / "operations.md"
+    old_ops = _land_deployed(ops_path, dict(landed))
+    if old_ops is not None:
+        paths.append(ops_path.relative_to(repo).as_posix())
+    old_claude = None
+    if claude.is_file() and not _ignored(repo, "CLAUDE.md"):
+        block = _prd_block()
+        old_claude = claude.read_bytes()
+        try:
+            _, merged = block._merged(claude, block.render_block(model.load(prd_root), rel), "end")
+        except block.BlockError as e:
+            raise RuntimeError(f"CLAUDE.md: {e}") from None
+        claude.write_bytes(merged.encode("utf-8"))
+        paths.append("CLAUDE.md")
+    merging = _rev(repo, "MERGE_HEAD") is not None
+    same = (md_path.read_bytes() == old_md and (old_claude is None or claude.read_bytes() == old_claude)
+            and (old_ops is None or ops_path.read_bytes() == old_ops))
+    if same and not merging:  # AC-515.8
+        return Landed(landed, None)
+    _plumb(repo, "add", "--", *paths)
+    message = f"docs(prd): land {', '.join(ch for ch, _ in landed)} as {version}\n\n{NO_REFS}\n"
+    with tempfile.TemporaryDirectory(prefix="prd-land-") as tmp:
+        msg = Path(tmp) / "message"
+        msg.write_text(message, encoding="utf-8")
+        done = _git(repo, "commit", "-q", "--cleanup=verbatim", "-F", str(msg))
+    if done.returncode != 0:
+        raise RuntimeError(f"git commit failed: {(done.stderr or done.stdout).strip()}")
+    return Landed(landed, _plumb(repo, "rev-parse", "HEAD"))
+
+
+def _land_deployed(path: Path, versions: dict[str, str]) -> bytes | None:
+    """Write the PRD version cell of each `## Deployed` row of `operations.md` that names a landed change number as
+    that change's version, leaving every other cell and line as it was (AC-515.9); the file's bytes before, or None
+    when the PRD folder has no operations.md."""
+    if not path.is_file():
+        return None
+    old = path.read_bytes()
+    raw = old.decode("utf-8")
+    eol = "\r\n" if "\r\n" in raw else "\n"
+    text = raw.replace("\r\n", "\n")
+    lines = text.split("\n")
+    s = next((s for s in sections(text) if s.title.strip().lower() == "deployed"), None)
+    ts = tables(s.body) if s else []
+    for r in ts[0].rows if ts else []:
+        number = change_number(cell_at(r.cells, 1).strip().strip("`"))
+        if number in versions:
+            lines[r.line - 1] = _with_cell(lines[r.line - 1], 1, f" {versions[number]} ")
+    path.write_bytes(eol.join(lines).encode("utf-8"))
+    return old
+
+
+def _ignored(repo: Path, path: str) -> bool:
+    return _git(repo, "check-ignore", "-q", "--", path).returncode == 0
+
+
+def _merge_main(repo: Path, main_sha: str, main_name: str, md_rel: str) -> None:
+    """Merge main into HEAD without committing; resolve the conflicts landing expects, refuse any other (AC-515.3,
+    AC-515.6)."""
+    merged = _git(repo, "merge", "--no-commit", "--no-ff", main_sha)
+    if _rev(repo, "MERGE_HEAD") is None:
+        raise RuntimeError(f"git merge failed: {_last_line(merged.stderr or merged.stdout)}")
+    listed = _plumb(repo, "diff", "--name-only", "-z", "--diff-filter=U").split("\0")
+    conflicted = list(dict.fromkeys(p for p in listed if p))
+    parts = {}
+    for p in conflicted:
+        path = repo / p
+        segs = _segments(path.read_bytes().decode("utf-8", errors="replace")) if p in (md_rel, "CLAUDE.md") and path.is_file() else None
+        ok = segs is not None and (_prd_hunks_ok(segs) if p == md_rel else _claude_hunks_ok(segs))
+        if not ok:
+            raise ChangeError(f"the merge of {main_name} conflicts in {', '.join(conflicted)}; finish the merge, commit it and run land again")
+        parts[p] = segs
+    for p, segs in parts.items():
+        (repo / p).write_bytes(_resolved(segs).encode("utf-8"))
+
+
+@dataclass
+class CheckFinding:
+    file: str
+    line: int
+    rule: str
+    message: str
+
+
+_AHEAD = re.compile(r"\(since (\d+\.\d+\.\d+)\)|\(removed in (\d+\.\d+\.\d+)\)|(?<![\w-])PRD (\d+\.\d+\.\d+)(?![\d.]*\d)")
+CHECK_RULES = ("history", "version-order", "unlanded", "version-ahead", "id-unclaimed")
+
+
+def _check_ledger(repo: Path, folder: str) -> str:
+    """The ID ledger's `<folder>.ids`, fetched from the remote AC-510.1 picks, else the local `prd-ids`; fails closed
+    (AC-516.7)."""
+    remote = _pick_remote(repo, "no remote to check against: set branch.main.remote or add the remote origin")
+    name = f"{folder}.ids"
+    if remote is not None:
+        f = _git(repo, "fetch", "--no-tags", "--quiet", "--refmap=", remote, LEDGER_REF)
+        if f.returncode != 0:
+            raise ChangeError(f"cannot fetch the ID ledger from {remote}: {_last_line(f.stderr)}; check fails closed")
+        tip = _plumb(repo, "rev-parse", "FETCH_HEAD")
+    else:
+        tip = _rev(repo, LEDGER_REF)
+    shown = _git(repo, "cat-file", "blob", f"{tip}:{name}") if tip else None
+    if shown is None or shown.returncode != 0:
+        raise ChangeError(f"the ID ledger holds no {name}; check fails closed")
+    return shown.stdout
+
+
+def _outside_log(text: str) -> set[int]:
+    """The 1-based lines of a prd.md text's frontmatter and §14 table, which `version-ahead` leaves out (AC-516.5)."""
+    lines = text.split("\n")
+    skip: set[int] = set()
+    if lines and lines[0].strip() == "---" and "---" in [ln.strip() for ln in lines[1:]]:
+        end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+        skip.update(range(1, end + 2))
+    t = _table_of(text, 14)
+    if t is not None:
+        skip.update({t.line, t.line + 1, *(r.line for r in t.rows)})
+    return skip
+
+
+def check(repo_root: Path, prd_root: Path, span: str) -> list[CheckFinding]:
+    """The findings of a range `<base>..<head>` of a format-2 PRD, read at the two commits (FR-516)."""
+    from .markdown import frontmatter
+    from .rules.ids import unclaimed
+
+    repo, prd_root = Path(repo_root).resolve(), Path(prd_root).resolve()
+    rel = prd_root.relative_to(repo).as_posix()
+    md_rel = (prd_root / "prd.md").relative_to(repo).as_posix()
+    parts = span.split("..")
+    shas = [_rev(repo, p) if p and not p.startswith("-") else None for p in parts] if len(parts) == 2 else [None]
+    if not all(shas) or not all(_git(repo, "cat-file", "-e", f"{s}:{md_rel}").returncode == 0 for s in shas):
+        raise UsageError(f"check: {span} does not name two commits that hold {rel}/prd.md")
+    (base_ref, head_ref), (base_sha, head_sha) = parts, shas
+    base_text, head_text = _show(repo, base_sha, md_rel), _show(repo, head_sha, md_rel)
+    fmt = frontmatter(head_text)[0].get("format") or "1"
+    if fmt != "2":
+        raise ChangeError(f"check needs a format-2 PRD; {prd_root.name} is format {fmt} at {head_ref}")
+    ledger = _check_ledger(repo, prd_root.name)
+    base, head = _Log.of(base_text), _Log.of(head_text)
+    found: dict[str, list[CheckFinding]] = {r: [] for r in CHECK_RULES}
+    # AC-516.2: landed rows are never edited or reordered
+    for i, cells in enumerate(base.cells(r) for r in base.rows):
+        if i >= len(head.rows) or list(head.rows[i].cells) != cells:
+            at = head.rows[i].line if i < len(head.rows) else (head.rows[-1].line if head.rows else (head.table.line + 1 if head.table else 1))
+            found["history"].append(CheckFinding("prd.md", at, "history",
+                                                 f"§14 row {i + 1} differs from {base_ref}'s; landed rows are never edited or reordered"))
+            break
+    vcol = head.cols["Version"]
+    prev_text = base.fm.get("version", "")
+    for n, r in enumerate(head.rows[len(base.rows):], len(base.rows) + 1):
+        cell = cell_at(r.cells, vcol).strip()
+        mine = _version(cell)
+        if mine is not None:  # AC-516.3
+            before = _version(prev_text)
+            if before is not None and mine not in {_raised(before, lv) for lv in LEVELS}:
+                found["version-order"].append(CheckFinding("prd.md", r.line, "version-order",
+                                                           f"§14 row {n}: {cell} does not follow {prev_text}; each change rises one level"))
+            prev_text = cell
+        elif _LEVEL_CELL.fullmatch(cell):  # AC-516.4
+            number = head.number(r) or cell_at(r.cells, head.cols[CHANGE_NO]).strip()
+            found["unlanded"].append(CheckFinding("prd.md", r.line, "unlanded", f"§14 row {n} ({number}) has not landed; run prd change land"))
+    base_version = base.fm.get("version", "")
+    base_v = _version(base_version)
+    with tempfile.TemporaryDirectory(prefix="prd-check-") as tmp:
+        head_prd = _load_base(repo, rel, head_sha, Path(tmp))
+        if base_v is not None:  # AC-516.5
+            for f, data in sorted(_files(head_prd.root).items()):
+                text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+                skip = _outside_log(text) if f == "prd.md" else set()
+                for n, line in enumerate(text.split("\n"), 1):
+                    if n in skip:
+                        continue
+                    named = dict.fromkeys(next(g for g in m.groups() if g) for m in _AHEAD.finditer(line))
+                    for v in named:
+                        if _version(v) > base_v:
+                            found["version-ahead"].append(CheckFinding(f, n, "version-ahead",
+                                                                       f"names PRD version {v}, above {base_ref}'s {base_version}; name the change number until it lands"))
+        for f, n, message in unclaimed(head_prd, ledger):  # AC-516.6
+            found["id-unclaimed"].append(CheckFinding(f, n, "id-unclaimed", message))
+    return [x for r in CHECK_RULES for x in sorted(found[r], key=lambda c: (c.file, c.line))]
+
+
+def _release() -> str:
+    """The toolkit's release: the vendored copy's VERSION line, else the plugin's plugin.json version (AC-517.1)."""
+    scripts = Path(__file__).resolve().parent.parent
+    if scripts.name == ".prd-toolkit":
+        return (scripts / "VERSION").read_text(encoding="utf-8").strip().splitlines()[0].strip()
+    return str(json.loads((scripts.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"])
+
+
+def _changing_branches(repo: Path, rel: str) -> list[str]:
+    """The branches other than main whose PRD folder differs from main's, by name (AC-517.2); none where AC-510.1
+    picks no remote, or there is no main."""
+    try:
+        remote = _claim_remote(repo)
+    except ChangeError:
+        return []
+    if remote is not None:
+        f = _git(repo, "fetch", "--no-tags", "--quiet", "--refmap=", remote, f"+refs/heads/*:refs/remotes/{remote}/*", f"^{LEDGER_REF}")
+        if f.returncode != 0:
+            raise _unreachable(remote, f.stderr)
+        prefix = f"refs/remotes/{remote}/"
+        skip = {prefix + "HEAD", prefix + LEDGER_BRANCH}
+    else:
+        prefix = "refs/heads/"
+        skip = {LEDGER_REF}
+    refs = [r for r in _plumb(repo, "for-each-ref", "--format=%(refname)", prefix).splitlines() if r and r not in skip]
+    main = prefix + "main"
+    if main not in refs:
+        return []
+
+    def tree(ref: str) -> str:
+        r = _git(repo, "rev-parse", "-q", "--verify", f"{ref}:{rel}")
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    want = tree(main)
+    return sorted(r[len(prefix):] for r in refs if r != main and tree(r) != want)
+
+
+def migrate(repo_root: Path, prd_root: Path, today: str, release: str | None = None) -> Recorded:
+    """Move a format-1 PRD to format 2: `format: 2`, the §14 Change no. column, and the move recorded as a patch under
+    the first change number (FR-517); nothing is staged or committed."""
+    import sys
+
+    repo, prd_root = Path(repo_root).resolve(), Path(prd_root).resolve()
+    prd = model.load(prd_root)
+    name, n = prd_root.name, prd_format(prd)
+    if n == "2":
+        raise ChangeError(f"{name} is already format 2")
+    if n != "1":
+        raise ChangeError(f"migrate moves a format-1 PRD; {name} is format {n}")
+    rel = prd_root.relative_to(repo).as_posix()
+    dirty = _git(repo, "status", "--porcelain", "--untracked-files=all", "--", rel)
+    if dirty.returncode != 0 or dirty.stdout.strip():
+        raise ChangeError(f"{rel} has uncommitted changes; commit or set them aside first")
+    path = prd_root / "prd.md"
+    was = path.read_bytes()
+    raw = was.decode("utf-8")
+    eol = "\r\n" if "\r\n" in raw else "\n"
+    text = raw.replace("\r\n", "\n")
+    log = _table_of(text, 14)
+    if log is None:
+        raise ChangeError("§14 has no changelog table")
+    if [h.strip() for h in log.header] != ["Version", "Date", "Change", "IDs"]:
+        raise ChangeError("§14's header is not | Version | Date | Change | IDs |")
+    for branch in _changing_branches(repo, rel):  # AC-517.2: warned of before any write, never blocking
+        print(f"migrate: {branch} changes {rel}; land it before the first format-2 change", file=sys.stderr)
+    lines = text.split("\n")
+    for r in log.rows:
+        lines[r.line - 1] = _insert_second_cell(lines[r.line - 1])
+    lines[log.line - 1] = "| Version | Change no. | Date | Change | IDs |"
+    lines[log.line] = "|---|---|---|---|---|"
+    end = lines.index("---", 1) if lines and lines[0].strip() == "---" and "---" in lines[1:] else 0
+    at = next((i for i in range(1, end) if re.fullmatch(r"format:\s*1\s*", lines[i])), None)
+    if at is not None:
+        lines[at] = "format: 2"
+    else:
+        after = next((i for i in range(1, end) if lines[i].startswith("version:")), None)
+        if after is not None:
+            lines.insert(after + 1, "format: 2")
+    try:
+        path.write_bytes(eol.join(lines).encode("utf-8"))
+        return record(repo, prd_root, "HEAD", "patch", f"format: 2 (prd-toolkit {release or _release()})", today)
+    except BaseException:  # AC-517.4: a refused record leaves prd.md as it was
         path.write_bytes(was)
         raise
 

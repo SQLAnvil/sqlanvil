@@ -20,6 +20,17 @@ _VERSION = re.compile(r"\d+\.\d+\.\d+")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _TID = re.compile(r"T-\d{3}\.\d+")
 _RUN = re.compile(r"[^\s,]+")
+CH_VERSION = re.compile(r"CH-[0-9]{3,}")  # FR-518: a change number, the PRD version of a resolution on a format-2 PRD
+_CH = r"|CH-[0-9]{3,}"  # the alternative each form's PRD version group takes (AC-518.3)
+
+
+def version_usage(version: str, fmt2: bool, form: re.Pattern, got: str) -> str | None:
+    """The usage error of a resolution's `--version`, or None: on a format-2 PRD it may also be a change number, and the
+    line names both forms (AC-518.1, AC-518.2); on a format-1 PRD the form's own line, `got` its value as that line
+    quotes it."""
+    if form.fullmatch(version) or (fmt2 and CH_VERSION.fullmatch(version)):
+        return None
+    return f"version must be X.Y.Z or CH-nnn; got '{version}'" if fmt2 else f"version must be X.Y.Z; got {got}"
 
 
 def _one(text: str) -> str:
@@ -95,6 +106,23 @@ def parse_touches(raw: str) -> list[str]:
     return items
 
 
+def _format_2(prd: Prd) -> bool:
+    from . import change  # imported here: change.py pulls in sqlglot, which status and the lint rules need not load
+
+    return change.format_2(prd)
+
+
+def _claim_eid(prd: Prd, today: date) -> str:
+    """AC-343.9 and AC-343.10: the E-id `prd change ids claim <prd_dir> E` claims, with no title or other note; a refused
+    claim is this command's refusal, with errors.md left as it was."""
+    from . import change
+
+    try:
+        return change.claim(change.repo_root(prd.root), prd, ["E"], today.isoformat())[0]
+    except change.ChangeError as e:
+        raise Refused([str(e)]) from None
+
+
 def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[str], today: date, url: str | None = None) -> str:
     title, source = _one(title), _one(source)
     if not title or not source:
@@ -108,6 +136,8 @@ def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[st
     if unknown:
         reasons.append(f"Touches: {', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'} not defined in the PRD")
     evidence = [ln.rstrip() for ln in evidence]
+    while evidence and not evidence[0]:  # AC-343.4: the empty lines at the file's start go too (E-123)
+        evidence.pop(0)
     while evidence and not evidence[-1]:
         evidence.pop()
     if len(evidence) > MAX_EVIDENCE:
@@ -117,7 +147,7 @@ def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[st
         raise Refused(reasons)
     text = _read(prd)
     ledger = _errors_ledger(text)
-    eid = "E-%03d" % (max((int(i[2:]) for i in ledger), default=0) + 1)
+    eid = _claim_eid(prd, today) if _format_2(prd) else "E-%03d" % (max((int(i[2:]) for i in ledger), default=0) + 1)
     block = [f"### {eid} {title}", f"Detected: {today.isoformat()}, {source}", "Classification: unclassified"]
     if touches:
         block.append("Touches: " + ", ".join(touches))
@@ -243,19 +273,12 @@ def resolve(prd: Prd, eid: str, *, t: str | None, level: str | None, version: st
         _no_fence("--not-a-defect", why)
         value = f"not a defect: {why}"
     else:
-        if not _VERSION.fullmatch(version or ""):
-            raise ValueError(f"version must be X.Y.Z; got {version!r}")
-        if t is not None and not _TID.fullmatch(t):
-            raise ValueError(f"not a T-id: {t!r}")
+        resolve_usage(t=t, version=version or "", commit=commit, run=run, fmt2=_format_2(prd))
         if run is not None:
-            if commit is not None or not _RUN.fullmatch(run):
-                raise ValueError("--run takes a run id and no commit")
             value = f"{t or '-'}, PRD {version}, run {run}"
         else:
-            if not t or not level or not commit:
+            if not level:
                 raise ValueError("a fix needs a T-id, its level and a commit")
-            if not _COMMIT.fullmatch(commit):
-                raise ValueError(f"commit must be 7 to 40 lowercase hex digits; got {commit!r}")
             value = f"{t} [{level}], PRD {version}, fixed in {commit}"
     text = _read(prd)
     e = _entry(text, eid)
@@ -264,6 +287,26 @@ def resolve(prd: Prd, eid: str, *, t: str | None, level: str | None, version: st
     if e.state != "confirmed":
         raise Refused([f"{eid} is not confirmed"])
     _write(prd, _set(text, eid, "Resolution", value))
+
+
+def resolve_usage(*, t: str | None, version: str, commit: str | None, run: str | None, fmt2: bool = False) -> None:
+    """AC-347.3: the usage errors of a T-id or run resolution, the first that applies, raised as ValueError before
+    anything looks up the T-id's test case (E-122); on a format-2 PRD the version may be a change number (AC-518.2)."""
+    bad = version_usage(version, fmt2, _VERSION, repr(version))
+    if bad:
+        raise ValueError(bad)
+    if t is not None and not _TID.fullmatch(t):
+        raise ValueError(f"not a T-id: {t!r}")
+    if run is not None:
+        if commit is not None:
+            raise ValueError("--run takes a run id and no commit")
+        if not _RUN.fullmatch(run):  # E-125: the run id's own form, named as such
+            raise ValueError(f"--run takes one run id with no white space and no comma; got '{run}'")
+        return
+    if not t or not commit:
+        raise ValueError("a fix needs a T-id, its level and a commit")
+    if not _COMMIT.fullmatch(commit):
+        raise ValueError(f"commit must be 7 to 40 lowercase hex digits; got {commit!r}")
 
 
 def resolve_ci_run(prd: Prd, eid: str, url: str, version: str) -> None:
@@ -300,12 +343,12 @@ def list_lines(prd: Prd, open_only: bool) -> list[str]:
             for e in _errors_ledger(_read(prd)).values() if e.open or not open_only]
 
 
-_FIX = re.compile(r"(T-\d{3}\.\d+) \[[^\]\s][^\]]*\], PRD (\d+\.\d+\.\d+), fixed in ([0-9a-f]{7,40})")
-_ENV = re.compile(r"(T-\d{3}\.\d+|-), PRD (\d+\.\d+\.\d+), run (\S+)")
+_FIX = re.compile(r"(T-\d{3}\.\d+) \[[^\]\s][^\]]*\], PRD (\d+\.\d+\.\d+" + _CH + r"), fixed in ([0-9a-f]{7,40})")
+_ENV = re.compile(r"(T-\d{3}\.\d+|-), PRD (\d+\.\d+\.\d+" + _CH + r"), run (\S+)")
 _NOT_A_DEFECT = re.compile(r"not a defect: \S.*")
 CI_URL = re.compile(r"https?://\S*")  # FR-081: the address of a forge CI run
 CI_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
-CI_RUN = re.compile(r"-, PRD ([0-9]+\.[0-9]+\.[0-9]+), CI run (https?://\S*)")  # an environment run (E-075)
+CI_RUN = re.compile(r"-, PRD ([0-9]+\.[0-9]+\.[0-9]+" + _CH + r"), CI run (https?://\S*)")  # an environment run (E-075)
 CI_CLASSES = ("environment", "standard")
 _RANGE = re.compile(r"^([^.\s][^\s]*?)\.\.([^.\s][^\s]*)$")
 _STEP = re.compile(r"\bstep\s+(\d+)\b")
@@ -359,8 +402,10 @@ def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict
         return found + _version_findings(prd, ci.group(1), versions)
     if errorreplay.TRACE_FIX.fullmatch(text):  # AC-322.11: no run
         return errorreplay.check_trace(prd, repo_root, head, e, versions)
+    if errorreplay.TEST_CORRECTION.fullmatch(text):  # AC-508.13: no run
+        return errorreplay.check_correction(prd, repo_root, head, e, versions)
     if not (fix or env or nad):
-        return ["resolution is not one of the five forms"]
+        return ["resolution is not one of the six forms"]
     out: list[str] = []
     if nad:
         return out
@@ -387,7 +432,10 @@ def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict
 
 
 def _version_findings(prd: Prd, version: str, versions: set[str]) -> list[str]:
-    """A resolution's PRD version against the PRD at head: above its version, else without a section 14 row."""
+    """A resolution's PRD version against the PRD at head: above its version, else without a section 14 row; a change
+    number only without a row whose Change no. cell holds it (AC-518.3), since `versions` holds those too."""
+    if CH_VERSION.fullmatch(version):
+        return [] if version in versions else [f"PRD {version} has no changelog row"]
     head_version = prd.frontmatter.get("version", "")
     if re.fullmatch(r"\d+\.\d+\.\d+", head_version) and _ver(version) > _ver(head_version):
         return [f"PRD {version} is above the PRD version {head_version}"]
@@ -438,11 +486,37 @@ def _run_finished(prd: Prd, repo_root: Path, e: ErrorEntry, run_id: str) -> list
 
 
 def _changelog_versions(prd: Prd) -> set[str]:
+    """The section 14 table's Version cells, and the change numbers its Change no. cells hold (AC-518.3): none when the
+    table has no Change no. column, as on a format-1 PRD, and a change number only from that column."""
+    from .change import CHANGE_NO, change_number  # imported here: change.py pulls in sqlglot
+
     for s in prd.sections:
         if s.title.strip().lower() == "changelog":
             ts = tables(s.body)
-            return {r.cells[0].strip() for r in ts[0].rows} if ts else set()
+            if not ts:
+                return set()
+            out = {v for r in ts[0].rows if not CH_VERSION.fullmatch(v := r.cells[0].strip())}
+            names = [h.strip() for h in ts[0].header]
+            if CHANGE_NO in names:
+                col = names.index(CHANGE_NO)
+                out |= {n for r in ts[0].rows if col < len(r.cells) and (n := change_number(r.cells[col]))}
+            return out
     return set()
+
+
+def _head_citations(prd: Prd, repo_root: Path, head: str) -> tuple[dict, dict]:
+    """AC-351.3: the T-ids cited, and the (T-id, E-id) pairs tagged known-failing, by the files under a test root in
+    the tree of `head`, each a key; the working tree is never read for them (E-121)."""
+    from . import errorreplay  # the test roots, and the files under them in a commit, are the error-replay area's
+
+    files = errorreplay._root_blobs(repo_root, head, errorreplay.replay_roots(prd))
+    cited: dict[str, None] = {}
+    tagged: dict[tuple[str, str], None] = {}
+    for raw in errorreplay._blobs(repo_root, list(files.values())).values():
+        text = raw.decode("utf-8", "replace")
+        cited.update(dict.fromkeys(trace.cited_tids(text)))
+        tagged.update(dict.fromkeys((m.group(1), m.group(2)) for _, m in trace._line_matches(text, trace.TAG)))
+    return cited, tagged
 
 
 def check_findings(prd: Prd, repo_root: Path, rng: str) -> list[str]:
@@ -495,7 +569,8 @@ def check_findings(prd: Prd, repo_root: Path, rng: str) -> list[str]:
                 h_prd = load(deploy._tree(repo_root, head, prefix, Path(tmp)))
             except Exception as ex:
                 raise trace.BadRange(f"cannot load the PRD at {head[:7]}: {ex}") from None
-            cited, tagged, versions = trace.citations(prd, repo_root), trace.tagged_citations(prd, repo_root), _changelog_versions(h_prd)
+            cited, tagged = _head_citations(prd, repo_root, head)
+            versions = _changelog_versions(h_prd)
             for e in new:
                 if e.confirmed_raw is None:
                     out.append((e.id, "resolved without Confirmed:"))
