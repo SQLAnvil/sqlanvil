@@ -1,5 +1,3 @@
-import yargs from "yargs";
-
 import { CLI_COMMANDS, helpCommand } from "sa/cli/commands";
 import { printError } from "sa/cli/console";
 import { createYargsCli } from "sa/cli/yargswrapper";
@@ -13,7 +11,7 @@ process.on("unhandledRejection", async (reason: unknown) => {
 // cli/project_config_options.ts. This file only registers them; the order (= help order) is
 // CLI_COMMANDS in cli/commands/index.ts.
 export function runCli() {
-  const builtYargs = createYargsCli({
+  const yargsInstance = createYargsCli({
     commands: [helpCommand, ...CLI_COMMANDS],
   })
     .scriptName("sqlanvil")
@@ -31,10 +29,15 @@ export function runCli() {
         }
       }
       process.exit(1);
-    }).argv;
+    });
 
-  // If no command is specified, show top-level help string.
-  if (!builtYargs._[0]) {
-    yargs.showHelp();
+  // yargs 17 (upstream #2582): running a command returns a promise, since command handlers are
+  // async. Errors are reported by .fail() above; don't leave the rejected promise unhandled.
+  const parsed = yargsInstance.parse();
+  if (parsed instanceof Promise) {
+    parsed.catch((): undefined => undefined);
+  } else if (!parsed._[0]) {
+    // If no command is specified, show top-level help string.
+    yargsInstance.showHelp();
   }
 }
