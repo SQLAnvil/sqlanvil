@@ -1,4 +1,4 @@
-import * as ts from "typescript";
+import * as ts from "@typescript/typescript6";
 
 // Reads the doc comments of a TypeScript class with the TypeScript compiler API, for the JS-API
 // reference pages (upstream #2534).
