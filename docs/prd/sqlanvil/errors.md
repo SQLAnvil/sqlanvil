@@ -354,3 +354,16 @@ Evidence: bazel test //tests/integration:postgres.spec (local Docker Postgres, a
 Diagnosis: -
 Resolution: -
 Recurrence of: -
+
+### E-026 T-027.2 fails: the CLI manifest lost typeid-js, dropped by the upstream #2579 port without a PRD change
+Detected: 2026-12-21, failing test T-027.2
+Classification: unclassified
+Touches: FR-027
+Evidence: scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all (main, after the upstream 3.3.0 sync commits for #78):
+  //tests/prd/release:tarballs.spec  FAILED
+  release tarballs > @prd T-027.2 the CLI manifest's dependencies are the 25 externals at the root ranges  FAILED
+  AssertionError: expected [ '@duckdb/node-api', …(23) ] to deeply equal [ '@duckdb/node-api', …(24) ]
+  Executed 18 out of 18 tests: 17 tests pass and 1 fails locally.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
