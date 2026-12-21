@@ -346,6 +346,7 @@ Recurrence of: -
 ### E-025 postgres.spec byteLimit query-limit cases return 3 rows, not 2, after object-sizeof 3 (upstream #2579)
 Detected: 2026-12-21, failing test //tests/integration:postgres.spec (query limits work)
 Classification: code bug
+Confirmed: 2026-12-21, "E-025 new way, tune the test"
 Evidence: bazel test //tests/integration:postgres.spec (local Docker Postgres, after the upstream 3.3.0 sync commits on main for #78):
   @sqlanvil/integration/postgres > query limits work > with options={"interactive":true,"byteLimit":50}  FAILED
   @sqlanvil/integration/postgres > query limits work > with options={"interactive":false,"byteLimit":50}  FAILED
