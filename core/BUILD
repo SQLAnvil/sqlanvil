@@ -93,6 +93,7 @@ ts_test_suite(
         "jit_compiler_test.ts",
         "jit_context_test.ts",
         "main_test.ts",
+        "main_sqlx_placeholders_test.ts",
         "package_test.ts",
         "path_test.ts",
         "project_files_test.ts",
