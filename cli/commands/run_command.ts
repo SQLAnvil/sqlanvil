@@ -101,6 +101,24 @@ const overrideProtectedOption = option(
   },
 );
 
+/** The stringified targets that already exist in the warehouse as something other than a view. */
+function getExistingNonViewTargets(executionGraph: sqlanvil.IExecutionGraph): Set<string> {
+  return new Set(
+    (executionGraph.warehouseState?.tables ?? [])
+      .filter((table) => table.target && table.type !== sqlanvil.TableMetadata.Type.VIEW)
+      .map((table) => targetStringifier.stringify(table.target)),
+  );
+}
+
+/** The stringified targets of the compiled tables that are marked as protected. */
+function getProtectedTargets(compiledTables: sqlanvil.ITable[]): Set<string> {
+  return new Set(
+    compiledTables
+      .filter((table) => table.protected && table.target)
+      .map((table) => targetStringifier.stringify(table.target)),
+  );
+}
+
 /**
  * Warns before a run that will drop and recreate protected incremental tables that exist in the
  * warehouse, listing them (upstream #2464).
@@ -109,16 +127,8 @@ export function warnAboutOverrideProtectedFullRefresh(
   executionGraph: sqlanvil.IExecutionGraph,
   compiledTables: sqlanvil.ITable[] = [],
 ) {
-  const existingTableTargets = new Set(
-    (executionGraph.warehouseState?.tables ?? [])
-      .filter((table) => table.target && table.type !== sqlanvil.TableMetadata.Type.VIEW)
-      .map((table) => targetStringifier.stringify(table.target)),
-  );
-  const protectedTargets = new Set(
-    compiledTables
-      .filter((table) => table.protected && table.target)
-      .map((table) => targetStringifier.stringify(table.target)),
-  );
+  const existingTableTargets = getExistingNonViewTargets(executionGraph);
+  const protectedTargets = getProtectedTargets(compiledTables);
   const affectedTables = (executionGraph.actions ?? [])
     .filter(
       (action) =>
@@ -150,12 +160,49 @@ const graphFileOption = option("graph", {
 });
 
 /**
+ * The stringified targets of incremental table actions that update an existing table rather than
+ * (re)create it (upstream #2591). The same rule as each adapter's shouldWriteIncrementally: the
+ * table exists as something other than a view, and the run is not a full refresh, unless the
+ * table is protected and --override-protected is not set.
+ */
+export function getIncrementallyUpdatedTargets(
+  executionGraph: sqlanvil.IExecutionGraph,
+  compiledTables: sqlanvil.ITable[] = [],
+): Set<string> {
+  const isFullRefresh = Boolean(executionGraph.runConfig?.fullRefresh);
+  const overrideProtected = Boolean(executionGraph.runConfig?.overrideProtected);
+  if (isFullRefresh && overrideProtected) {
+    return new Set();
+  }
+
+  const existingTableTargets = getExistingNonViewTargets(executionGraph);
+  const protectedTargets = isFullRefresh ? getProtectedTargets(compiledTables) : undefined;
+
+  const updatedTargets = new Set<string>();
+  for (const action of executionGraph.actions ?? []) {
+    if (action.type !== "table" || action.tableType !== "incremental" || !action.target) {
+      continue;
+    }
+    const targetKey = targetStringifier.stringify(action.target);
+    if (!existingTableTargets.has(targetKey)) {
+      continue;
+    }
+    if (!isFullRefresh || protectedTargets!.has(targetKey)) {
+      updatedTargets.add(targetKey);
+    }
+  }
+  return updatedTargets;
+}
+
+/**
  * Prints each finished action once. Actions are keyed by their exact target (upstream #2497):
- * two targets with the same readable name were printed with each other's action type.
+ * two targets with the same readable name were printed with each other's action type. An
+ * incremental table in `incrementallyUpdatedTargets` is reported as updated, not created.
  */
 export function createExecutedGraphPrinter(
   actionsByTarget: ReadonlyMap<string, sqlanvil.IExecutionAction>,
   dryRun?: boolean,
+  incrementallyUpdatedTargets: ReadonlySet<string> = new Set(),
 ): (executedGraph: sqlanvil.IRunResult) => void {
   const alreadyPrintedActions = new Set<string>();
   return (executedGraph: sqlanvil.IRunResult) => {
@@ -170,7 +217,12 @@ export function createExecutedGraphPrinter(
       if (alreadyPrintedActions.has(targetKey)) {
         continue;
       }
-      printExecutedAction(executedAction, actionsByTarget.get(targetKey), dryRun);
+      printExecutedAction(
+        executedAction,
+        actionsByTarget.get(targetKey),
+        dryRun,
+        incrementallyUpdatedTargets.has(targetKey),
+      );
       alreadyPrintedActions.add(targetKey);
     }
   };
@@ -502,7 +554,11 @@ export const runCommand: ICommand = {
       runner.cancel();
     });
 
-    const printExecutedGraph = createExecutedGraphPrinter(actionsByTarget, argv[dryRunOptionName]);
+    const printExecutedGraph = createExecutedGraphPrinter(
+      actionsByTarget,
+      argv[dryRunOptionName],
+      getIncrementallyUpdatedTargets(executionGraph, compiledGraph.tables),
+    );
 
     if (!isJsonOutput) {
       runner.onChange(printExecutedGraph);

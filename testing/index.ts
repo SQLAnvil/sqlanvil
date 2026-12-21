@@ -5,6 +5,7 @@ export * from "sa/testing/hook";
 export * from "sa/testing/suite";
 export * from "sa/testing/test";
 export * from "sa/testing/runner";
+export * from "sa/testing/streams";
 
 export const nodePath = path.resolve(process.env.JS_BINARY__NODE_BINARY || process.execPath);
 export const npmPath = process.env.JS_BINARY__NPM_BINARY || "npm";

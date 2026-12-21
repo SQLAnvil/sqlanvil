@@ -377,6 +377,7 @@ export function printExecutedAction(
   executedAction: sqlanvil.IActionResult,
   executionAction: sqlanvil.IExecutionAction,
   dryRun?: boolean,
+  isIncrementalUpdate?: boolean,
 ) {
   const jobIds = executedAction.tasks
     .filter((task) => task.metadata?.bigquery?.jobId)
@@ -395,7 +396,9 @@ export function printExecutedAction(
       switch (executionAction.type) {
         case "table": {
           writeStdOut(
-            `${successOutput(`Table ${dryRun ? "dry run success" : "created"}: `)} ${datasetString(
+            `${successOutput(
+              `Table ${dryRun ? "dry run success" : isIncrementalUpdate ? "updated" : "created"}: `,
+            )} ${datasetString(
               executionAction.target,
               executionAction.tableType,
               executionAction.tasks.length === 0,
@@ -431,7 +434,9 @@ export function printExecutedAction(
       switch (executionAction.type) {
         case "table": {
           writeStdErr(
-            `${errorOutput("Dataset creation failed: ")} ${datasetString(
+            `${errorOutput(
+              `Dataset ${dryRun ? "dry run" : isIncrementalUpdate ? "update" : "creation"} failed: `,
+            )} ${datasetString(
               executionAction.target,
               executionAction.tableType,
               executionAction.tasks.length === 0,
@@ -467,7 +472,9 @@ export function printExecutedAction(
       switch (executionAction.type) {
         case "table": {
           writeStdOut(
-            `${warningOutput("Skipping dataset creation: ")} ${datasetString(
+            `${warningOutput(
+              `Skipping dataset ${isIncrementalUpdate ? "update" : "creation"}: `,
+            )} ${datasetString(
               executionAction.target,
               executionAction.tableType,
               executionAction.tasks.length === 0,
@@ -500,7 +507,9 @@ export function printExecutedAction(
       switch (executionAction.type) {
         case "table": {
           writeStdOut(
-            `${warningOutput("Dataset creation disabled: ")} ${datasetString(
+            `${warningOutput(
+              `Dataset ${isIncrementalUpdate ? "update" : "creation"} disabled: `,
+            )} ${datasetString(
               executionAction.target,
               executionAction.tableType,
               executionAction.tasks.length === 0,

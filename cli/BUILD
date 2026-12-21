@@ -90,6 +90,7 @@ ts_test_suite(
         "index_connections_test.ts",
         "tests/bin_test.ts",
         "tests/package_test.ts",
+        "tests/run_command_test.ts",
         "util_test.ts"
     ],
     data = [

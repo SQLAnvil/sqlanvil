@@ -10,7 +10,7 @@ import {
   printExecutionGraph,
 } from "sa/cli/console";
 import { sqlanvil } from "sa/protos/ts";
-import { suite, test } from "sa/testing";
+import { captureStreams, suite, test } from "sa/testing";
 
 suite("printExecutionGraph", () => {
   const timestampMillis = Long.fromNumber(Date.UTC(2026, 10, 4, 14, 8, 23));
@@ -290,5 +290,120 @@ suite("printExecutedAction", () => {
         "}",
       ].join("\n"),
     );
+  });
+});
+
+suite("printExecutedAction: created or updated", () => {
+  const incrementalAction: sqlanvil.IExecutionAction = {
+    type: "table",
+    tableType: "incremental",
+    target: { database: "proj", schema: "ds", name: "inc_tbl" },
+    tasks: [{ type: "statement", statement: "SELECT 1" }],
+  };
+
+  const disabledIncrementalAction: sqlanvil.IExecutionAction = {
+    type: "table",
+    tableType: "incremental",
+    target: { database: "proj", schema: "ds", name: "inc_tbl" },
+    tasks: [],
+  };
+
+  test("prints created vs updated for SUCCESSFUL incremental tables and preserves dry run", () => {
+    const result: sqlanvil.IActionResult = {
+      target: incrementalAction.target,
+      status: sqlanvil.ActionResult.ExecutionStatus.SUCCESSFUL,
+      tasks: [{ status: sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL }],
+    };
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, false),
+      ).stdout.trim(),
+    ).equals("Table created:  ds.inc_tbl [incremental]");
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, true),
+      ).stdout.trim(),
+    ).equals("Table updated:  ds.inc_tbl [incremental]");
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, true, true),
+      ).stdout.trim(),
+    ).equals("Table dry run success:  ds.inc_tbl [incremental]");
+  });
+
+  test("prints creation vs update for FAILED incremental tables and preserves dry run", () => {
+    const result: sqlanvil.IActionResult = {
+      target: incrementalAction.target,
+      status: sqlanvil.ActionResult.ExecutionStatus.FAILED,
+      tasks: [
+        {
+          status: sqlanvil.TaskResult.ExecutionStatus.FAILED,
+          errorMessage: "boom",
+        },
+      ],
+    };
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, false),
+      ).stderr.split("\n")[0],
+    ).equals("Dataset creation failed:  ds.inc_tbl [incremental]");
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, true),
+      ).stderr.split("\n")[0],
+    ).equals("Dataset update failed:  ds.inc_tbl [incremental]");
+
+    expect(
+      captureStreams(() => printExecutedAction(result, incrementalAction, true, true)).stderr.split(
+        "\n",
+      )[0],
+    ).equals("Dataset dry run failed:  ds.inc_tbl [incremental]");
+  });
+
+  test("prints creation vs update for SKIPPED incremental tables", () => {
+    const result: sqlanvil.IActionResult = {
+      target: incrementalAction.target,
+      status: sqlanvil.ActionResult.ExecutionStatus.SKIPPED,
+      tasks: [
+        { status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED, errorMessage: "Run cancelled" },
+      ],
+    };
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, false),
+      ).stdout.trim(),
+    ).equals("Skipping dataset creation:  ds.inc_tbl [incremental] (Run cancelled)");
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, incrementalAction, false, true),
+      ).stdout.trim(),
+    ).equals("Skipping dataset update:  ds.inc_tbl [incremental] (Run cancelled)");
+  });
+
+  test("prints creation vs update for DISABLED incremental tables", () => {
+    const result: sqlanvil.IActionResult = {
+      target: disabledIncrementalAction.target,
+      status: sqlanvil.ActionResult.ExecutionStatus.DISABLED,
+      tasks: [],
+    };
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, disabledIncrementalAction, false, false),
+      ).stdout.trim(),
+    ).equals("Dataset creation disabled:  ds.inc_tbl [incremental] [disabled]");
+
+    expect(
+      captureStreams(() =>
+        printExecutedAction(result, disabledIncrementalAction, false, true),
+      ).stdout.trim(),
+    ).equals("Dataset update disabled:  ds.inc_tbl [incremental] [disabled]");
   });
 });

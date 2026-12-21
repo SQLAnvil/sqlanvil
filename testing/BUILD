@@ -19,6 +19,7 @@ ts_library(
         "hook.ts",
         "index.ts",
         "runner.ts",
+        "streams.ts",
         "suite.ts",
         "test.ts",
     ],
