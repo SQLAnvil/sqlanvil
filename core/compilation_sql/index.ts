@@ -34,6 +34,17 @@ export function quoteMysqlIdentifier(part: string): string {
   return `\`${String(part).replace(/`/g, "``")}\``;
 }
 
+const IDENTIFIER = "(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)";
+// A column, or a field of a struct column, such as `info.id` or `` `info`.`id` ``. Captures the
+// last part.
+const COLUMN_PATH_REGEX = new RegExp(`^(?:${IDENTIFIER}\\s*\\.\\s*)*(${IDENTIFIER})$`);
+
+/** The name BigQuery gives a selected column path: its last part, without backticks. */
+function columnPathName(key: string): string | undefined {
+  const match = key.trim().match(COLUMN_PATH_REGEX);
+  return match ? match[1].replace(/^`(.*)`$/, "$1") : undefined;
+}
+
 export class CompilationSql {
   constructor(
     private readonly project: sqlanvil.IProjectConfig,
@@ -96,16 +107,54 @@ export class CompilationSql {
       }
       return col;
     };
-    const commaSeparatedColumns = indexCols.map(quoteCol).join(", ");
+    const quotedCols = indexCols.map(quoteCol);
+    let selectedColumns = quotedCols.join(", ");
+    let groupBy = selectedColumns;
+    // The name each key gets as a column of the assertion's view. On BigQuery a key can be a
+    // struct field path (`info.id` is named `id`); elsewhere each key is quoted as one column.
+    // BigQuery and MySQL compare column names case-insensitively, Postgres quoted ones exactly.
+    const isPostgres = this.warehouse === "postgres" || this.warehouse === "supabase";
+    const names = indexCols.map((key) =>
+      isPostgres || this.warehouse === "mysql" ? key : columnPathName(key),
+    );
+    if (names.every((name) => name !== undefined)) {
+      const normalize = (name: string) => (isPostgres ? name : name.toLowerCase());
+      // Collect every name before choosing aliases, so an alias can't take a later key's name.
+      const usedNames = new Set<string>(["index_row_count"]);
+      const clashes: boolean[] = [];
+      for (const name of names) {
+        clashes.push(usedNames.has(normalize(name)));
+        usedNames.add(normalize(name));
+      }
+      if (clashes.some(Boolean)) {
+        // The view can't have two columns with the same name, so alias the later of each clashing
+        // pair (upstream #2605). Group by position, since `GROUP BY index_row_count` would refer to
+        // the count.
+        selectedColumns = quotedCols
+          .map((col, i) => {
+            if (!clashes[i]) {
+              return col;
+            }
+            let n = i + 1;
+            while (usedNames.has(`unique_key_${n}`)) {
+              n++;
+            }
+            usedNames.add(`unique_key_${n}`);
+            return `${col} AS unique_key_${n}`;
+          })
+          .join(", ");
+        groupBy = indexCols.map((_, i) => i + 1).join(", ");
+      }
+    }
     return `
 SELECT
   *
 FROM (
   SELECT
-    ${commaSeparatedColumns},
+    ${selectedColumns},
     COUNT(1) AS index_row_count
   FROM ${dataset}
-  GROUP BY ${commaSeparatedColumns}
+  GROUP BY ${groupBy}
   ) AS data
 WHERE index_row_count > 1
 `;
