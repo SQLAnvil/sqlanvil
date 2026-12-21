@@ -32,7 +32,7 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: approved
+Status: verified
 Source: packages/@sqlanvil/cli/BUILD:61 @ce0bbde0
   packages/@sqlanvil/cli/BUILD:29 @ce0bbde0
   packages/@sqlanvil/cli/package.layer.json:2 @ce0bbde0
