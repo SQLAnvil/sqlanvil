@@ -486,15 +486,26 @@ message ActionConfig {
     MysqlOptions mysql = 23;
   }
 
+  // What an incremental run does when the query's columns differ from the
+  // existing table's. BigQuery only: Postgres, Supabase and MySQL/MariaDB
+  // ignore it.
+  // Changing a column's type is not supported: inserted values are coerced
+  // to the column's type if possible, otherwise the run fails.
   enum OnSchemaChange {
-    // Ignore any schema changes (default).
+    // New columns are ignored. Fails if columns are deleted.
+    // _Default value_.
     IGNORE = 0;
-    // Fails if the query would result in a new column(s) being added, deleted,
-    // or renamed.
+    // Fails if the query would result in columns being added or deleted.
     FAIL = 1;
-    // Does not block any new column(s) from being added.
+    // New columns will be added to the target table. Fails if columns are
+    // deleted.
     EXTEND = 2;
-    // Does not block any new column(s) from being added, deleted or renamed.
+    // Columns can be added and deleted.
+    // SQLAnvil does not support renaming columns, so changing a name will
+    // delete the column and create a new one, dropping all data from the old
+    // column.
+    // Partitioned or clustered columns and columns of the unique key cannot be
+    // deleted.
     SYNCHRONIZE = 3;
   }
 
