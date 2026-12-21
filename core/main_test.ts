@@ -911,6 +911,69 @@ SELECT 1`;
         ]),
       );
     });
+
+    test("backtick-quoted identifiers preserve comment markers, escapes, and interpolation", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      writeWorkflowSettingsFile(
+        projectDir,
+        dumpYaml(sqlanvil.WorkflowSettings.create(WorkflowSettingsTemplates.bigquery)),
+      );
+      const sqlContents = `# stray \` note
+SELECT
+  \`TEMPERATURE--BODY\`,
+  \`a\\\`--b\`,
+  \`c\\\\\`,
+  \`d/*e*/f\`,
+  \`col--\${suffix}\`
+FROM \`my-project.\${dataset}.tbl\``;
+      const expectedSql = `# stray \` note
+SELECT
+  \`TEMPERATURE--BODY\`,
+  \`a\\\`--b\`,
+  \`c\\\\\`,
+  \`d/*e*/f\`,
+  \`col--v1\`
+FROM \`my-project.ds.tbl\``;
+      writeDefinitionFile(
+        projectDir,
+        "file.sqlx",
+        `config { type: "table" }
+js { const suffix = "v1"; const dataset = "ds"; }
+pre_operations {
+  SELECT \`k}--\${suffix}\`
+}
+${sqlContents}`,
+      );
+
+      const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+      expect(asPlainObject(result.compile.compiledGraph.graphErrors)).deep.equals(
+        asPlainObject({}),
+      );
+      expect(result.compile.compiledGraph.tables[0].query.trim()).equals(expectedSql);
+      expect(result.compile.compiledGraph.tables[0].preOps[0].trim()).equals("SELECT `k}--v1`");
+    });
+
+    test("backtick-quoted identifiers keep comment markers and interpolation on MySQL", () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      writeWorkflowSettingsFile(projectDir, "warehouse: mysql\ndefaultDataset: analytics\n");
+      writeDefinitionFile(
+        projectDir,
+        "file.sqlx",
+        `config { type: "table" }
+js { const suffix = "v1"; }
+SELECT \`order\`, \`price--\${suffix}\` FROM \`\${schema()}\`.\`src\``,
+      );
+
+      const result = runMainInVm(coreExecutionRequestFromPath(projectDir));
+
+      expect(asPlainObject(result.compile.compiledGraph.graphErrors)).deep.equals(
+        asPlainObject({}),
+      );
+      expect(result.compile.compiledGraph.tables[0].query.trim()).equals(
+        "SELECT `order`, `price--v1` FROM `analytics`.`src`",
+      );
+    });
   });
 
   suite("workflow settings", () => {

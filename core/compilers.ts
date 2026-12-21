@@ -169,6 +169,7 @@ function extractSqlxParts(rootNode: SyntaxTreeNode) {
             SyntaxTreeNodeType.SQL_COMMENT,
             SyntaxTreeNodeType.SQL_LITERAL_STRING,
             SyntaxTreeNodeType.SQL_LITERAL_MULTILINE_STRING,
+            SyntaxTreeNodeType.SQL_QUOTED_IDENTIFIER,
             SyntaxTreeNodeType.SQL_STATEMENT_SEPARATOR,
           ].includes(node.type),
       ),
@@ -262,6 +263,10 @@ const SQL_STATEMENT_ESCAPERS = new Map([
   [
     SyntaxTreeNodeType.SQL_LITERAL_MULTILINE_STRING,
     (str: string) => str.replace(/\\/g, "\\\\").replace(/\`/g, "\\`"),
+  ],
+  [
+    SyntaxTreeNodeType.SQL_QUOTED_IDENTIFIER,
+    (str: string) => str.replace(/\\/g, "\\\\").replace(/`/g, "\\`"),
   ],
 ]);
 
