@@ -114,7 +114,7 @@ suite("release tarballs", () => {
     expect(m.engines).deep.equals({ node: ">=22.12.0" });
   });
 
-  test("@prd T-027.2 the CLI manifest's dependencies are the 25 externals at the root ranges", async () => {
+  test("@prd T-027.2 the CLI manifest's dependencies are the 24 externals at the root ranges", async () => {
     const m = manifest(runfile(CLI_TAR));
     const root = JSON.parse(fs.readFileSync(source("package.json"), "utf8"));
     const deps = m.dependencies || {};
@@ -141,7 +141,6 @@ suite("release tarballs", () => {
       "readline-sync",
       "semver",
       "tmp",
-      "typeid-js",
       "untildify",
       "yargs",
     ]);
