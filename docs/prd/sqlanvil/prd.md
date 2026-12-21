@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 3.0.3
+version: 4.0.0
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-09
+updated: 2026-12-21
 language: en
 sql-dialect: duckdb
 ---
@@ -172,7 +172,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-024 | Evaluate a query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-025 | Build the CLI npm tarball | live | features/release.md | 2.3.0 |
 | FR-026 | Build the core npm tarball | approved | features/release.md |  |
-| FR-027 | Stamp the CLI package manifest | live | features/release.md | 3.0.2 |
+| FR-027 | Stamp the CLI package manifest | approved | features/release.md |  |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
 | FR-029 | Carry the shared npm metadata in every package manifest | live | features/release.md | 3.0.2 |
 | FR-030 | Generate a package manifest from layers | live | features/release.md | 3.0.2 |
@@ -229,3 +229,4 @@ None.
 | 3.0.1 | 2026-12-04 | testing.md Levels: One test command for the unit level, for the E-023 red run; no dry run (no T-ids: testing.md One test column only) | - |
 | 3.0.2 | 2026-12-09 | testing.md Harness gains a Runner setup bullet: every CI job installs the root node_modules with corepack pnpm install --frozen-lockfile, for E-024; no dry run (harness only) | - |
 | 3.0.3 | 2026-12-09 | upstream 3.2.1 sync (#76): wording only; the stack moves to TypeScript 6.0.3, Node.js 24.23.0, Bazel 9.3.3 and pnpm 12.21.0 (upstream #2567, #2551/#2562, #2528, #2532), the runner tools in testing.md with it, and the upstream citation tag to 3.2.1; no dry run (wording only) | - |
+| 4.0.0 | 2026-12-21 | the CLI manifest drops typeid-js (upstream #2579 replaced it with crypto.randomUUID), for E-026: AC-027.2 and T-027.2 name 24 dependency keys; dry run T-027.2, 0 open questions, 0 dismissed by quote | FR-027, AC-027.2, T-027.2 |

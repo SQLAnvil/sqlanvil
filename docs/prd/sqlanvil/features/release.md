@@ -32,15 +32,15 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: live (since 3.0.2)
-Source: packages/@sqlanvil/cli/BUILD:62 @403c06fc
-  packages/@sqlanvil/cli/BUILD:29 @403c06fc
-  packages/@sqlanvil/cli/package.layer.json:2 @403c06fc
-  packages/gen_package_json.ts:45 @403c06fc
-Flow: 1. pkg_json layers root `package.json`, the shared layer and the CLI layer → 2. sets name, version, description and main → 3. keeps only the 25 externals as dependencies
+Status: approved
+Source: packages/@sqlanvil/cli/BUILD:61 @ce0bbde0
+  packages/@sqlanvil/cli/BUILD:29 @ce0bbde0
+  packages/@sqlanvil/cli/package.layer.json:2 @ce0bbde0
+  packages/gen_package_json.ts:46 @ce0bbde0
+Flow: 1. pkg_json layers root `package.json`, the shared layer and the CLI layer → 2. sets name, version, description and main → 3. keeps only the 24 externals as dependencies
 Acceptance (EARS):
 - AC-027.1 The CLI manifest (`package/package.json`) shall have name `@sqlanvil/cli`, version equal to `SQLANVIL_VERSION` in `version.bzl`, description `sqlanvil command line interface.`, main `bundle.js`, bin `{"sqlanvil": "bundle.js"}` and engines `{"node": ">=22.12.0"}`.
-- AC-027.2 The CLI manifest shall have dependencies with exactly the keys `@duckdb/node-api`, `@google-cloud/bigquery`, `chokidar`, `fs-extra`, `glob`, `google-auth-library`, `google-sql-syntax-ts`, `ignore`, `js-beautify`, `js-yaml`, `long`, `moo`, `mysql2`, `object-sizeof`, `parse-duration`, `pg`, `pg-query-stream`, `promise-pool-executor`, `protobufjs`, `readline-sync`, `semver`, `tmp`, `typeid-js`, `untildify` and `yargs`, each with the version range that the repository's root `package.json` gives it under dependencies.
+- AC-027.2 The CLI manifest shall have dependencies with exactly the keys `@duckdb/node-api`, `@google-cloud/bigquery`, `chokidar`, `fs-extra`, `glob`, `google-auth-library`, `google-sql-syntax-ts`, `ignore`, `js-beautify`, `js-yaml`, `long`, `moo`, `mysql2`, `object-sizeof`, `parse-duration`, `pg`, `pg-query-stream`, `promise-pool-executor`, `protobufjs`, `readline-sync`, `semver`, `tmp`, `untildify` and `yargs`, each with the version range that the repository's root `package.json` gives it under dependencies.
 - AC-027.3 The CLI manifest shall have no devDependencies, packageManager or pnpm key.
 - AC-027.4 The CLI manifest's dependency names shall be exactly the external packages that `bundle.js` and `worker_bundle.js` load by a literal `require(...)` or `nativeRequire(...)`, leaving out relative and absolute paths, Node built-ins (with or without `node:`) and `@sqlanvil/core`, with a scoped name counted as its first two path segments and any other name as its first path segment (`mysql2/promise` counts as `mysql2`).
 Errors: -

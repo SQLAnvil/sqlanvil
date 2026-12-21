@@ -113,7 +113,7 @@ T-027.2:
   input: {read: "dependencies of package/package.json of CLI_TAR, and dependencies of the root package.json of the commit under test"}
   expect:
     output:
-      dependency_keys_sorted: ["@duckdb/node-api", "@google-cloud/bigquery", chokidar, fs-extra, glob, google-auth-library, google-sql-syntax-ts, ignore, js-beautify, js-yaml, long, moo, mysql2, object-sizeof, parse-duration, pg, pg-query-stream, promise-pool-executor, protobufjs, readline-sync, semver, tmp, typeid-js, untildify, yargs]
+      dependency_keys_sorted: ["@duckdb/node-api", "@google-cloud/bigquery", chokidar, fs-extra, glob, google-auth-library, google-sql-syntax-ts, ignore, js-beautify, js-yaml, long, moo, mysql2, object-sizeof, parse-duration, pg, pg-query-stream, promise-pool-executor, protobufjs, readline-sync, semver, tmp, untildify, yargs]
       each_value: "equals the root package.json dependencies value of the same key"
     effects: []
     errors: []
