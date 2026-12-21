@@ -226,7 +226,7 @@ importers:
         specifier: ^1.0.3
         version: 1.0.3
       ignore:
-        specifier: ^7.0.14
+        specifier: ^7.0.16
         version: 7.0.17
       js-beautify:
         specifier: 2.0.3
