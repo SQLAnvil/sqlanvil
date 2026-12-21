@@ -359,7 +359,8 @@ Recurrence of: -
 
 ### E-026 T-027.2 fails: the CLI manifest lost typeid-js, dropped by the upstream #2579 port without a PRD change
 Detected: 2026-12-21, failing test T-027.2
-Classification: code bug
+Classification: invalid requirement
+Confirmed: 2026-12-21, "E-026 drop typeid-js"
 Touches: FR-027
 Evidence: scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all (main, after the upstream 3.3.0 sync commits for #78):
   //tests/prd/release:tarballs.spec  FAILED
