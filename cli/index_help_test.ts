@@ -96,6 +96,7 @@ suite("help command", () => {
     expect(output).to.include("--include-deps");
     expect(output).to.include("--include-dependents");
     expect(output).to.include("--tags");
+    expect(output).to.include("--filter");
     expect(output).to.include("--job-labels");
     expect(output).to.include("--timeout");
     expect(output).to.include("--execution-timeout");

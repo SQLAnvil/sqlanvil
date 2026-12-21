@@ -216,6 +216,7 @@ graph with `--actions` or `--tags`. With `--watch`, each recompile prints a new 
 | `--quiet` | boolean | `false` | Less verbose output. Mutually exclusive with --verbose. |
 | `--actions` | array | — | Show only these actions in the printed graph (space- or comma-separated names or patterns, \* wildcards allowed). The whole project is still compiled, so ref()s resolve. |
 | `--tags` | array | — | Show only actions carrying any of these tags in the printed graph. |
+| `--filter` | string | — | Show only actions matching this tag filter in the printed graph, a subset of AIP-160 filtering such as 'tags:a AND NOT tags:b'. OR binds tighter than AND. Cannot be combined with --actions or --tags. |
 | `--include-deps` | boolean | — | Also show everything the selected actions depend on, transitively. |
 | `--include-dependents` | boolean | — | Also show everything downstream of the selected actions, transitively. |
 | `--artifacts` | boolean | `true` | Write the queryable Parquet artifacts under target/ (the catalog on compile, run history on run). --no-artifacts skips them. |
@@ -292,8 +293,9 @@ Exits `1` on any `FAIL` or `BLOCK`. See the [Validate guide](https://sqlanvil.co
 |---|---|---|---|
 | `--actions` | array | — | Action names or patterns to select, space- or comma-separated. A bare name matches the unqualified name (and errors if it's ambiguous), a qualified schema.name matches exactly, and \* wildcards are allowed. |
 | `--tags` | array | — | Select every action carrying any of these tags, space- or comma-separated. Combines with --actions as a union. |
-| `--include-deps` | boolean | — | Also select everything the selected actions depend on, transitively. Requires --actions or --tags. |
-| `--include-dependents` | boolean | — | Also select everything downstream of the selected actions, transitively. Requires --actions or --tags. |
+| `--filter` | string | — | Select actions by tag with a subset of AIP-160 filtering, e.g. 'tags:a AND NOT tags:b'. OR binds tighter than AND, so use parentheses when mixing them. Cannot be combined with --actions or --tags. |
+| `--include-deps` | boolean | — | Also select everything the selected actions depend on, transitively. Requires --actions, --tags or --filter. |
+| `--include-dependents` | boolean | — | Also select everything downstream of the selected actions, transitively. Requires --actions, --tags or --filter. |
 | `--credentials` | string | `.df-credentials.json` | Path to the credentials file, relative to the project directory. An explicit --credentials beats the environment's credentials:, which beats the default. |
 | `--json` | boolean | `false` | Outputs the result as JSON instead of human-readable text. |
 | `--timeout` | string | — | Maximum compilation time, e.g. '30s' or '10m'. |
@@ -351,12 +353,13 @@ Before 1.38.0, `--json` required `--dry-run` and printed the execution graph. Sc
 | `--full-refresh` | boolean | `false` | Rebuild incremental tables from scratch, except those marked protected (see --override-protected). |
 | `--override-protected` | boolean | `false` | Also rebuild incremental tables marked protected from scratch. This deletes the data in every protected incremental table the run selects (narrow it with --actions or --tags), which can be permanent. Requires --full-refresh. |
 | `--graph` | string | — | Run a stored compiled graph (the output of compile --json) instead of compiling. What runs is exactly what was compiled, including any environment overrides baked in at compile time. |
-| `--include-deps` | boolean | — | Also select everything the selected actions depend on, transitively. Requires --actions or --tags. |
-| `--include-dependents` | boolean | — | Also select everything downstream of the selected actions, transitively. Requires --actions or --tags. |
+| `--include-deps` | boolean | — | Also select everything the selected actions depend on, transitively. Requires --actions, --tags or --filter. |
+| `--include-dependents` | boolean | — | Also select everything downstream of the selected actions, transitively. Requires --actions, --tags or --filter. |
 | `--json` | boolean | `false` | Outputs the result as JSON instead of human-readable text. |
 | `--timeout` | string | — | Maximum compilation time, e.g. '30s' or '10m'. |
 | `--execution-timeout` | string | — | Wall-clock deadline for the entire run (compilation plus every action), e.g. '15m'. When it expires, in-flight actions are cancelled, pending ones are skipped and the run fails. Off by default. |
 | `--tags` | array | — | Select every action carrying any of these tags, space- or comma-separated. Combines with --actions as a union. |
+| `--filter` | string | — | Select actions by tag with a subset of AIP-160 filtering, e.g. 'tags:a AND NOT tags:b'. OR binds tighter than AND, so use parentheses when mixing them. Cannot be combined with --actions or --tags. |
 | `--job-prefix` | string | — | BigQuery only. Prefix for BigQuery job IDs: --job-prefix nightly gives sqlanvil-nightly-&lt;uuid&gt;. |
 | `--job-labels` | string | — | BigQuery only. Labels added to every BigQuery job, e.g. team=data,pipeline=nightly. |
 | `--artifacts` | boolean | `true` | Write the queryable Parquet artifacts under target/ (the catalog on compile, run history on run). --no-artifacts skips them. |

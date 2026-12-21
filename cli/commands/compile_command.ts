@@ -5,6 +5,7 @@ import { safeWriteArtifacts } from "sa/cli/api/commands/artifacts";
 import {
   actionsOption,
   artifactsOption,
+  filterOption,
   includeDependentsOption,
   includeDepsOption,
   jsonOutputOption,
@@ -39,6 +40,7 @@ interface CompileArgv extends ProjectConfigArgv {
   artifacts: boolean;
   actions?: string[];
   tags?: string[];
+  filter?: string;
   "include-deps"?: boolean;
   "include-dependents"?: boolean;
 }
@@ -62,6 +64,17 @@ const compileTagsOption = {
   option: {
     ...tagsOption.option,
     describe: "Show only actions carrying any of these tags in the printed graph.",
+  },
+};
+
+const compileFilterOption = {
+  ...filterOption,
+  option: {
+    ...filterOption.option,
+    describe:
+      "Show only actions matching this tag filter in the printed graph, a subset of AIP-160 " +
+      "filtering such as 'tags:a AND NOT tags:b'. OR binds tighter than AND. Cannot be " +
+      "combined with --actions or --tags.",
   },
 };
 
@@ -136,6 +149,7 @@ export const compileCommand: ICommand = {
     quietCompileOption,
     compileActionsOption,
     compileTagsOption,
+    compileFilterOption,
     compileIncludeDepsOption,
     compileIncludeDependentsOption,
     artifactsOption,
@@ -182,12 +196,16 @@ export const compileCommand: ICommand = {
       // action(s) — mirroring how `run`/`build` prune the graph. We only prune
       // a clean graph; if compilation produced errors we print the full graph
       // plus the errors, keeping graph-level errors as-is.
-      const hasSelector = argv[actionsOption.name]?.length > 0 || argv[tagsOption.name]?.length > 0;
+      const hasSelector =
+        argv[actionsOption.name]?.length > 0 ||
+        argv[tagsOption.name]?.length > 0 ||
+        !!argv[filterOption.name];
       const outputGraph =
         hasSelector && !compiledGraphHasErrors(compiledGraph)
           ? prune(compiledGraph, {
               actions: argv[actionsOption.name],
               tags: argv[tagsOption.name],
+              filter: argv[filterOption.name],
               includeDependencies: argv[includeDepsOption.name],
               includeDependents: argv[includeDependentsOption.name],
             })

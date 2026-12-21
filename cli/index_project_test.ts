@@ -338,5 +338,41 @@ SELECT  1  as   test
         "The --override-protected flag can only be supplied along with --full-refresh.",
       );
     });
+
+    // Upstream #2492.
+    test("--filter is validated before compiling", async () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      await runCli("init", [projectDir, DEFAULT_DATABASE, DEFAULT_LOCATION]);
+
+      for (const [args, message] of [
+        [["--filter", "tags:a and tags:b"], "write AND instead of 'and'"],
+        [["--filter", "tags:a", "--tags", "b"], "--filter cannot be combined with --tags"],
+        [["--filter", "tags:a", "--actions", "b"], "--filter cannot be combined with --actions"],
+      ]) {
+        const result = await runCli("run", [projectDir, ...args]);
+        expect(result.exitCode).not.equals(0);
+        expect(result.stderr).contains(message);
+        expect(result.stdout).not.contains("Compiling");
+      }
+    });
+
+    test("a filter starting with '-' must be passed with '='", async () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      await runCli("init", [projectDir, DEFAULT_DATABASE, DEFAULT_LOCATION]);
+
+      // yargs reads "-tags:a" as the short flags t, a, g and s.
+      const result = await runCli("run", [projectDir, "--filter", "-tags:a"]);
+      expect(result.exitCode).not.equals(0);
+      expect(result.stderr).contains("Unknown arguments: t, a, g, s");
+    });
+
+    test("--include-deps without a selection names --filter", async () => {
+      const projectDir = tmpDirFixture.createNewTmpDir();
+      await runCli("init", [projectDir, DEFAULT_DATABASE, DEFAULT_LOCATION]);
+
+      const result = await runCli("run", [projectDir, "--include-deps"]);
+      expect(result.exitCode).not.equals(0);
+      expect(result.stderr).contains("--actions, --tags or --filter");
+    });
   });
 });

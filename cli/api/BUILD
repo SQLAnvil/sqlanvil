@@ -67,6 +67,7 @@ ts_test_suite(
         "commands/connection_credentials_test.ts",
         "commands/credentials_test.ts",
         "commands/environments_test.ts",
+        "commands/filter_test.ts",
         "commands/init_test.ts",
         "commands/introspect_test.ts",
         "commands/migrate_dataform_test.ts",

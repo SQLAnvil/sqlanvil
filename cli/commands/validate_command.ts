@@ -17,6 +17,7 @@ import {
   actionsOption,
   credentialsOption,
   credentialsPathWithEnvironment,
+  filterOption,
   includeDependentsOption,
   includeDepsOption,
   jsonOutputOption,
@@ -131,6 +132,7 @@ export async function runValidate(argv: any): Promise<number> {
     includeDependencies: argv[includeDepsOption.name],
     includeDependents: argv[includeDependentsOption.name],
     tags: argv[tagsOption.name],
+    filter: argv[filterOption.name],
   });
   const executionSql = new ExecutionSql(compiledGraph.projectConfig, dataformVersion);
 
@@ -197,6 +199,7 @@ export const validateCommand: ICommand = {
   options: [
     actionsOption,
     tagsOption,
+    filterOption,
     includeDepsOption,
     includeDependentsOption,
     credentialsOption,

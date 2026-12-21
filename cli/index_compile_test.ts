@@ -750,6 +750,66 @@ suite("compile node selection", ({ afterEach }) => {
     expect(tableNames(result.stdout)).deep.equals([]);
   });
 
+  // Upstream #2492 (its compile flag is --output-filter; ours shares run's selection flag names).
+  const compileJson = (projectDir: string, args: string[]) =>
+    compileCli(projectDir, ...args, "--json");
+
+  test("--filter filters output with a tag filter", async () => {
+    const projectDir = await setupSelectionProject();
+    const result = await compileJson(projectDir, ["--filter", "tags:daily"]);
+    expect(result.exitCode, result.stderr).equals(0);
+    expect(tableNames(result.stdout)).deep.equals(["upstream"]);
+  });
+
+  test("--filter supports negation, including a leading '-' with '='", async () => {
+    const projectDir = await setupSelectionProject();
+    for (const args of [["--filter", "NOT tags:daily"], ["--filter=-tags:daily"]]) {
+      const result = await compileJson(projectDir, args);
+      expect(result.exitCode, result.stderr).equals(0);
+      expect(tableNames(result.stdout)).deep.equals(["downstream", "midstream"]);
+    }
+  });
+
+  test("--filter --include-dependents expands the filtered selection", async () => {
+    const projectDir = await setupSelectionProject();
+    const result = await compileJson(projectDir, [
+      "--filter",
+      "tags:daily",
+      "--include-dependents",
+    ]);
+    expect(result.exitCode, result.stderr).equals(0);
+    expect(tableNames(result.stdout)).deep.equals(["downstream", "midstream", "upstream"]);
+  });
+
+  test("--filter matching nothing emits an empty graph", async () => {
+    const projectDir = await setupSelectionProject();
+    const result = await compileJson(projectDir, ["--filter", "tags:nope"]);
+    expect(result.exitCode, result.stderr).equals(0);
+    expect(tableNames(result.stdout)).deep.equals([]);
+  });
+
+  for (const [label, args, message] of [
+    ["an invalid filter", ["--filter", "tags:daily-run"], "must be double-quoted"],
+    ["an empty filter", ["--filter", ""], "--filter needs a filter expression"],
+    [
+      "a repeated filter",
+      ["--filter", "tags:a", "--filter", "tags:b"],
+      "--filter can only be given once",
+    ],
+    [
+      "a filter combined with --tags",
+      ["--filter", "tags:a", "--tags", "b"],
+      "--filter cannot be combined with --tags",
+    ],
+  ] as Array<[string, string[], string]>) {
+    test(`--filter rejects ${label}`, async () => {
+      const projectDir = await setupSelectionProject();
+      const result = await compileJson(projectDir, args);
+      expect(result.exitCode).not.equals(0);
+      expect(result.stderr).contains(message);
+    });
+  }
+
   test("--include-deps without a selector is rejected", async () => {
     const projectDir = await setupSelectionProject();
     const result = await getProcessResult(

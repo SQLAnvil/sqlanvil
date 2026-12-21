@@ -17,6 +17,7 @@ import {
   artifactsOption,
   credentialsOption,
   credentialsPathWithEnvironment,
+  filterOption,
   includeDependentsOption,
   includeDepsOption,
   jsonOutputOption,
@@ -66,6 +67,7 @@ interface RunArgv extends ProjectConfigArgv {
   timeout: number | null;
   "execution-timeout": number | null;
   tags?: string[];
+  filter?: string;
   "job-labels"?: { [key: string]: string };
   "job-prefix"?: string;
   // Read but not declared on `run` (undefined at runtime today).
@@ -313,6 +315,7 @@ export const runCommand: ICommand = {
     timeoutOption,
     executionTimeoutOption,
     tagsOption,
+    filterOption,
     jobPrefixOption,
     bigqueryJobLabelsOption,
     artifactsOption,
@@ -440,6 +443,7 @@ export const runCommand: ICommand = {
         includeDependencies: argv[includeDepsOption.name],
         includeDependents: argv[includeDependentsOption.name],
         tags: argv[tagsOption.name],
+        filter: argv[filterOption.name],
         timeoutMillis: argv[executionTimeoutOption.name] || undefined,
       },
       dbadapter,

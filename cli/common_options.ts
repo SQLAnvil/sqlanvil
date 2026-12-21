@@ -9,6 +9,7 @@ import {
   resolveCredentials,
   resolveEnvironment,
 } from "sa/cli/api/commands/environments";
+import { parseFilter } from "sa/cli/api/commands/filter";
 import { ProjectConfigArgv, ProjectConfigOptions } from "sa/cli/project_config_options";
 import { actuallyResolve, assertPathExists } from "sa/cli/util";
 import { INamedOption, option, positionalOption } from "sa/cli/yargswrapper";
@@ -27,10 +28,11 @@ import { sqlanvil } from "sa/protos/ts";
 // string). Optional members marked `?` are either non-defaulted flags or — noted
 // inline — flags a handler reads without declaring (undefined at runtime today).
 
-/** The selection flags (`--actions`/`--tags` plus the include-* modifiers). */
+/** The selection flags (`--actions`/`--tags`/`--filter` plus the include-* modifiers). */
 interface SelectionArgv {
   actions?: string[];
   tags?: string[];
+  filter?: string;
   "include-deps"?: boolean;
   "include-dependents"?: boolean;
 }
@@ -82,22 +84,70 @@ export const tagsOption: INamedOption<yargs.Options, "tags"> = option("tags", {
   coerce: (rawTags: string[] | null) => rawTags.map((tags) => tags.split(",")).flat(),
 });
 
+export const filterOption: INamedOption<yargs.Options, "filter"> = option(
+  "filter",
+  {
+    describe:
+      "Select actions by tag with a subset of AIP-160 filtering, e.g. 'tags:a AND NOT tags:b'. " +
+      "OR binds tighter than AND, so use parentheses when mixing them. Cannot be combined with " +
+      "--actions or --tags.",
+    type: "string",
+  },
+  // Upstream #2492: a single, non-empty, parseable expression that isn't combined with the list
+  // selectors.
+  (argv: Pick<SelectionArgv, "filter" | "actions" | "tags">) => {
+    const value: unknown = argv[filterOption.name];
+    if (value === undefined) {
+      return;
+    }
+    if (Array.isArray(value)) {
+      throw new Error(
+        `--${filterOption.name} can only be given once; combine conditions with AND or OR.`,
+      );
+    }
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new Error(
+        `--${filterOption.name} needs a filter expression. A filter starting with "-" must be ` +
+          `written --${filterOption.name}=-tags:x.`,
+      );
+    }
+    const conflicting = [actionsOption, tagsOption].filter(
+      (selector) => argv[selector.name] !== undefined,
+    );
+    if (conflicting.length > 0) {
+      throw new Error(
+        `--${filterOption.name} cannot be combined with ` +
+          `${conflicting.map((selector) => `--${selector.name}`).join(" or ")}.`,
+      );
+    }
+    parseFilter(value);
+  },
+);
+
+// It would be nice to use yargs' "implies" to implement this, but it doesn't work for some reason.
+function requireSelection(
+  name: string,
+  argv: Pick<SelectionArgv, "actions" | "tags" | "filter">,
+  flagValue: unknown,
+) {
+  if (flagValue && !(argv.actions || argv.tags || argv.filter)) {
+    throw new Error(
+      `The --${name} flag should only be supplied along with --${actionsOption.name}, ` +
+        `--${tagsOption.name} or --${filterOption.name}.`,
+    );
+  }
+}
+
 export const includeDepsOption: INamedOption<yargs.Options, "include-deps"> = option(
   "include-deps",
   {
     describe:
-      "Also select everything the selected actions depend on, transitively. Requires --actions " +
-      "or --tags.",
+      "Also select everything the selected actions depend on, transitively. Requires " +
+      "--actions, --tags or --filter.",
     type: "boolean",
   },
-  // It would be nice to use yargs' "implies" to implement this, but it doesn't work for some reason.
-  (argv: Pick<SelectionArgv, "include-deps" | "actions" | "tags">) => {
-    if (argv[includeDepsOption.name] && !(argv[actionsOption.name] || argv[tagsOption.name])) {
-      throw new Error(
-        `The --${includeDepsOption.name} flag should only be supplied along with --${actionsOption.name} or --${tagsOption.name}.`,
-      );
-    }
-  },
+  (argv: Pick<SelectionArgv, "include-deps" | "actions" | "tags" | "filter">) =>
+    requireSelection(includeDepsOption.name, argv, argv[includeDepsOption.name]),
 );
 
 export const includeDependentsOption: INamedOption<yargs.Options, "include-dependents"> = option(
@@ -105,20 +155,11 @@ export const includeDependentsOption: INamedOption<yargs.Options, "include-depen
   {
     describe:
       "Also select everything downstream of the selected actions, transitively. Requires " +
-      "--actions or --tags.",
+      "--actions, --tags or --filter.",
     type: "boolean",
   },
-  // It would be nice to use yargs' "implies" to implement this, but it doesn't work for some reason.
-  (argv: Pick<SelectionArgv, "include-dependents" | "actions" | "tags">) => {
-    if (
-      argv[includeDependentsOption.name] &&
-      !(argv[actionsOption.name] || argv[tagsOption.name])
-    ) {
-      throw new Error(
-        `The --${includeDependentsOption.name} flag should only be supplied along with --${actionsOption.name} or --${tagsOption.name}.`,
-      );
-    }
-  },
+  (argv: Pick<SelectionArgv, "include-dependents" | "actions" | "tags" | "filter">) =>
+    requireSelection(includeDependentsOption.name, argv, argv[includeDependentsOption.name]),
 );
 
 export const credentialsOption: INamedOption<yargs.Options, "credentials"> = option(
