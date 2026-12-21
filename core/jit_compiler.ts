@@ -1,5 +1,6 @@
 import * as $protobuf from "protobufjs";
 
+import { toStandaloneUint8Array } from "sa/common/protos";
 import { JitAssertionResult } from "sa/core/actions/assertion";
 import { JitOperationResult } from "sa/core/actions/operation";
 import { JitTableResult } from "sa/core/actions/table";
@@ -113,7 +114,7 @@ export function jitCompile(
   rpcCallback: RpcCallback,
 ): Promise<sqlanvil.IJitCompilationResponse> {
   const rpcImpl: $protobuf.RPCImpl = (method, internalRequest, callback) => {
-    rpcCallback(method.name, internalRequest, callback);
+    rpcCallback(method.name, toStandaloneUint8Array(internalRequest), callback);
   };
   const dbAdapter = sqlanvil.DbAdapter.create(rpcImpl);
 
@@ -145,7 +146,7 @@ export function jitCompiler(rpcCallback: RpcCallback): IJitCompiler {
     compile: (request: Uint8Array) => {
       const requestMessage = sqlanvil.JitCompilationRequest.decode(request);
       return jitCompile(requestMessage, rpcCallback).then((response) =>
-        sqlanvil.JitCompilationResponse.encode(response).finish(),
+        toStandaloneUint8Array(sqlanvil.JitCompilationResponse.encode(response).finish()),
       );
     },
   };

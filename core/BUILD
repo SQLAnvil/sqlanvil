@@ -51,6 +51,7 @@ ts_library(
         "project_files.ts",
         "session.ts",
         "targets.ts",
+        "text_decoder_fallback.ts",
         "utils.ts",
         "workflow_settings.ts",
         ":version.ts",
@@ -97,6 +98,7 @@ ts_test_suite(
         "project_files_test.ts",
         "project_files_vm_test.ts",
         "targets_test.ts",
+        "text_decoder_fallback_test.ts",
         "utils_test.ts",
     ],
     data = [

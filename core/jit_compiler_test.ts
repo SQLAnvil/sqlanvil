@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import Long from "long";
 
-import { jitCompile } from "sa/core/jit_compiler";
+import { jitCompile, jitCompiler } from "sa/core/jit_compiler";
 import { sqlanvil } from "sa/protos/ts";
 import { suite, test } from "sa/testing";
 
@@ -18,6 +18,50 @@ suite("jit_compiler", () => {
     database: "db",
     schema: "schema",
     name: "name",
+  });
+
+  suite("jitCompiler", () => {
+    function isStandalone(bytes: Uint8Array): boolean {
+      return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
+    }
+
+    test("returns the encoded response as a standalone Uint8Array", async () => {
+      const request = sqlanvil.JitCompilationRequest.encode({
+        jitCode: `async (ctx) => "SELECT 1"`,
+        target,
+        compilationTargetType:
+          sqlanvil.JitCompilationTargetType.JIT_COMPILATION_TARGET_TYPE_OPERATION,
+      }).finish();
+
+      const response = await jitCompiler(rpcCallback).compile(request);
+
+      expect(isStandalone(response)).to.equal(true);
+      expect(sqlanvil.JitCompilationResponse.decode(response).operation.queries).to.deep.equal([
+        "SELECT 1",
+      ]);
+    });
+
+    test("passes RPC requests to the callback as standalone Uint8Arrays", async () => {
+      const rpcRequests: Uint8Array[] = [];
+      const request = sqlanvil.JitCompilationRequest.encode({
+        jitCode: `async (ctx) => {
+          await ctx.adapter.execute({ statement: "SELECT 1" });
+          return "SELECT 2";
+        }`,
+        target,
+        compilationTargetType:
+          sqlanvil.JitCompilationTargetType.JIT_COMPILATION_TARGET_TYPE_OPERATION,
+      }).finish();
+
+      await jitCompiler((method, rpcRequest, callback) => {
+        rpcRequests.push(rpcRequest);
+        callback(null, new Uint8Array());
+      }).compile(request);
+
+      expect(rpcRequests).to.have.lengthOf(1);
+      expect(isStandalone(rpcRequests[0])).to.equal(true);
+      expect(sqlanvil.ExecuteRequest.decode(rpcRequests[0]).statement).to.equal("SELECT 1");
+    });
   });
 
   suite("jitCompileOperation", () => {

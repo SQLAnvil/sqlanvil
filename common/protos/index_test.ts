@@ -1,5 +1,11 @@
 import { expect } from "chai";
-import { decode64, encode64, verifyObjectMatchesProto, VerifyProtoErrorBehaviour } from "./index";
+import {
+  decode64,
+  encode64,
+  toStandaloneUint8Array,
+  verifyObjectMatchesProto,
+  VerifyProtoErrorBehaviour,
+} from "./index";
 
 import { AnyValue, Structs } from "sa/common/protos/structs";
 import { google, sqlanvil } from "sa/protos/ts";
@@ -597,5 +603,32 @@ suite("verifyObjectMatchesProto repeated scalar fields", () => {
         VerifyProtoErrorBehaviour.SHOW_DOCS_LINK,
       ),
     ).to.throw(ReferenceError, /Invalid property value: tags: string\[\] expected/);
+  });
+});
+
+suite("toStandaloneUint8Array", () => {
+  test("returns the same array when it already spans its whole buffer", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    expect(toStandaloneUint8Array(bytes)).to.equal(bytes);
+  });
+
+  test("copies a view that starts inside a larger buffer", () => {
+    const view = new Uint8Array([0, 1, 2, 3, 4]).subarray(1, 4);
+
+    const standalone = toStandaloneUint8Array(view);
+
+    expect(Array.from(standalone)).to.deep.equal([1, 2, 3]);
+    expect(standalone.byteOffset).to.equal(0);
+    expect(standalone.buffer.byteLength).to.equal(3);
+  });
+
+  test("copies a view that starts at offset 0 of a larger buffer", () => {
+    const view = new Uint8Array([1, 2, 3, 4, 5]).subarray(0, 3);
+
+    const standalone = toStandaloneUint8Array(view);
+
+    expect(Array.from(standalone)).to.deep.equal([1, 2, 3]);
+    expect(standalone.buffer.byteLength).to.equal(3);
   });
 });

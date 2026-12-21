@@ -1,6 +1,7 @@
 import {
   decode64,
   encode64,
+  toStandaloneUint8Array,
   verifyObjectMatchesProto,
   VerifyProtoErrorBehaviour,
 } from "sa/common/protos";
@@ -88,7 +89,9 @@ export function main(coreExecutionRequest: Uint8Array | string): Uint8Array | st
     return encode64(sqlanvil.CoreExecutionResponse, coreExecutionResponse);
   }
 
-  return sqlanvil.CoreExecutionResponse.encode(coreExecutionResponse).finish();
+  return toStandaloneUint8Array(
+    sqlanvil.CoreExecutionResponse.encode(coreExecutionResponse).finish(),
+  );
 }
 
 // Every action type that accepts a `filename` in actions.yaml, paired with its
