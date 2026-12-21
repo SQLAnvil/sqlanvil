@@ -21,6 +21,7 @@ ts_test_suite(
     name = "tests",
     srcs = [
         "bigquery.spec.ts",
+        "table_type_changes.spec.ts",
     ],
     data = [
         "//test_credentials:bigquery.json",
@@ -31,6 +32,7 @@ ts_test_suite(
     deps = [
         ":utils",
         "//cli/api",
+        "//cli/api/utils",
         "//core",
         "//protos:ts",
         "//testing",

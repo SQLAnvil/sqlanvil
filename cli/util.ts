@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import untildify from "untildify";
 
+import { isReplaceableTableType, shortTypeLabel } from "sa/cli/api/commands/target_type";
 import { setsDatasetId } from "sa/cli/api/utils/query_transforms";
 import { interactiveQuestion, print, printError, printSuccess, printWarning } from "sa/cli/console";
 import { targetAsReadableString } from "sa/core/targets";
@@ -284,20 +285,20 @@ export function warnAboutSetDatasetIdWithoutLocation(
 export function formatDatasetWarehouseState(
   datasetType: string,
   tableMetadata?: sqlanvil.ITableMetadata,
+  materialized?: boolean,
 ): string {
   if (!tableMetadata) {
     return "(does not exist)";
   }
   const details: string[] = [];
-  const oldBaseType =
-    tableMetadata.type === sqlanvil.TableMetadata.Type.VIEW
-      ? "view"
-      : tableMetadata.type === sqlanvil.TableMetadata.Type.TABLE
-        ? "table"
-        : undefined;
-  const newBaseType = datasetType === "view" ? "view" : "table";
-  if (oldBaseType && oldBaseType !== newBaseType) {
-    details.push(`type: ${oldBaseType} -> ${newBaseType}`);
+  const existingType = tableMetadata.type ?? sqlanvil.TableMetadata.Type.UNKNOWN;
+  const oldTypeLabel = shortTypeLabel(existingType, tableMetadata.bigquery?.rawType);
+  const newTypeLabel =
+    datasetType === "view" ? (materialized ? "materialized view" : "view") : "table";
+  if (!isReplaceableTableType(existingType)) {
+    details.push(`type: ${oldTypeLabel}, not replaceable`);
+  } else if (oldTypeLabel !== newTypeLabel) {
+    details.push(`type: ${oldTypeLabel} -> ${newTypeLabel}`);
   }
   const lastUpdatedMillis = Number(tableMetadata.lastUpdatedMillis ?? 0);
   if (lastUpdatedMillis !== 0) {

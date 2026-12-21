@@ -167,6 +167,24 @@ export function createBigQueryClientProvider(
   };
 }
 
+/** Maps BigQuery REST API `Table.type` strings to `TableMetadata.Type`. */
+export function mapBigQueryTableType(rawType?: string): sqlanvil.TableMetadata.Type {
+  switch (rawType) {
+    case "TABLE":
+      return sqlanvil.TableMetadata.Type.TABLE;
+    case "VIEW":
+      return sqlanvil.TableMetadata.Type.VIEW;
+    case "MATERIALIZED_VIEW":
+      return sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW;
+    case "EXTERNAL":
+      return sqlanvil.TableMetadata.Type.EXTERNAL;
+    case "SNAPSHOT":
+      return sqlanvil.TableMetadata.Type.SNAPSHOT;
+    default:
+      return sqlanvil.TableMetadata.Type.UNKNOWN;
+  }
+}
+
 export class BigQueryDbAdapter implements IDbAdapter {
   private bigQueryCredentials: sqlanvil.IBigQuery;
   private pool: PromisePoolExecutor;
@@ -377,19 +395,17 @@ export class BigQueryDbAdapter implements IDbAdapter {
     }
 
     return sqlanvil.TableMetadata.create({
-      type:
-        metadata.type === "TABLE"
-          ? sqlanvil.TableMetadata.Type.TABLE
-          : metadata.type === "VIEW"
-            ? sqlanvil.TableMetadata.Type.VIEW
-            : sqlanvil.TableMetadata.Type.UNKNOWN,
+      type: mapBigQueryTableType(metadata.type),
       target,
-      fields: metadata.schema.fields?.map((field) => convertField(field)),
-      lastUpdatedMillis: Long.fromString(metadata.lastModifiedTime),
+      fields: metadata.schema?.fields?.map((field) => convertField(field)),
+      lastUpdatedMillis: metadata.lastModifiedTime
+        ? Long.fromString(metadata.lastModifiedTime)
+        : Long.ZERO,
       description: metadata.description,
       labels: metadata.labels,
       bigquery: {
         hasStreamingBuffer: !!metadata.streamingBuffer,
+        rawType: metadata.type || undefined,
       },
     });
   }

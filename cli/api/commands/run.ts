@@ -2,6 +2,7 @@ import EventEmitter from "events";
 
 import { substituteConnectionCredentials } from "sa/cli/api/commands/connection_credentials";
 import { runScript, ScriptRunArgs } from "sa/cli/api/commands/script_run";
+import { DELETE_TABLE_TASK_TYPE, prepareTarget } from "sa/cli/api/commands/target_type";
 import * as dbadapters from "sa/cli/api/dbadapters";
 import { IBigQueryExecutionOptions } from "sa/cli/api/dbadapters/bigquery";
 import { BigQueryExtractArgs, runBigQueryExtract } from "sa/cli/api/dbadapters/bigquery_extract";
@@ -123,6 +124,16 @@ function isWarehouseStatement(task: sqlanvil.IExecutionTask): boolean {
   return task.type === "statement" || task.type === "operation";
 }
 
+/**
+ * A query dry-run to validate an action's SELECT query. `skipPrimary` skips the task's own
+ * statement: in a dry run where a conflicting target type wasn't deleted, its DDL would fail.
+ */
+interface IDryRunValidation {
+  query: string;
+  skipPrimary?: boolean;
+  lineOffset: number;
+}
+
 /** A target dataset that doesn't exist yet. */
 interface IMissingSchema {
   // Unset if the action's target has no database and there's no default database, in which case
@@ -187,6 +198,8 @@ export class Runner {
   // writing to them, so that the dataset gets the location of the data that task reads. Other
   // warehouses create every missing schema up front (prepareAllSchemas).
   private readonly lazySchemaCreation: boolean;
+  // BigQuery checks each target's live object type right before its action runs (upstream #2585).
+  private readonly reconcilesTargetTypes: boolean;
   private missingSchemas = new Map<string, IMissingSchema>();
   private schemaCreations = new Map<string, Promise<void>>();
 
@@ -225,6 +238,7 @@ export class Runner {
     this.executionOptions = { projectDir: ".", ...executionOptions };
     this.lazySchemaCreation =
       (graph.projectConfig?.warehouse || "bigquery").toLowerCase() === "bigquery";
+    this.reconcilesTargetTypes = this.lazySchemaCreation;
     this.runResult = {
       actions: [],
       ...partiallyExecutedRunResult,
@@ -583,8 +597,38 @@ export class Runner {
     this.notifyListeners();
 
     await this.dbadapter.withClientLock(async (client) => {
-      // Start running tasks from the last executed task (if any), onwards.
-      for (const task of action.tasks.slice(actionResult.tasks.length)) {
+      let ready = true;
+      let dryRunTypeConflict = false;
+      // BigQuery: check the live object type right before the action runs, and delete a
+      // conflicting table, view or materialized view through the API (upstream #2585). Postgres
+      // and MySQL drop conflicting objects in their own SQL.
+      if (this.reconcilesTargetTypes) {
+        const prepareResult = await prepareTarget({
+          action,
+          actionResult,
+          dbadapter: this.dbadapter,
+          dryRun: this.executionOptions.bigquery?.dryRun,
+          plannedType: this.plannedTypeIfSqlDependsOnIt(action),
+          isStopped: () => this.stopped,
+          isCancelled: () => this.cancelled,
+          notifyListeners: () => this.notifyListeners(),
+        });
+        if (prepareResult.status === "failed") {
+          actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
+          ready = false;
+        } else if (prepareResult.status === "cancelled") {
+          actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
+          ready = false;
+        } else {
+          dryRunTypeConflict = prepareResult.dryRunTypeConflict;
+        }
+      }
+      // Results of API steps (e.g. delete_table) have no counterpart in action.tasks.
+      const sqlTasksDone = actionResult.tasks.filter(
+        (taskResult) => taskResult.type !== DELETE_TABLE_TASK_TYPE,
+      ).length;
+      // Start running tasks from the last executed SQL task (if any), onwards.
+      for (const task of ready ? action.tasks.slice(sqlTasksDone) : []) {
         if (
           actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
           !this.stopped &&
@@ -608,6 +652,7 @@ export class Runner {
             action,
             task,
             actionResult,
+            dryRunTypeConflict,
           );
           if (taskStatus === sqlanvil.TaskResult.ExecutionStatus.FAILED) {
             actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
@@ -665,6 +710,27 @@ export class Runner {
     actionResult.timing = timer.end();
     this.notifyListeners();
     return actionResult;
+  }
+
+  /**
+   * The type the target had when the action's SQL was built, if that SQL depends on it: only AoT
+   * incremental actions choose different SQL (DML vs CREATE OR REPLACE) based on whether a TABLE
+   * existed when build() ran.
+   */
+  private plannedTypeIfSqlDependsOnIt(
+    action: sqlanvil.IExecutionAction,
+  ): sqlanvil.TableMetadata.Type | undefined {
+    if (action.type !== "table" || action.tableType !== "incremental" || action.jitCode) {
+      return undefined;
+    }
+    // When both fullRefresh and overrideProtected are enabled, the SQL is CREATE OR REPLACE TABLE
+    // regardless of prior warehouse state or `protected`. When only fullRefresh is set, stay
+    // conservative: ExecutionAction does not carry `protected`, so a protected table may still
+    // have DML SQL.
+    if (this.graph.runConfig?.fullRefresh && this.graph.runConfig?.overrideProtected) {
+      return undefined;
+    }
+    return this.warehouseStateByTarget.get(targetStringifier.stringify(action.target))?.type;
   }
 
   private getBigQueryExecutionOptions(
@@ -732,11 +798,23 @@ export class Runner {
     action: sqlanvil.IExecutionAction,
     task: sqlanvil.IExecutionTask,
     actionResult: sqlanvil.IActionResult,
+    dryRunTypeConflict = false,
   ): Promise<sqlanvil.TaskResult.ExecutionStatus> {
     const options = { bigquery: this.getBigQueryExecutionOptions(action) };
     const missingSchema = this.missingSchemaToCreate(action, task);
     if (!missingSchema) {
-      return this.executeTask(client, task, actionResult, options, action);
+      const validationQuery = dryRunTypeConflict
+        ? this.dryRunValidationQueryFor(action)
+        : undefined;
+      return this.executeTask(
+        client,
+        task,
+        actionResult,
+        options,
+        action,
+        undefined,
+        validationQuery ? { query: validationQuery, skipPrimary: true, lineOffset: 0 } : undefined,
+      );
     }
     const statement = wrapWithCreateSchemaIfNotExists(
       missingSchema.database,
@@ -746,6 +824,7 @@ export class Runner {
     // Dry runs don't create the dataset, so there's no rate limit to protect, and nothing to wait
     // for: every task writing to the dataset is wrapped.
     if (this.executionOptions.bigquery?.dryRun) {
+      const validationQuery = this.dryRunValidationQueryFor(action);
       return this.executeTask(
         client,
         task,
@@ -753,7 +832,13 @@ export class Runner {
         options,
         action,
         statement,
-        this.executionOptions.dryRunValidationQueries?.get(dryRunValidationQueryKey(action.target)),
+        validationQuery
+          ? {
+              query: validationQuery,
+              skipPrimary: dryRunTypeConflict,
+              lineOffset: CREATE_SCHEMA_WRAPPER_LINE_OFFSET,
+            }
+          : undefined,
       );
     }
 
@@ -774,13 +859,21 @@ export class Runner {
     }
   }
 
+  private dryRunValidationQueryFor(action: sqlanvil.IExecutionAction): string | undefined {
+    return this.executionOptions.dryRunValidationQueries?.get(
+      dryRunValidationQueryKey(action.target),
+    );
+  }
+
   /**
    * Executes the given task. If set, `statementOverride` is executed instead of the task's
    * statement. Whichever runs is reported as the task's compiled SQL.
    *
-   * If `dryRunValidationQuery` is also set (in dry runs, for tasks wrapped in a script creating a
-   * missing dataset, which BigQuery only syntax-checks), it is dry-run right after to fully check
-   * the action's SELECT query within the same task timing, metadata, and status update.
+   * If `dryRunValidation` is also set (in dry runs, either for tasks wrapped in a script creating a
+   * missing dataset, which BigQuery only syntax-checks, or with `skipPrimary` when a conflicting
+   * target type was intentionally not deleted), `dryRunValidation.query` is dry-run to validate
+   * the action's SELECT query within the same task timing, metadata, and status update, while
+   * `compiledSql` stays the action's real statement.
    */
   private async executeTask(
     client: dbadapters.IDbClient,
@@ -789,7 +882,7 @@ export class Runner {
     options: { bigquery?: sqlanvil.IBigQueryOptions & IBigQueryExecutionOptions },
     action?: sqlanvil.IExecutionAction,
     statementOverride?: string,
-    dryRunValidationQuery?: string,
+    dryRunValidation?: IDryRunValidation,
   ): Promise<sqlanvil.TaskResult.ExecutionStatus> {
     const timer = Timer.start();
     const taskResult: sqlanvil.ITaskResult = {
@@ -932,20 +1025,26 @@ export class Runner {
               this.executionOptions.connectionCredentials,
             )
           : sqlToExecute;
-        const { rows, metadata } = await retry(
-          () =>
-            client.execute(statement, {
-              onCancel: (handleCancel) => this.eEmitter.on(CANCEL_EVENT, handleCancel),
-              rowLimit: 1,
-              bigquery: options.bigquery,
-            }),
-          task.type === "operation" ? 1 : options.bigquery.actionRetryLimit + 1 || 1,
-        );
-        if (dryRunValidationQuery) {
+        let rows: any[] = [];
+        let metadata: sqlanvil.IExecutionMetadata | undefined;
+        if (!dryRunValidation?.skipPrimary) {
+          const primaryResult = await retry(
+            () =>
+              client.execute(statement, {
+                onCancel: (handleCancel) => this.eEmitter.on(CANCEL_EVENT, handleCancel),
+                rowLimit: 1,
+                bigquery: options.bigquery,
+              }),
+            task.type === "operation" ? 1 : options.bigquery.actionRetryLimit + 1 || 1,
+          );
+          rows = primaryResult.rows;
+          metadata = primaryResult.metadata;
+        }
+        if (dryRunValidation) {
           errorFromValidationQuery = true;
           const validationResult = await retry(
             () =>
-              client.execute(dryRunValidationQuery, {
+              client.execute(dryRunValidation.query, {
                 onCancel: (handleCancel) => this.eEmitter.on(CANCEL_EVENT, handleCancel),
                 rowLimit: 1,
                 bigquery: options.bigquery,
@@ -969,17 +1068,19 @@ export class Runner {
         taskResult.status = this.cancelled
           ? sqlanvil.TaskResult.ExecutionStatus.CANCELLED
           : sqlanvil.TaskResult.ExecutionStatus.FAILED;
-        // The validation query has the same lines as the task's statement, shifted by the lines
-        // the wrapper adds, except for the `create or replace … as ` prefix before the start of
-        // the query. Map positions in its error to the compiled SQL shown.
-        const message = errorFromValidationQuery
-          ? mapErrorPositions(
-              e.message,
-              dryRunValidationQuery,
-              statementOverride ?? task.statement,
-              CREATE_SCHEMA_WRAPPER_LINE_OFFSET,
-            )
-          : e.message;
+        // The validation query has the same lines as the task's statement, shifted by
+        // `dryRunValidation.lineOffset` (0 when unwrapped, or the lines the `create schema` wrapper
+        // adds), except for the `create or replace … as ` prefix before the start of the query.
+        // Map positions in its error to the compiled SQL shown.
+        const message =
+          errorFromValidationQuery && dryRunValidation
+            ? mapErrorPositions(
+                e.message,
+                dryRunValidation.query,
+                statementOverride ?? task.statement,
+                dryRunValidation.lineOffset,
+              )
+            : e.message;
         taskResult.errorMessage = `${this.graph.projectConfig?.warehouse} error: ${message}`;
         if (e.metadata?.bigquery?.jobId) {
           taskResult.metadata = {

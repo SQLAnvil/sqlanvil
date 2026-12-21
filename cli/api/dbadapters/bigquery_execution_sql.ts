@@ -47,6 +47,13 @@ export class BigQueryExecutionSql implements IExecutionSql {
         return "table";
       case sqlanvil.TableMetadata.Type.VIEW:
         return "view";
+      // The state now reports these BigQuery types (upstream #2585), so dropIfExists() names them.
+      case sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW:
+        return "materialized view";
+      case sqlanvil.TableMetadata.Type.EXTERNAL:
+        return "external table";
+      case sqlanvil.TableMetadata.Type.SNAPSHOT:
+        return "snapshot table";
       default:
         throw new Error(`Unexpected table type: ${type}`);
     }
@@ -68,17 +75,6 @@ from ${source}`;
     return columns ? dml : `EXECUTE IMMEDIATE ("""${dml}""");`;
   }
 
-  public oppositeTableType(type: sqlanvil.TableMetadata.Type) {
-    switch (type) {
-      case sqlanvil.TableMetadata.Type.TABLE:
-        return sqlanvil.TableMetadata.Type.VIEW;
-      case sqlanvil.TableMetadata.Type.VIEW:
-        return sqlanvil.TableMetadata.Type.TABLE;
-      default:
-        throw new Error(`Unexpected table type: ${type}`);
-    }
-  }
-
   public where(query: string, where: string) {
     return where
       ? `
@@ -95,8 +91,10 @@ from ${source}`;
     return (
       // A protected table is appended to even on a full refresh, unless --override-protected.
       (!runConfig.fullRefresh || (table.protected && !runConfig.overrideProtected)) &&
-      tableMetadata &&
-      tableMetadata.type !== sqlanvil.TableMetadata.Type.VIEW
+      // Only an existing TABLE is written to incrementally: the runner deletes a view or
+      // materialized view in the way before the action runs (upstream #2585).
+      !!tableMetadata &&
+      tableMetadata.type === sqlanvil.TableMetadata.Type.TABLE
     );
   }
 
@@ -150,7 +148,7 @@ from ${source}`;
     const tasks =
       table.enumType === sqlanvil.TableType.INCREMENTAL
         ? this.buildIncrementalTasks(table, runConfig, preOpTasks, postOpTasks, tableMetadata)
-        : this.buildNonIncrementalTasks(table, preOpTasks, postOpTasks, tableMetadata);
+        : this.buildNonIncrementalTasks(table, preOpTasks, postOpTasks);
     return tasks.concatenate();
   }
 
@@ -158,18 +156,11 @@ from ${source}`;
     table: sqlanvil.ITable,
     preOpTasks: Task[],
     postOpTasks: Task[],
-    tableMetadata?: sqlanvil.ITableMetadata,
   ): Tasks {
     const tasks = new Tasks();
 
     preOpTasks.forEach((statement) => tasks.add(statement));
 
-    const baseTableType = this.baseTableType(table.enumType);
-    if (tableMetadata && tableMetadata.type !== baseTableType) {
-      tasks.add(
-        Task.statement(this.dropIfExists(table.target, this.oppositeTableType(baseTableType))),
-      );
-    }
     tasks.add(Task.statement(this.createOrReplace(table)));
     postOpTasks.forEach((statement) => tasks.add(statement));
 
@@ -200,13 +191,6 @@ from ${source}`;
 
     if (!usesSchemaChangeScript) {
       preOpTasks.forEach((statement) => tasks.add(statement));
-    }
-
-    const baseTableType = this.baseTableType(table.enumType);
-    if (tableMetadata && tableMetadata.type !== baseTableType) {
-      tasks.add(
-        Task.statement(this.dropIfExists(table.target, this.oppositeTableType(baseTableType))),
-      );
     }
 
     if (!writesIncrementally) {

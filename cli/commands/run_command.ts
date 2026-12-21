@@ -101,11 +101,11 @@ const overrideProtectedOption = option(
   },
 );
 
-/** The stringified targets that already exist in the warehouse as something other than a view. */
-function getExistingNonViewTargets(executionGraph: sqlanvil.IExecutionGraph): Set<string> {
+/** The stringified targets that already exist in the warehouse as tables. */
+function getExistingTableTargets(executionGraph: sqlanvil.IExecutionGraph): Set<string> {
   return new Set(
     (executionGraph.warehouseState?.tables ?? [])
-      .filter((table) => table.target && table.type !== sqlanvil.TableMetadata.Type.VIEW)
+      .filter((table) => table.target && table.type === sqlanvil.TableMetadata.Type.TABLE)
       .map((table) => targetStringifier.stringify(table.target)),
   );
 }
@@ -127,7 +127,7 @@ export function warnAboutOverrideProtectedFullRefresh(
   executionGraph: sqlanvil.IExecutionGraph,
   compiledTables: sqlanvil.ITable[] = [],
 ) {
-  const existingTableTargets = getExistingNonViewTargets(executionGraph);
+  const existingTableTargets = getExistingTableTargets(executionGraph);
   const protectedTargets = getProtectedTargets(compiledTables);
   const affectedTables = (executionGraph.actions ?? [])
     .filter(
@@ -175,7 +175,7 @@ export function getIncrementallyUpdatedTargets(
     return new Set();
   }
 
-  const existingTableTargets = getExistingNonViewTargets(executionGraph);
+  const existingTableTargets = getExistingTableTargets(executionGraph);
   const protectedTargets = isFullRefresh ? getProtectedTargets(compiledTables) : undefined;
 
   const updatedTargets = new Set<string>();

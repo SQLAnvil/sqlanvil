@@ -311,9 +311,73 @@ suite("formatDatasetWarehouseState", () => {
 
   test("does not report a type change for a materialized view", () => {
     expect(
-      formatDatasetWarehouseState("view", {
-        type: sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
-      }),
+      formatDatasetWarehouseState(
+        "view",
+        {
+          type: sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+        },
+        true,
+      ),
     ).equals("(exists)");
+  });
+
+  test("handles materialized views and non-replaceable BigQuery object types", () => {
+    expect(
+      formatDatasetWarehouseState(
+        "view",
+        {
+          type: sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+          lastUpdatedMillis: timestampMillis,
+        },
+        true,
+      ),
+    ).equals("(last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState(
+        "view",
+        {
+          type: sqlanvil.TableMetadata.Type.VIEW,
+          lastUpdatedMillis: timestampMillis,
+        },
+        true,
+      ),
+    ).equals("(type: view -> materialized view, last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState("table", {
+        type: sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+        lastUpdatedMillis: timestampMillis,
+      }),
+    ).equals("(type: materialized view -> table, last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState("table", {
+        type: sqlanvil.TableMetadata.Type.EXTERNAL,
+        lastUpdatedMillis: timestampMillis,
+      }),
+    ).equals("(type: external table, not replaceable, last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState("view", {
+        type: sqlanvil.TableMetadata.Type.SNAPSHOT,
+        lastUpdatedMillis: timestampMillis,
+      }),
+    ).equals("(type: table snapshot, not replaceable, last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState("table", {
+        type: sqlanvil.TableMetadata.Type.UNKNOWN,
+        bigquery: { rawType: "FUTURE_TYPE" },
+        lastUpdatedMillis: timestampMillis,
+      }),
+    ).equals("(type: future_type, not replaceable, last modified: 2026-11-04 14:08:23 UTC)");
+
+    expect(
+      formatDatasetWarehouseState("table", {
+        type: sqlanvil.TableMetadata.Type.UNKNOWN,
+        lastUpdatedMillis: timestampMillis,
+      }),
+    ).equals("(type: unknown, not replaceable, last modified: 2026-11-04 14:08:23 UTC)");
   });
 });

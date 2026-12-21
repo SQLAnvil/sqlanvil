@@ -7,9 +7,8 @@ export async function state(
 ): Promise<sqlanvil.IWarehouseState> {
   const allTables = await Promise.all(targets.map(async (target) => dbadapter.table(target)));
 
-  // Filter out datasets that don't exist.
-  const tablesWithValues = allTables.filter((table) => {
-    return !!table && !!table.type;
-  });
+  // Filter out datasets that don't exist. Keep objects of any type (including UNKNOWN = 0), so
+  // that the runner can refuse to replace BigQuery objects it doesn't manage (upstream #2585).
+  const tablesWithValues = allTables.filter((table) => !!table);
   return { tables: tablesWithValues };
 }

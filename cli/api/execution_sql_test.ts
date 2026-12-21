@@ -1,6 +1,7 @@
 import { expect } from "chai";
 import * as fs from "fs-extra";
 
+import { BigQueryExecutionSql } from "sa/cli/api/dbadapters/bigquery_execution_sql";
 import { ExecutionSql } from "sa/cli/api/dbadapters/execution_sql";
 import { sqlanvil } from "sa/protos/ts";
 import { suite, test } from "sa/testing";
@@ -1528,4 +1529,151 @@ suite("ExecutionSql protected incremental tables", () => {
       expect(sql(true, { fullRefresh: false, overrideProtected: true })).to.equal(append);
     });
   }
+});
+
+suite("ExecutionSql table types and clean SQL (BigQuery)", () => {
+  const executionSql = new ExecutionSql(
+    {
+      defaultDatabase: "project-id",
+      defaultSchema: "dataset-id",
+    },
+    "3.0.0",
+  );
+  const target: sqlanvil.ITarget = {
+    database: "project-id",
+    schema: "dataset-id",
+    name: "my_model",
+  };
+  const allExistingTypes = [
+    sqlanvil.TableMetadata.Type.TABLE,
+    sqlanvil.TableMetadata.Type.VIEW,
+    sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+    sqlanvil.TableMetadata.Type.EXTERNAL,
+    sqlanvil.TableMetadata.Type.SNAPSHOT,
+    sqlanvil.TableMetadata.Type.UNKNOWN,
+  ];
+
+  test("emits no DROP or DECLARE/IF type-detection logic for table, view, or materialized view", () => {
+    const actions: sqlanvil.ITable[] = [
+      { target, type: "table", enumType: sqlanvil.TableType.TABLE, query: "select 1 as id" },
+      { target, type: "view", enumType: sqlanvil.TableType.VIEW, query: "select 1 as id" },
+      {
+        target,
+        type: "view",
+        enumType: sqlanvil.TableType.VIEW,
+        materialized: true,
+        query: "select 1 as id",
+      },
+      {
+        target,
+        type: "incremental",
+        enumType: sqlanvil.TableType.INCREMENTAL,
+        query: "select 1 as id",
+        incrementalQuery: "select 2 as id",
+      },
+    ];
+
+    for (const action of actions) {
+      for (const existingType of allExistingTypes) {
+        const sql = executionSql
+          .publishTasks(action, {}, { target, type: existingType, fields: [{ name: "id" }] })
+          .build()
+          .map((t) => t.statement)
+          .join("\n")
+          .toLowerCase();
+        expect(sql).to.not.include("drop ");
+        expect(sql).to.not.include("declare ");
+        expect(sql).to.not.include("information_schema");
+      }
+    }
+  });
+
+  test("dropIfExists names every BigQuery object type the state reports", () => {
+    const bigQueryExecutionSql = new BigQueryExecutionSql(
+      { defaultDatabase: "project-id", defaultSchema: "dataset-id" },
+      "3.0.0",
+    );
+    const cases: Array<[sqlanvil.TableMetadata.Type, string]> = [
+      [sqlanvil.TableMetadata.Type.TABLE, "drop table if exists"],
+      [sqlanvil.TableMetadata.Type.VIEW, "drop view if exists"],
+      [sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW, "drop materialized view if exists"],
+      [sqlanvil.TableMetadata.Type.EXTERNAL, "drop external table if exists"],
+      [sqlanvil.TableMetadata.Type.SNAPSHOT, "drop snapshot table if exists"],
+    ];
+    for (const [type, prefix] of cases) {
+      expect(bigQueryExecutionSql.dropIfExists(target, type)).equals(
+        `${prefix} \`project-id.dataset-id.my_model\``,
+      );
+    }
+  });
+
+  test("shouldWriteIncrementally is true only when existing object is a TABLE", () => {
+    const bigQueryExecutionSql = new BigQueryExecutionSql(
+      { defaultDatabase: "project-id", defaultSchema: "dataset-id" },
+      "3.0.0",
+    );
+    const incrementalTable: sqlanvil.ITable = {
+      target,
+      type: "incremental",
+      enumType: sqlanvil.TableType.INCREMENTAL,
+      query: "select 1 as id",
+      incrementalQuery: "select 2 as id",
+    };
+
+    expect(
+      bigQueryExecutionSql.shouldWriteIncrementally(
+        incrementalTable,
+        {},
+        { target, type: sqlanvil.TableMetadata.Type.TABLE },
+      ),
+    ).to.equal(true);
+
+    for (const nonTableType of [
+      sqlanvil.TableMetadata.Type.VIEW,
+      sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+      sqlanvil.TableMetadata.Type.EXTERNAL,
+      sqlanvil.TableMetadata.Type.SNAPSHOT,
+      sqlanvil.TableMetadata.Type.UNKNOWN,
+    ]) {
+      expect(
+        bigQueryExecutionSql.shouldWriteIncrementally(
+          incrementalTable,
+          {},
+          { target, type: nonTableType },
+        ),
+        `type ${sqlanvil.TableMetadata.Type[nonTableType]} should not write incrementally`,
+      ).to.equal(false);
+    }
+
+    expect(bigQueryExecutionSql.shouldWriteIncrementally(incrementalTable, {}, undefined)).to.equal(
+      false,
+    );
+  });
+
+  test("incremental action over existing MATERIALIZED_VIEW uses non-incremental preOps and CREATE OR REPLACE TABLE", () => {
+    const incrementalTable: sqlanvil.ITable = {
+      target,
+      type: "incremental",
+      enumType: sqlanvil.TableType.INCREMENTAL,
+      protected: true,
+      query: "select 1 as id",
+      incrementalQuery: "select 2 as id",
+      preOps: ["select 'full_pre'"],
+      incrementalPreOps: ["select 'inc_pre'"],
+      postOps: ["select 'full_post'"],
+      incrementalPostOps: ["select 'inc_post'"],
+    };
+
+    const sql = executionSql
+      .publishTasks(
+        incrementalTable,
+        { fullRefresh: false },
+        { target, type: sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW, fields: [{ name: "id" }] },
+      )
+      .build()[0].statement;
+
+    expect(sql).to.equal(
+      "select 'full_pre';\ncreate or replace table `project-id.dataset-id.my_model` as select 1 as id;\nselect 'full_post'",
+    );
+  });
 });

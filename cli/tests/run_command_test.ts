@@ -74,6 +74,27 @@ suite("getIncrementallyUpdatedTargets", () => {
     );
   });
 
+  test("excludes incremental tables whose target exists as anything but a table (upstream #2585)", () => {
+    const targetOf = (name: string): sqlanvil.ITarget => ({ database: "db", schema: "s", name });
+    const nonTableTypes = [
+      sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+      sqlanvil.TableMetadata.Type.EXTERNAL,
+      sqlanvil.TableMetadata.Type.SNAPSHOT,
+      sqlanvil.TableMetadata.Type.UNKNOWN,
+    ];
+    const updated = getIncrementallyUpdatedTargets(
+      {
+        actions: nonTableTypes.map((type) => incremental(targetOf(`inc_was_${type}`))),
+        warehouseState: {
+          tables: nonTableTypes.map((type) => ({ target: targetOf(`inc_was_${type}`), type })),
+        },
+      },
+      nonTableTypes.map((type) => ({ target: targetOf(`inc_was_${type}`), protected: true })),
+    );
+
+    expect(Array.from(updated)).deep.equals([]);
+  });
+
   test("only includes existing protected incremental tables on --full-refresh", () => {
     const updated = getIncrementallyUpdatedTargets(
       {
