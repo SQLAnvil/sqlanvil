@@ -189,7 +189,7 @@ export class Runner {
   private lastNotificationTimestampMillis = 0;
   private stopped = false;
   private cancelled = false;
-  private timeout: NodeJS.Timer;
+  private timeout: NodeJS.Timeout;
   private timedOut = false;
   private executionTask: Promise<sqlanvil.IRunResult>;
   private skipReason: string = "";
