@@ -326,9 +326,11 @@ export abstract class ActionBuilder<T> {
     const assertionPrefix = !!this.session.projectConfig.builtinAssertionNamePrefix
       ? `${this.session.projectConfig.builtinAssertionNamePrefix}_`
       : "";
+    // A parent without a dataset gets no dataset prefix, rather than "undefined_" (upstream #2608).
+    const targetSchemaPrefix = parentTarget.schema ? `${parentTarget.schema}_` : "";
     // The name embeds the dataset of the parent action, which can contain '.' when it comes from
     // `defaultDataset`. Action names cannot contain '.', so it is replaced with '_' (upstream #2488).
-    return `${assertionPrefix}${parentTarget.schema}_${parentTarget.name}_${suffix}`.replace(
+    return `${assertionPrefix}${targetSchemaPrefix}${parentTarget.name}_${suffix}`.replace(
       /\./g,
       "_",
     );

@@ -2020,6 +2020,9 @@ SELECT 1`,
 
     const defaultSettings = `defaultProject: my-project\ndefaultDataset: ds\ndefaultLocation: US\n`;
     const noDatasetSettings = `defaultProject: my-project\ndefaultLocation: US\n`;
+    const NO_DATASET_ERROR =
+      "Action targets must have a dataset (schema). Set defaultDataset in " +
+      "workflow_settings.yaml or dataset in the action config.";
 
     const allActionTypes = {
       "table.sqlx": `config { type: "table" }\nSELECT 1 AS id`,
@@ -2149,6 +2152,66 @@ SELECT 1`,
           fileName: `definitions/${file}`,
         })),
       );
+    });
+
+    [
+      {
+        label: "without builtinAssertionNamePrefix",
+        workflowSettings: noDatasetSettings,
+        expectedPrefix: "",
+      },
+      {
+        label: "with builtinAssertionNamePrefix",
+        workflowSettings: `${noDatasetSettings}builtinAssertionNamePrefix: builtin\n`,
+        expectedPrefix: "builtin_",
+      },
+    ].forEach(({ label, workflowSettings, expectedPrefix }) => {
+      test(`inline assertion names omit dataset prefix when no dataset is set (${label})`, () => {
+        const graph = compileWith(workflowSettings, {
+          "with_assertions.sqlx": `config { type: "table", assertions: { uniqueKey: ["id"], nonNull: ["id"] } }\nSELECT 1 AS id`,
+        });
+        // sqlanvil requires a dataset, so the table and both assertions fail compilation; their
+        // names still read without an "undefined_" dataset prefix.
+        expect(
+          graph.graphErrors.compilationErrors.map((error) => [
+            error.message,
+            error.actionTarget?.name,
+          ]),
+        ).to.have.deep.members(
+          [
+            "with_assertions",
+            `${expectedPrefix}with_assertions_assertions_uniqueKey_0`,
+            `${expectedPrefix}with_assertions_assertions_rowConditions`,
+          ].map((name) => [NO_DATASET_ERROR, name]),
+        );
+        expect(
+          graph.assertions.map((assertion) => ({
+            target: asPlainObject(assertion.target),
+            canonicalTarget: asPlainObject(assertion.canonicalTarget),
+          })),
+        ).deep.equals([
+          {
+            target: {
+              database: "my-project",
+              name: `${expectedPrefix}with_assertions_assertions_uniqueKey_0`,
+            },
+            canonicalTarget: {
+              database: "my-project",
+              name: `${expectedPrefix}with_assertions_assertions_uniqueKey_0`,
+            },
+          },
+          {
+            target: {
+              database: "my-project",
+              name: `${expectedPrefix}with_assertions_assertions_rowConditions`,
+            },
+            canonicalTarget: {
+              database: "my-project",
+              name: `${expectedPrefix}with_assertions_assertions_rowConditions`,
+            },
+          },
+        ]);
+      });
     });
 
     test("actions compile without errors when no project is set anywhere", () => {
