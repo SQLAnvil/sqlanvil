@@ -53,6 +53,7 @@ ts_test_suite(
     name = "tests",
     srcs = [
         "credentials_test.ts",
+        "fixtures_test.ts",
         "index_test.ts",
     ],
     deps = [
