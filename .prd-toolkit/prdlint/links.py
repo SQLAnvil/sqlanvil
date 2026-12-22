@@ -16,6 +16,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
@@ -55,9 +56,10 @@ class GitMissing(Exception):
 
 def _timeout() -> float:
     try:
-        return float(os.environ.get("PRD_LINKS_TIMEOUT") or 60)
+        limit = float(os.environ.get("PRD_LINKS_TIMEOUT") or 60)
     except ValueError:
         return 60.0
+    return limit if limit > 0 else 60.0  # 0, a negative or nan is not a number above 0 (AC-433.3)
 
 
 def _git(cwd: Path, *args: str, input: bytes | None = None) -> subprocess.CompletedProcess:
@@ -75,13 +77,37 @@ def _git(cwd: Path, *args: str, input: bytes | None = None) -> subprocess.Comple
     try:
         out, err = p.communicate(input, timeout=limit)
     except subprocess.TimeoutExpired:
-        try:  # the whole group: a transport helper or ssh holding the pipes would block the second communicate
-            os.killpg(p.pid, signal.SIGKILL) if hasattr(os, "killpg") else p.kill()
-        except (ProcessLookupError, PermissionError):
-            p.kill()
-        p.communicate()
+        _kill(p, limit)
         raise Unreachable(f"git {args[0]} timed out after {limit:g} s") from None
     return subprocess.CompletedProcess(["git", *args], p.returncode, out, err)
+
+
+def _kill(p: subprocess.Popen, limit: float) -> None:
+    """End a git call that ran past its limit: kill its process group and the process itself until it is reaped, then
+    close the pipes unread. A helper in a session of its own (out of the group's reach) may hold the pipes open, so
+    reading them to their end could last as long as the helper does; and a kill sent moments after the spawn does not
+    always end the process, so it is sent again. The wait is bounded by `limit`: past it the process is left, never
+    waited on."""
+    deadline = time.monotonic() + limit
+    while True:
+        if hasattr(os, "killpg"):
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        p.kill()  # a no-op once reaped
+        try:
+            p.wait(timeout=min(0.1, max(deadline - time.monotonic(), 0)))
+            break
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                break
+    for f in (p.stdin, p.stdout, p.stderr):
+        if f is not None:
+            try:
+                f.close()
+            except OSError:
+                pass
 
 
 def _out(cwd: Path, *args: str, input: bytes | None = None, why: str = "") -> bytes:

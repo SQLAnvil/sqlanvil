@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import model
 from .links import BadArgument, Refused, Side, open_side, parse_location, toplevel
-from .markdown import frontmatter
+from .markdown import frontmatter, strip_code
 from .rules.links import _VERSION
 
 HEADER = "| " + " | ".join(model._CS_HEADER) + " |"
@@ -24,6 +24,7 @@ NONE = "—"
 FIELDS = ("branch", "version", "ids", "state")
 _RECORD = re.compile(r"CS-(\d{3})\.md")
 _BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+_CHANGE_NO = re.compile(r"CH-[0-9]{3,}")  # AC-453.5: a format-2 member's change number
 _ID = re.compile(r"(?:UJ|FR|NFR)-\d+")
 _ENV = r"[A-Za-z0-9_.-]+"  # an environment name the table can hold: no `|`, `;`, blank or backtick
 _STATE = re.compile(rf"(?:proposed|approved|built|verified|live in {_ENV})")
@@ -114,6 +115,23 @@ def _later(up: model.Prd, slug_: str, a: str, b: str) -> str:
 
 
 # ---------------------------------------------------------------- new
+
+def _format_2(prd: model.Prd) -> bool:
+    from . import change  # imported here: change.py pulls in sqlglot, which the other commands need not load
+
+    return change.format_2(prd)
+
+
+def _claim_number(prd: model.Prd) -> int:
+    """AC-450.7 and AC-450.8: the number of the `CS` that `prd change ids claim <PRD> CS` claims on the ID ledger of a
+    format-2 PRD, dated today; a refused claim is this command's refusal, before any file is written."""
+    from . import change
+
+    try:
+        cid = change.claim(change.repo_root(prd.root), prd, ["CS"], today())[0]
+    except change.ChangeError as e:
+        raise Refused(str(e)) from None
+    return int(cid.split("-")[1])
 
 def _base_version(side: Side, working: str) -> str:
     """The member's `version:` on its default branch, where the change-set branch is cut: step 1 leaves the change's
@@ -211,16 +229,21 @@ def new(prd: model.Prd, title: str, members: list[str]) -> Path:
                 heapq.heappush(ready, d)
 
     folder = prd.root / model.CHANGES_DIR
-    taken = [int(m.group(1)) for p in (folder.iterdir() if folder.is_dir() else []) if (m := _RECORD.fullmatch(p.name))]
-    number = max(taken, default=0) + 1
-    if number > 999:
-        raise Refused("changes/ already holds CS-999; the record numbers have run out")
+    ledger = _format_2(prd)
+    if not ledger:
+        taken = [int(m.group(1)) for p in (folder.iterdir() if folder.is_dir() else []) if (m := _RECORD.fullmatch(p.name))]
+        number = max(taken, default=0) + 1
+        if number > 999:
+            raise Refused("changes/ already holds CS-999; the record numbers have run out")
+    for n in order:
+        if not _VERSION.fullmatch(found[n][2]):
+            raise Refused(f"{n} has no X.Y.Z version (found {found[n][2]!r})")
+    if ledger:
+        number = _claim_number(prd)
     cid = f"CS-{number:03d}"
     rows = []
     for i, n in enumerate(order, 1):
         member, cell, version = found[n]
-        if not _VERSION.fullmatch(version):
-            raise Refused(f"{n} has no X.Y.Z version (found {version!r})")
         ups = [u for u in order if (u, n) in need]
         waits = "; ".join(f"{u} {need[(u, n)]}" for u in ups) or NONE
         target = "verified"
@@ -256,13 +279,14 @@ def load(record: str | Path) -> tuple[Path, model.ChangeSet]:
         raise BadArgument(f"{record}: a record is <PRD>/{model.CHANGES_DIR}/CS-nnn.md")
     if not path.is_file():
         raise Refused(f"no record {record}")
-    cs = model._change_set(f"{model.CHANGES_DIR}/{path.name}", path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    cs = model._change_set(f"{model.CHANGES_DIR}/{path.name}", text)
     problems = list(cs.problems)
     for label, value in (("Started", cs.started), ("Status", cs.status)):
         if not value:
             problems.append((1, f"no {label}: line"))
     if cs.status and not model._CS_STATUS.match(cs.status):  # the parser leaves these to the change-sets rule
-        problems.append((1, f"status '{cs.status}' is outside the grammar"))
+        problems.append((_status_line(text), f"status '{cs.status}' is outside the grammar"))
     for r in cs.rows:
         for label, value in (("target", r.target), ("state", r.state)):
             if not model._CS_STATE.match(value):
@@ -273,6 +297,13 @@ def load(record: str | Path) -> tuple[Path, model.ChangeSet]:
         n, msg = problems[0]
         raise Refused(f"{record} is not a record this script wrote: line {n}: {msg}")
     return path, cs
+
+
+def _status_line(text: str) -> int:
+    """The line of the Status: line the parser read its value from (the last one outside code), else 1."""
+    lines, stripped = text.split("\n"), strip_code(text).split("\n")
+    found = [n for n, (orig, st) in enumerate(zip(lines, stripped), 1) if n > 1 and st.strip() and orig.startswith("Status:")]
+    return found[-1] if found else 1
 
 
 def _open(cs: model.ChangeSet) -> None:
@@ -338,6 +369,19 @@ def _env_order(path: Path, cs: model.ChangeSet, prd: str):
     return envs
 
 
+def _member(path: Path, cs: model.ChangeSet, prd: str) -> model.Prd:
+    """Member `prd`'s PRD, read from its working tree through the row's Location (relative to the starting
+    repository's root, where the record is)."""
+    try:
+        loc = parse_location(_row(cs, prd).location)
+    except BadArgument as e:
+        raise Refused(f"{cs.id} row {prd}: {e}") from None
+    if loc.url is not None:
+        raise Refused(f"{loc.raw.strip('`')} is not cloned on this machine")
+    with open_side(toplevel(path.parent.resolve()).resolve(), loc, expect=prd) as side:
+        return side.load(None)
+
+
 def set_fields(record: str | Path, prd: str, assignments: list[str]) -> Path:
     """Set Branch, Version, IDs or State of row `prd`; a State moves Status to running. A State needs an Approval line,
     whatever the Status, never goes back, never past the row's Target (R-F4), and never skips its Waits for."""
@@ -349,7 +393,7 @@ def set_fields(record: str | Path, prd: str, assignments: list[str]) -> Path:
             raise BadArgument(f"{a!r}: give {', '.join(f + '=<value>' for f in FIELDS)}")
         if key == "branch" and not (_BRANCH.fullmatch(value) and ".." not in value):
             raise BadArgument(f"branch {value!r}: must be a branch name without spaces")
-        if key == "version" and not _VERSION.fullmatch(value):
+        if key == "version" and not (_VERSION.fullmatch(value) or _CHANGE_NO.fullmatch(value)):
             raise BadArgument(f"version {value!r}: must be X.Y.Z")
         if key == "ids":
             ids = [] if value in ("", NONE, "-") else [x.strip() for x in value.split(",")]
@@ -363,6 +407,9 @@ def set_fields(record: str | Path, prd: str, assignments: list[str]) -> Path:
     path, cs = load(record)
     _open(cs)
     row = _row(cs, prd)
+    for key, value in parsed:  # AC-453.5: a change number names a format-2 member's change; on format 1 it is malformed
+        if key == "version" and _CHANGE_NO.fullmatch(value) and not _format_2(_member(path, cs, prd)):
+            raise BadArgument(f"version {value!r}: must be X.Y.Z")
     for key, value in parsed:
         if key == "branch":
             row.branch = value

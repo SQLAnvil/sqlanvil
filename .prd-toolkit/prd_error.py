@@ -21,6 +21,7 @@ for _module, _package in (("yaml", "pyyaml"), ("sqlglot", "sqlglot"), ("openapi_
     deps.require(_module, _package)
 
 from prdlint import deploy, errorreopen, errorreplay, errors, interface, model, registry, trace  # noqa: E402
+from prdlint.markdown import frontmatter  # noqa: E402
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -68,6 +69,9 @@ def _parser() -> argparse.ArgumentParser:
                    help="the address of a green forge CI run, for an environment or standard entry; with --version only")
     c.add_argument("--trace", action="store_true",
                    help="a fix proven by trace, the commit of a removal round, for a code bug; with --commit and --version only")
+    c.add_argument("--test-correction", dest="test_correction", action="store_true",
+                   help="a corrected test case proven by one run on the commit, which changes tests only, for an invalid "
+                        "requirement; with --t, --commit and --version only")
     c = cmd("url")
     c.add_argument("address", help="the entry's URL, or - to remove its URL: line")
     c = cmd("replay")
@@ -88,7 +92,7 @@ def _level(prd: model.Prd, tid: str) -> str:
 
 def _run(args: argparse.Namespace, prd: model.Prd, today: date) -> list[str]:
     if args.cmd == "new":
-        evidence = Path(args.evidence_file).read_text(encoding="utf-8").splitlines() if args.evidence_file else []
+        evidence = _evidence(args.evidence_file) if args.evidence_file else []
         touches = errors.parse_touches(args.touches)
         return [errors.new(prd, args.title, args.source, touches, evidence, today, args.url)]
     if args.cmd == "check":
@@ -104,6 +108,8 @@ def _run(args: argparse.Namespace, prd: model.Prd, today: date) -> list[str]:
         errors.confirm(prd, args.eid, args.reply, today, args.cls)
     elif args.cmd == "url":
         errors.set_url(prd, args.eid, args.address)
+    elif args.test_correction:  # FR-508: correction_refusals has passed
+        errorreplay.write_correction(prd, args.eid, args.t, _level(prd, args.t), args.version, args.commit)
     elif args.trace:  # FR-322: trace_refusals has passed
         errorreplay.write_trace(prd, args.eid, args.commit, args.version)
     elif args.red_run is not None:  # FR-080: red_run_refusals has passed
@@ -111,10 +117,21 @@ def _run(args: argparse.Namespace, prd: model.Prd, today: date) -> list[str]:
     elif args.ci_run is not None:  # FR-081: _ci_run_usage has passed
         errors.resolve_ci_run(prd, args.eid, args.ci_run, args.version)
     else:
+        if args.not_a_defect is None:  # AC-347.3: the usage errors before the T-id's test case is looked up (E-122)
+            errors.resolve_usage(t=args.t, version=args.version or "", commit=args.commit, run=args.run,
+                                 fmt2=errors._format_2(prd))
         level = _level(prd, args.t) if args.t and not args.run and args.not_a_defect is None else None
         errors.resolve(prd, args.eid, t=args.t, level=level, version=args.version or "", commit=args.commit,
                        run=args.run, not_a_defect=args.not_a_defect)
     return [f"{args.eid} {errors.summary(model.load(prd.root).errors_ledger[args.eid])}"]
+
+
+def _evidence(path: str) -> list[str]:
+    """AC-343.8: the `--evidence-file` lines; a file that cannot be read as UTF-8 text is a usage error (E-124)."""
+    try:
+        return Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):  # missing, a folder, unopenable, not UTF-8 (UnicodeDecodeError), or a NUL in the path
+        raise ValueError(f"--evidence-file {path}: cannot be read") from None
 
 
 class LintRefused(deploy.Refused):
@@ -195,46 +212,74 @@ def _red_run_usage(args: argparse.Namespace) -> str | None:
 CI_RUN_FLAGS = "--ci-run takes --version, and no --t, --commit, --run, --red-run, --level or --not-a-defect"
 
 
-def _ci_run_usage(args: argparse.Namespace) -> str | None:
-    """AC-081.7: the flags `resolve --ci-run` takes, then its address's form, then its version's."""
+def _ci_run_usage(args: argparse.Namespace, fmt2: bool = False) -> str | None:
+    """AC-081.7: the flags `resolve --ci-run` takes, then its address's form, then its version's (AC-518.2)."""
     if args.version is None or any(v is not None for v in (args.t, args.commit, args.run, args.red_run, args.level,
                                                            args.not_a_defect)):
         return CI_RUN_FLAGS
     if not errors.CI_URL.fullmatch(args.ci_run):
         return f"--ci-run must start with http:// or https:// and hold no white space; got '{args.ci_run}'"
-    if not errors.CI_VERSION.fullmatch(args.version):
-        return f"version must be X.Y.Z; got '{args.version}'"
-    return None
+    return errors.version_usage(args.version, fmt2, errors.CI_VERSION, f"'{args.version}'")
 
 
 TRACE_FLAGS = "--trace takes --commit and --version, and no --t, --run, --red-run, --level, --ci-run or --not-a-defect"
 
 
-def _trace_usage(args: argparse.Namespace) -> str | None:
-    """AC-322.2: the flags `resolve --trace` takes, then its commit's form, then its version's."""
+def _trace_usage(args: argparse.Namespace, fmt2: bool = False) -> str | None:
+    """AC-322.2: the flags `resolve --trace` takes, then its commit's form, then its version's (AC-518.2)."""
     if args.commit is None or args.version is None or any(
             v is not None for v in (args.t, args.run, args.red_run, args.level, args.ci_run, args.not_a_defect)):
         return TRACE_FLAGS
     if not errors._COMMIT.fullmatch(args.commit):
         return f"commit must be 7 to 40 lowercase hex digits; got '{args.commit}'"
-    if not errors.CI_VERSION.fullmatch(args.version):
-        return f"version must be X.Y.Z; got '{args.version}'"
-    return None
+    return errors.version_usage(args.version, fmt2, errors.CI_VERSION, f"'{args.version}'")
 
 
-def _resolve_usage(args: argparse.Namespace) -> str | None:
+TEST_CORRECTION_FLAGS = ("--test-correction takes --t, --commit and --version, and no --run, --red-run, --level, "
+                         "--ci-run, --trace or --not-a-defect")
+
+
+def _test_correction_usage(args: argparse.Namespace, fmt2: bool = False) -> str | None:
+    """AC-508.2: the flags `resolve --test-correction` takes, then its T-id's form, its commit's, then its version's
+    (AC-518.2)."""
+    if args.t is None or args.commit is None or args.version is None or args.trace or any(
+            v is not None for v in (args.run, args.red_run, args.level, args.ci_run, args.not_a_defect)):
+        return TEST_CORRECTION_FLAGS
+    if not errors._TID.fullmatch(args.t):
+        return f"not a T-id: '{args.t}'"
+    if not errors._COMMIT.fullmatch(args.commit):
+        return f"commit must be 7 to 40 lowercase hex digits; got '{args.commit}'"
+    return errors.version_usage(args.version, fmt2, errors.CI_VERSION, f"'{args.version}'")
+
+
+def _resolve_usage(args: argparse.Namespace, fmt2: bool = False) -> str | None:
     """A `resolve` usage error: AC-080.2's flag mix first, then, with --ci-run, AC-081.7, then, with --trace, AC-322.2,
-    else AC-080.3."""
+    then, with --test-correction, AC-508.2, else AC-080.3; `fmt2` a format-2 PRD, whose version may be a change number
+    (AC-518.2)."""
     usage = _red_run_usage(args)
     if usage == RED_RUN_FLAGS:
         return usage
     if args.ci_run is not None:
-        ci = _ci_run_usage(args)
-        if ci or not args.trace:
+        ci = _ci_run_usage(args, fmt2)
+        if ci or not (args.trace or args.test_correction):
             return ci
     if args.trace:
-        return _trace_usage(args)
+        traced = _trace_usage(args, fmt2)
+        if traced or not args.test_correction:
+            return traced
+    if args.test_correction:
+        return _test_correction_usage(args, fmt2)
     return usage
+
+
+def _format_2_dir(prd_dir: str) -> bool:
+    """AC-518.2: is the folder a format-2 PRD? Read from its prd.md before the PRD is loaded, since a usage error comes
+    first; a folder with no prd.md it can read is not."""
+    try:
+        text = (Path(prd_dir) / "prd.md").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return frontmatter(text)[0].get("format") == "2"
 
 
 def _replay(argv: list[str]) -> int:
@@ -287,7 +332,7 @@ def main(argv: list[str], today: date | None = None) -> int:
     except SystemExit as e:
         return 0 if e.code in (0, None) else 2
     if args.cmd == "resolve":
-        usage = _resolve_usage(args)
+        usage = _resolve_usage(args, _format_2_dir(args.prd_dir))
         if usage:
             print(f"prd_error: {usage}", file=sys.stderr)
             return 2
@@ -304,9 +349,16 @@ def main(argv: list[str], today: date | None = None) -> int:
             refusals = errorreplay.trace_refusals(prd, model.repo_root(prd.root), args.eid, args.commit, args.version)
             if refusals:
                 raise deploy.Refused(refusals)
+        if args.cmd == "resolve" and args.test_correction:  # FR-508: refuse, or replay, before the guarded write
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            refusals = errorreplay.correction_refusals(prd, model.repo_root(prd.root), args.eid, args.t, args.commit,
+                                                       args.version)
+            if refusals:
+                raise deploy.Refused(refusals)
         out = _run(args, prd, today) if args.cmd in ("check", "list") else _guarded_write(args, prd, today)
     except KeyboardInterrupt:
-        if args.cmd == "resolve" and (args.red_run is not None or args.trace):  # FR-079: its replay's clones are gone
+        # FR-079: its replay's clones are gone
+        if args.cmd == "resolve" and (args.red_run is not None or args.trace or args.test_correction):
             return 130
         raise
     except (model.NotAPrd, ValueError, trace.BadRange) as e:

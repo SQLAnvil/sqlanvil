@@ -83,6 +83,7 @@ def _source_files(scripts: Path, templates: Path) -> dict[str, Path]:
     files[f"{BLOCK_TEMPLATE_DIR}/{BLOCK_TEMPLATE}"] = templates.parent / BLOCK_TEMPLATE  # prd_block.py reads it from the copy
     for readme in ("readme-prd.md", "readme-prds.md"):  # the README blocks' templates, read the same way
         files[f"{BLOCK_TEMPLATE_DIR}/{readme}"] = templates.parent / readme
+    files[f"{BLOCK_TEMPLATE_DIR}/ledger-readme.md"] = templates.parent / "ledger-readme.md"  # prd_change.py's claim reads it (AC-098.1)
     files[CONFIRM_PAGE] = templates.parent / CONFIRM_PAGE
     files[CONFIRM_PANEL] = templates.parent / CONFIRM_PANEL  # form.html includes it
     files[INBOX_PAGE] = templates.parent / INBOX_PAGE  # and so does the inbox page
@@ -570,7 +571,7 @@ def _dedupe(jobs: list[CiJob]) -> list[CiJob]:
 
 
 def ci_jobs(prd, prd_rel: str) -> list[CiJob]:
-    """The merge-gate jobs for a PRD: lint, trace, one per enforced standards row, one per build-gate level."""
+    """The merge-gate jobs for a PRD: lint, trace, check on a format-2 PRD, one per enforced standards row, one per build-gate level."""
     from .model import gate_of
     from .rules.registries import standards_rows
 
@@ -579,6 +580,8 @@ def ci_jobs(prd, prd_rel: str) -> list[CiJob]:
            CiJob("prd-trace", [f"sh {VENDOR_DIR}/prd trace {q} --range {RANGE}"], full_history=True)]
     if prd.links is not None:
         out[0].script.append(f"sh {VENDOR_DIR}/prd links check --ci {q}")
+    if prd.frontmatter.get("format") == "2":  # a format-2 PRD: prd-check directly after prd-trace (AC-114.4)
+        out.append(CiJob("prd-check", [f"sh {VENDOR_DIR}/prd change check {q} {RANGE}"], full_history=True))
     n = 0
     for row in standards_rows(prd):
         if row.decision == "enforced" and row.command:

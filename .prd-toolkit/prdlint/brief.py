@@ -28,6 +28,7 @@ MAX_ROWS = 20
 
 _CS = re.compile(r"CS-\d{3}")
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
+CHANGE_NO = re.compile(r"CH-\d{3,}")  # a format-2 member's change number (AC-354.8)
 _FIG_ID = re.compile(r"F\d+")
 _FIG_REF = re.compile(r"\{\{(F\d+)\}\}")
 _SLUG = r"[a-z][a-z0-9-]*"
@@ -687,7 +688,9 @@ def _front_matter(c: _Ctx) -> list[Finding]:
 
 
 def made_from_ok(value) -> bool:
-    return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str) and _VERSION.fullmatch(v)
+    """A mapping from a name to a version X.Y.Z, or to a format-2 member's change number CH-nnn (AC-354.8)."""
+    return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str)
+                                           and (_VERSION.fullmatch(v) or CHANGE_NO.fullmatch(v))
                                            for k, v in value.items())
 
 
@@ -787,12 +790,24 @@ def _figures(c: _Ctx) -> list[Finding]:
             out.append(_f(b, line, R, f"figure {fid}: missing as-of"))
         elif not iso_datetime(as_of):
             out.append(_f(b, line, R, f"figure {fid}: as-of '{as_of}' is not an ISO 8601 date and time"))
+    in_svg: dict[tuple[int, str], int] = {}  # (line, F<n>) -> its references inside an SVG as the page gets it
+    for first, head, text in page_parts(b):
+        if head == ANSWERS:
+            continue
+        for s in svgs(text, first):
+            for m in _FIG_REF.finditer(s.text):
+                n = s.line + s.text.count("\n", 0, m.start())
+                in_svg[(n, m.group(1))] = in_svg.get((n, m.group(1)), 0) + 1
+                out.append(_f(b, n, R, f"{{{{{m.group(1)}}}}} is inside an SVG; put it outside the SVG"))
     known = figure_ids(b)
     secs = section_of(b)
     for n, t in body_lines(b):
         if secs.get(n) == ANSWERS or t.rstrip() == ANSWERS:
             continue
         for m in _FIG_REF.finditer(t):
+            if in_svg.get((n, m.group(1)), 0) > 0:
+                in_svg[(n, m.group(1))] -= 1  # AC-356.6's finding takes this reference's place
+                continue
             if m.group(1) not in known:
                 out.append(_f(b, n, R, f"{{{{{m.group(1)}}}}} names no figure"))
     return out

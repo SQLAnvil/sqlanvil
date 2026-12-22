@@ -62,12 +62,18 @@ def branch_of(root: Path) -> str:
     return _git(root, "branch", "--show-current").strip() or "HEAD"
 
 
-def _last_row(prd: Prd):
-    from .change import _table_of
+def _last_row(prd: Prd) -> tuple[str, str, str] | None:
+    """(version, change, title) of the last §14 row: on a format-2 PRD the cells its header row names, the title the
+    Change no. (E-199); on a format-1 PRD the fixed Version | Date | Change | IDs, the title the version."""
+    from .change import CHANGE_NO, _table_of, cell_at, format_2, log_columns
 
-    text = prd.docs.get("prd.md", "")
-    table = _table_of(text, 14)
-    return table.rows[-1] if table and table.rows else None
+    table = _table_of(prd.docs.get("prd.md", ""), 14)
+    if not table or not table.rows:
+        return None
+    fmt2 = format_2(prd)
+    cols, cells = log_columns(table.header, fmt2), table.rows[-1].cells
+    version = cell_at(cells, cols["Version"])
+    return version, cell_at(cells, cols["Change"]), cell_at(cells, cols[CHANGE_NO]) if fmt2 else version
 
 
 # the verdict keys `list` reads or a client may, with the type each must have; `touches` and `dry_run` are required;
@@ -148,13 +154,13 @@ def approval_gate(prd_root: Path, branch: str, path: str | None = None) -> Gate 
     if verdict["digest"] != digest(prd_root, prd):
         return None
     last = _last_row(prd)
-    if last is None or len(last.cells) < 3 or not last.cells[2].endswith(PENDING):
+    if last is None or not last[1].endswith(PENDING):
         return None
-    slug, version = prd.frontmatter.get("prd", Path(prd_root).name), last.cells[0]
+    slug, version = prd.frontmatter.get("prd", Path(prd_root).name), last[2]
     record = verdict["dry_run"].get("record")
     touches = [str(t) for t in verdict["touches"]]
     evidence = ([record] if record else []) + ([f"touches: {', '.join(touches)}"] if touches else [])
-    restate = verdict.get("restate") or last.cells[2][:-len(PENDING)]
+    restate = verdict.get("restate") or last[1][:-len(PENDING)]
     gate = Gate(f"approval:{branch}", "approval", f"Approve {slug} {version}", f"{restate} Approve it, or send it back with changes?",
                 evidence[:MAX_EVIDENCE], ["approve", "changes"], REVIEW_FILE, path=path)
     return cardcontext.attach(prd, gate, touches)  # its areas come from its own worktree's PRD
@@ -728,8 +734,8 @@ def _wait(root: Path, wt: Path, gate_id: str, started: str, begun: float, timeou
     def pending():
         try:
             return any(g.id == gate_id for g in list_gates(model.load(root), wt))
-        except Exception:
-            return False
+        except Exception:  # AC-539.4: a folder that cannot be read at this look counts as pending; a later look decides
+            return True
 
     def gone():
         """The gate left the list: an owner still at work holds the marker until its log line is written; GRACE then

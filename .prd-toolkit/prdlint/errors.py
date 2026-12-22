@@ -1,4 +1,6 @@
 """errors.md writes: each command replaces or inserts lines inside one entry and nothing else in the file moves."""
+import dataclasses
+import hashlib
 import re
 import subprocess
 import tempfile
@@ -10,7 +12,7 @@ from .buildcheck import _resolve, _show
 from .cardcontext import ENTRY_URL, well_formed
 from .deploy import LEDGER_PLACEHOLDER, Refused
 from .markdown import tables
-from .model import CLASSES, ErrorEntry, Prd, _errors_ledger, load
+from .model import CLASSES, ErrorEntry, Prd, _errors_ledger, _operations, load, repo_root as _repo_root
 
 MAX_EVIDENCE = 20
 ORDER = ("Detected", "Classification", "Reopened", "Confirmed", "Touches", "Evidence", "Explanation", "Diagnosis", "Resolution",
@@ -20,6 +22,17 @@ _VERSION = re.compile(r"\d+\.\d+\.\d+")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _TID = re.compile(r"T-\d{3}\.\d+")
 _RUN = re.compile(r"[^\s,]+")
+CH_VERSION = re.compile(r"CH-[0-9]{3,}")  # FR-518: a change number, the PRD version of a resolution on a format-2 PRD
+_CH = r"|CH-[0-9]{3,}"  # the alternative each form's PRD version group takes (AC-518.3)
+
+
+def version_usage(version: str, fmt2: bool, form: re.Pattern, got: str) -> str | None:
+    """The usage error of a resolution's `--version`, or None: on a format-2 PRD it may also be a change number, and the
+    line names both forms (AC-518.1, AC-518.2); on a format-1 PRD the form's own line, `got` its value as that line
+    quotes it."""
+    if form.fullmatch(version) or (fmt2 and CH_VERSION.fullmatch(version)):
+        return None
+    return f"version must be X.Y.Z or CH-nnn; got '{version}'" if fmt2 else f"version must be X.Y.Z; got {got}"
 
 
 def _one(text: str) -> str:
@@ -95,6 +108,23 @@ def parse_touches(raw: str) -> list[str]:
     return items
 
 
+def _format_2(prd: Prd) -> bool:
+    from . import change  # imported here: change.py pulls in sqlglot, which status and the lint rules need not load
+
+    return change.format_2(prd)
+
+
+def _claim_eid(prd: Prd, today: date) -> str:
+    """AC-343.9 and AC-343.10: the E-id `prd change ids claim <prd_dir> E` claims, with no title or other note; a refused
+    claim is this command's refusal, with errors.md left as it was."""
+    from . import change
+
+    try:
+        return change.claim(change.repo_root(prd.root), prd, ["E"], today.isoformat())[0]
+    except change.ChangeError as e:
+        raise Refused([str(e)]) from None
+
+
 def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[str], today: date, url: str | None = None) -> str:
     title, source = _one(title), _one(source)
     if not title or not source:
@@ -108,6 +138,8 @@ def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[st
     if unknown:
         reasons.append(f"Touches: {', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'} not defined in the PRD")
     evidence = [ln.rstrip() for ln in evidence]
+    while evidence and not evidence[0]:  # AC-343.4: the empty lines at the file's start go too (E-123)
+        evidence.pop(0)
     while evidence and not evidence[-1]:
         evidence.pop()
     if len(evidence) > MAX_EVIDENCE:
@@ -117,7 +149,7 @@ def new(prd: Prd, title: str, source: str, touches: list[str], evidence: list[st
         raise Refused(reasons)
     text = _read(prd)
     ledger = _errors_ledger(text)
-    eid = "E-%03d" % (max((int(i[2:]) for i in ledger), default=0) + 1)
+    eid = _claim_eid(prd, today) if _format_2(prd) else "E-%03d" % (max((int(i[2:]) for i in ledger), default=0) + 1)
     block = [f"### {eid} {title}", f"Detected: {today.isoformat()}, {source}", "Classification: unclassified"]
     if touches:
         block.append("Touches: " + ", ".join(touches))
@@ -243,19 +275,12 @@ def resolve(prd: Prd, eid: str, *, t: str | None, level: str | None, version: st
         _no_fence("--not-a-defect", why)
         value = f"not a defect: {why}"
     else:
-        if not _VERSION.fullmatch(version or ""):
-            raise ValueError(f"version must be X.Y.Z; got {version!r}")
-        if t is not None and not _TID.fullmatch(t):
-            raise ValueError(f"not a T-id: {t!r}")
+        resolve_usage(t=t, version=version or "", commit=commit, run=run, fmt2=_format_2(prd))
         if run is not None:
-            if commit is not None or not _RUN.fullmatch(run):
-                raise ValueError("--run takes a run id and no commit")
             value = f"{t or '-'}, PRD {version}, run {run}"
         else:
-            if not t or not level or not commit:
+            if not level:
                 raise ValueError("a fix needs a T-id, its level and a commit")
-            if not _COMMIT.fullmatch(commit):
-                raise ValueError(f"commit must be 7 to 40 lowercase hex digits; got {commit!r}")
             value = f"{t} [{level}], PRD {version}, fixed in {commit}"
     text = _read(prd)
     e = _entry(text, eid)
@@ -263,7 +288,47 @@ def resolve(prd: Prd, eid: str, *, t: str | None, level: str | None, version: st
         raise Refused([f"{eid} is already resolved"])
     if e.state != "confirmed":
         raise Refused([f"{eid} is not confirmed"])
+    if run is not None and _by_hand(prd, run):  # AC-347.6 (E-213)
+        raise Refused([f"run {run} {BY_HAND}"])
     _write(prd, _set(text, eid, "Resolution", value))
+
+
+BY_HAND = "is a by-hand record, which resolves no entry"
+
+
+def _header(recs: list) -> dict:
+    """A deploy run log's header record; empty when the log holds none."""
+    return next((r for r in recs if isinstance(r, dict) and r.get("kind") == "header"), {})
+
+
+def _by_hand(prd: Prd, run_id: str) -> bool:
+    """AC-347.6: the run's deploy log, in the folder AC-081.3 gives, is a by-hand record (its header has `by` `hand`). A
+    run with no log, or a log whose header cannot be read, is not one."""
+    try:
+        recs = deploy.read_log(_repo_root(prd.root), run_id)
+    except (OSError, ValueError, RuntimeError):  # RuntimeError: no git, so no log folder
+        return False
+    return _header(recs).get("by") == "hand"
+
+
+def resolve_usage(*, t: str | None, version: str, commit: str | None, run: str | None, fmt2: bool = False) -> None:
+    """AC-347.3: the usage errors of a T-id or run resolution, the first that applies, raised as ValueError before
+    anything looks up the T-id's test case (E-122); on a format-2 PRD the version may be a change number (AC-518.2)."""
+    bad = version_usage(version, fmt2, _VERSION, repr(version))
+    if bad:
+        raise ValueError(bad)
+    if t is not None and not _TID.fullmatch(t):
+        raise ValueError(f"not a T-id: {t!r}")
+    if run is not None:
+        if commit is not None:
+            raise ValueError("--run takes a run id and no commit")
+        if not _RUN.fullmatch(run):  # E-125: the run id's own form, named as such
+            raise ValueError(f"--run takes one run id with no white space and no comma; got '{run}'")
+        return
+    if not t or not commit:
+        raise ValueError("a fix needs a T-id, its level and a commit")
+    if not _COMMIT.fullmatch(commit):
+        raise ValueError(f"commit must be 7 to 40 lowercase hex digits; got {commit!r}")
 
 
 def resolve_ci_run(prd: Prd, eid: str, url: str, version: str) -> None:
@@ -300,12 +365,12 @@ def list_lines(prd: Prd, open_only: bool) -> list[str]:
             for e in _errors_ledger(_read(prd)).values() if e.open or not open_only]
 
 
-_FIX = re.compile(r"(T-\d{3}\.\d+) \[[^\]\s][^\]]*\], PRD (\d+\.\d+\.\d+), fixed in ([0-9a-f]{7,40})")
-_ENV = re.compile(r"(T-\d{3}\.\d+|-), PRD (\d+\.\d+\.\d+), run (\S+)")
+_FIX = re.compile(r"(T-\d{3}\.\d+) \[[^\]\s][^\]]*\], PRD (\d+\.\d+\.\d+" + _CH + r"), fixed in ([0-9a-f]{7,40})")
+_ENV = re.compile(r"(T-\d{3}\.\d+|-), PRD (\d+\.\d+\.\d+" + _CH + r"), run (\S+)")
 _NOT_A_DEFECT = re.compile(r"not a defect: \S.*")
 CI_URL = re.compile(r"https?://\S*")  # FR-081: the address of a forge CI run
 CI_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
-CI_RUN = re.compile(r"-, PRD ([0-9]+\.[0-9]+\.[0-9]+), CI run (https?://\S*)")  # an environment run (E-075)
+CI_RUN = re.compile(r"-, PRD ([0-9]+\.[0-9]+\.[0-9]+" + _CH + r"), CI run (https?://\S*)")  # an environment run (E-075)
 CI_CLASSES = ("environment", "standard")
 _RANGE = re.compile(r"^([^.\s][^\s]*?)\.\.([^.\s][^\s]*)$")
 _STEP = re.compile(r"\bstep\s+(\d+)\b")
@@ -346,7 +411,7 @@ def _structure(prev: dict[str, ErrorEntry], cur: dict[str, ErrorEntry]) -> list[
 
 def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict, tagged: dict, versions: set[str],
                 prefix: str) -> list[str]:
-    """Findings on a resolution added in the range, judged against the PRD at head."""
+    """Findings on a resolution added in the range, judged against the PRD at head; a run, against the runbook it ran."""
     from . import errorreplay  # FR-081: the red run is the error-replay area's
 
     text = e.resolution
@@ -359,8 +424,10 @@ def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict
         return found + _version_findings(prd, ci.group(1), versions)
     if errorreplay.TRACE_FIX.fullmatch(text):  # AC-322.11: no run
         return errorreplay.check_trace(prd, repo_root, head, e, versions)
+    if errorreplay.TEST_CORRECTION.fullmatch(text):  # AC-508.13: no run
+        return errorreplay.check_correction(prd, repo_root, head, e, versions)
     if not (fix or env or nad):
-        return ["resolution is not one of the five forms"]
+        return ["resolution is not one of the six forms"]
     out: list[str] = []
     if nad:
         return out
@@ -382,12 +449,15 @@ def _resolution(prd: Prd, repo_root: Path, head: str, e: ErrorEntry, cited: dict
         if not ok:
             out.append(f"commit {commit} is not an ancestor of HEAD")
     else:
-        out += _run_finished(prd, repo_root, e, env.group(3))
+        out += _run_finished(prd, repo_root, head, prefix, e, env.group(3))
     return out
 
 
 def _version_findings(prd: Prd, version: str, versions: set[str]) -> list[str]:
-    """A resolution's PRD version against the PRD at head: above its version, else without a section 14 row."""
+    """A resolution's PRD version against the PRD at head: above its version, else without a section 14 row; a change
+    number only without a row whose Change no. cell holds it (AC-518.3), since `versions` holds those too."""
+    if CH_VERSION.fullmatch(version):
+        return [] if version in versions else [f"PRD {version} has no changelog row"]
     head_version = prd.frontmatter.get("version", "")
     if re.fullmatch(r"\d+\.\d+\.\d+", head_version) and _ver(version) > _ver(head_version):
         return [f"PRD {version} is above the PRD version {head_version}"]
@@ -408,23 +478,103 @@ def _failed_env(prd: Prd, recs: list[dict], step: int | None) -> str | None:
     return next((s.env for s in prd.operations.steps if s.number == step), None)
 
 
-def _run_finished(prd: Prd, repo_root: Path, e: ErrorEntry, run_id: str) -> list[str]:
+_RUNBOOK = ("operations.md", "testing.md")
+_BATCH = 64  # commits whose runbook one `git cat-file --batch` reads
+
+
+def runbook_digest(files: dict[str, bytes]) -> str:
+    """AC-351.5 (the digest AC-401.3 describes): the lowercase SHA-256 hex digest of, for operations.md and then
+    testing.md, the bare name, a NUL, the length in decimal ASCII digits, a NUL and the bytes, a missing file empty."""
+    h = hashlib.sha256()
+    for name in _RUNBOOK:
+        data = files.get(name, b"")
+        h.update(name.encode() + b"\0" + str(len(data)).encode() + b"\0" + data)
+    return h.hexdigest()
+
+
+def _runbook_files(repo_root: Path, revs: list[str], prefix: str) -> dict[str, dict[str, bytes]]:
+    """Each commit's operations.md and testing.md of the PRD folder, a file missing from its tree read as empty."""
+    want = [(rev, name, f"{rev}:{name if prefix == '.' else f'{prefix}/{name}'}") for rev in revs for name in _RUNBOOK]
+    got: dict[str, dict[str, bytes]] = {rev: {} for rev in revs}
+    if not want:
+        return got
+    proc = subprocess.run(["git", "cat-file", "--batch=%(objectsize)"], input="".join(w + "\n" for _, _, w in want).encode(),
+                          cwd=repo_root, capture_output=True, timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git cat-file --batch failed: {(proc.stderr.decode('utf-8', 'replace').strip().splitlines() or ['no output'])[0]}")
+    out, at = proc.stdout, 0
+    for rev, name, _ in want:
+        nl = out.index(b"\n", at)
+        line, at = out[at:nl], nl + 1
+        if line.isdigit():  # else `<object> missing`: the file is not in that tree
+            size = int(line)
+            got[rev][name] = out[at:at + size]
+            at += size + 1
+    return got
+
+
+def _commit(repo_root: Path, rev: str) -> str | None:
+    """The commit `rev` names in the repository, or None."""
+    p = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}"], cwd=repo_root,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return p.stdout.strip() if p.returncode == 0 and rev else None
+
+
+def _ran(prd: Prd, repo_root: Path, head: str, prefix: str, recs: list) -> Prd | None:
+    """AC-351.5: the PRD at head with the runbook the run ran in place of its own, or None when the run's header names a
+    runbook that no commit in the history of head holds. That runbook is the one in the tree of the commit the header
+    names as `head`, when that commit is in the repository and the header has no `runbook` or the files give its digest;
+    else the first commit `git log` lists for the two files from head whose files give the digest. A header with
+    neither `head` nor `runbook` takes head's runbook."""
+    header = _header(recs)
+    named, digest = header.get("head"), header.get("runbook")
+    if named is None and digest is None:
+        return prd
+    found = None
+    sha = _commit(repo_root, named) if isinstance(named, str) else None
+    if sha:
+        files = _runbook_files(repo_root, [sha], prefix)[sha]
+        if digest is None or runbook_digest(files) == digest:
+            found = files
+    if found is None and digest is not None:
+        paths = [name if prefix == "." else f"{prefix}/{name}" for name in _RUNBOOK]
+        revs = deploy._git(repo_root, "log", "--format=%H", head, "--", *paths).split()
+        for i in range(0, len(revs), _BATCH):
+            files_at = _runbook_files(repo_root, revs[i:i + _BATCH], prefix)
+            found = next((files_at[r] for r in revs[i:i + _BATCH] if runbook_digest(files_at[r]) == digest), None)
+            if found is not None:
+                break
+    if found is None:
+        return None
+    text = found["operations.md"].decode("utf-8", "replace") if "operations.md" in found else ""
+    return dataclasses.replace(prd, operations=_operations(text.replace("\r\n", "\n").replace("\r", "\n")))
+
+
+def _no_runbook(run_id: str) -> str:
+    return f"no commit in the history of HEAD holds the runbook run {run_id} ran"
+
+
+def _run_finished(prd: Prd, repo_root: Path, head: str, prefix: str, e: ErrorEntry, run_id: str) -> list[str]:
     """A `run R` resolution: R has a log, and it shows the environment of the entry's failed run finished (or, when
-    `Detected:` names no run, every environment R's own plan covered)."""
+    `Detected:` names no run, every environment R's own plan covered), each run read against the runbook it ran
+    (AC-351.5); a by-hand record resolves nothing (AC-351.6)."""
     logs = deploy.log_dir(repo_root)
     try:
         recs = deploy.read_log(repo_root, run_id)
     except (OSError, ValueError):
         return [f"run {run_id} has no log in {logs}"]
-    finished = deploy.finished_envs(recs, prd)
+    if _header(recs).get("by") == "hand":  # AC-351.6: and no runbook read for it
+        return [f"run {run_id} {BY_HAND}"]
     step = _STEP.search(e.detected)
     failed = next((m.group(0) for m in _TOKEN.finditer(e.detected) if _RUN_NAME.fullmatch(m.group(0).rstrip("."))), None)
     if failed is None:
-        header = next((r for r in recs if r.get("kind") == "header"), {})
+        ran = _ran(prd, repo_root, head, prefix, recs)
+        if ran is None:
+            return [_no_runbook(run_id)]
         try:
-            plan = deploy.plan_steps(prd, header.get("until"))
+            plan = deploy.plan_steps(ran, _header(recs).get("until"))
         except ValueError:
-            plan = list(prd.operations.steps)
+            plan = list(ran.operations.steps)
         envs = list(dict.fromkeys(s.env for s in plan if s.env))
     else:
         failed = failed.rstrip(".")
@@ -432,17 +582,52 @@ def _run_finished(prd: Prd, repo_root: Path, e: ErrorEntry, run_id: str) -> list
             frecs = deploy.read_log(repo_root, failed)
         except (OSError, ValueError):
             return [f"the failed run {failed} named in Detected: has no log in {logs}"]
-        env = _failed_env(prd, frecs, int(step.group(1)) if step else None)
-        envs = [env] if env else []
+        failed_ran = _ran(prd, repo_root, head, prefix, frecs)
+        ran = _ran(prd, repo_root, head, prefix, recs)
+        if failed_ran is None:  # the failed run's environment is unknown, so its line is not printed
+            return list(dict.fromkeys([_no_runbook(failed)] + ([_no_runbook(run_id)] if ran is None else [])))
+        env = _failed_env(failed_ran, frecs, int(step.group(1)) if step else None)
+        if env is None:
+            return []
+        if ran is None:
+            return [_no_runbook(run_id)]
+        envs = [env]
+    finished = deploy.finished_envs(recs, ran)
     return [f"run {run_id} did not finish {env}" for env in envs if env not in finished]
 
 
 def _changelog_versions(prd: Prd) -> set[str]:
+    """The section 14 table's Version cells, and the change numbers its Change no. cells hold (AC-518.3): none when the
+    table has no Change no. column, as on a format-1 PRD, and a change number only from that column."""
+    from .change import CHANGE_NO, change_number  # imported here: change.py pulls in sqlglot
+
     for s in prd.sections:
         if s.title.strip().lower() == "changelog":
             ts = tables(s.body)
-            return {r.cells[0].strip() for r in ts[0].rows} if ts else set()
+            if not ts:
+                return set()
+            out = {v for r in ts[0].rows if not CH_VERSION.fullmatch(v := r.cells[0].strip())}
+            names = [h.strip() for h in ts[0].header]
+            if CHANGE_NO in names:
+                col = names.index(CHANGE_NO)
+                out |= {n for r in ts[0].rows if col < len(r.cells) and (n := change_number(r.cells[col]))}
+            return out
     return set()
+
+
+def _head_citations(prd: Prd, repo_root: Path, head: str) -> tuple[dict, dict]:
+    """AC-351.3: the T-ids cited, and the (T-id, E-id) pairs tagged known-failing, by the files under a test root in
+    the tree of `head`, each a key; the working tree is never read for them (E-121)."""
+    from . import errorreplay  # the test roots, and the files under them in a commit, are the error-replay area's
+
+    files = errorreplay._root_blobs(repo_root, head, errorreplay.replay_roots(prd))
+    cited: dict[str, None] = {}
+    tagged: dict[tuple[str, str], None] = {}
+    for raw in errorreplay._blobs(repo_root, list(files.values())).values():
+        text = raw.decode("utf-8", "replace")
+        cited.update(dict.fromkeys(trace.cited_tids(text)))
+        tagged.update(dict.fromkeys((m.group(1), m.group(2)) for _, m in trace._line_matches(text, trace.TAG)))
+    return cited, tagged
 
 
 def check_findings(prd: Prd, repo_root: Path, rng: str) -> list[str]:
@@ -467,13 +652,44 @@ def check_findings(prd: Prd, repo_root: Path, rng: str) -> list[str]:
             cache[text] = _errors_ledger(text)
         return cache[text]
 
+    def checked(e: ErrorEntry) -> tuple:
+        """An entry's checked lines: what AC-349.3, AC-349.4 and FR-252 compare."""
+        return e.detected, e.classification, e.confirmed_raw, [raw for raw, _ in e.reopened]
+
+    bases: dict[tuple[str, str], list[str]] = {}
+
+    def merge_bases(one: str, other: str) -> list[str]:
+        if (one, other) not in bases:
+            proc = subprocess.run(["git", "merge-base", "--all", one, other], cwd=repo_root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=60)
+            if proc.returncode not in (0, 1):  # 1: the two have no merge base
+                raise RuntimeError(f"git merge-base --all {one} {other} failed: {(proc.stderr.strip().splitlines() or ['no output'])[0]}")
+            bases[one, other] = proc.stdout.split()
+        return bases[one, other]
+
+    def taken(cur: dict[str, ErrorEntry], parent: str, parents: list[str]) -> dict[str, ErrorEntry]:
+        """AC-349.5: the entries a merge takes from another parent, where `parent` holds them as every merge base of the
+        two does. Each commit that changed one was compared with its own parent, so the merge is no second write."""
+        prev = ledger_at(parent)
+        took: dict[str, ErrorEntry] = {}
+        for other in parents:
+            if other == parent:
+                continue
+            theirs = ledger_at(other)
+            ids = [i for i, e in cur.items() if i in prev and i in theirs and i not in took
+                   and checked(e) == checked(theirs[i]) and checked(e) != checked(prev[i])]
+            olds = [ledger_at(b) for b in merge_bases(parent, other)] if ids else []  # no merge base: nothing is left out
+            took |= {i: cur[i] for i in ids if olds and all(i in old and checked(old[i]) == checked(prev[i]) for old in olds)}
+        return took
+
     out: list[tuple[str, str]] = []
     for sha, *parents in commits:
         cur = ledger_at(sha)
         for parent in parents:  # a merge is compared with each parent
             prev = ledger_at(parent)
             if cur is not prev:
-                out += _structure(prev, cur)
+                # an entry the merge takes from another parent stands for itself: no finding on its checked lines
+                out += _structure(prev | taken(cur, parent, parents), cur)
 
     is_code = trace.outside_prd(prd, repo_root)
     for sha in shas:
@@ -495,7 +711,8 @@ def check_findings(prd: Prd, repo_root: Path, rng: str) -> list[str]:
                 h_prd = load(deploy._tree(repo_root, head, prefix, Path(tmp)))
             except Exception as ex:
                 raise trace.BadRange(f"cannot load the PRD at {head[:7]}: {ex}") from None
-            cited, tagged, versions = trace.citations(prd, repo_root), trace.tagged_citations(prd, repo_root), _changelog_versions(h_prd)
+            cited, tagged = _head_citations(prd, repo_root, head)
+            versions = _changelog_versions(h_prd)
             for e in new:
                 if e.confirmed_raw is None:
                     out.append((e.id, "resolved without Confirmed:"))

@@ -58,11 +58,13 @@ def drift_findings(prd: Prd, repo_root: Path, env: str | None, timeout: int = TI
             continue
         where = f"{OPS}:{row.line}: drift {row.env} {row.check}"
         if row.check not in ("version", "config"):
-            why = "schema drift arrives in prd-toolkit 0.6" if row.check == "schema" else "checks are version and config"
-            errors.append(f"{where}: not supported ({why})")
+            errors.append(f"{where}: not supported (checks are version and config)")
+            continue
+        if row.check == "config" and not (prd.root / "contracts/config.yaml").is_file():
+            errors.append(f"{where}: contracts/config.yaml does not exist")
             continue
         if row.check == "config" and not isinstance(prd.yaml.get("contracts/config.yaml"), dict):
-            errors.append(f"{where}: contracts/config.yaml does not exist")
+            errors.append(f"{where}: contracts/config.yaml is not a mapping")  # empty, not YAML, or not a mapping
             continue
         if not row.command:
             errors.append(f"{where}: has no command")

@@ -21,6 +21,7 @@ def toolkit_dir() -> Path:
 
 TABLES_DIR = toolkit_dir()
 _META = re.compile(r"([.^$*+?{}\[\]\\|()])")
+_NEVER = r"(?!)"  # a pattern that matches nothing: a table with no openers or no vague words (AC-506.5, AC-506.6)
 
 
 @dataclass
@@ -35,6 +36,8 @@ class Table:
     modal_word: str = ""
 
     def opener(self) -> re.Pattern:
+        if not self.openers:
+            return re.compile(_NEVER)
         return re.compile(r"^(?:" + "|".join(_META.sub(r"\\\1", o) for o in self.openers) + r")\b")
 
     def ears_message(self, ac_id: str) -> str:
@@ -49,7 +52,7 @@ def _build(code: str, data: dict) -> Table:
         code=code,
         openers=list(ears.get("openers") or []),
         ubiquitous=re.compile(ears["ubiquitous"]),
-        vague=re.compile(rf"\b({words})\b", re.I),
+        vague=re.compile(rf"\b({words})\b" if words else rf"({_NEVER})", re.I),
         labels=dict(data.get("labels") or {}),
         ubiquitous_hint=ears.get("ubiquitous_hint", ""),
         modal=re.compile(modal) if modal else None,
@@ -74,6 +77,8 @@ def load(code: str, extra_dirs=()) -> Table | None:
                 data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
                 if not isinstance(data, dict):
                     raise TypeError("the top level must be a mapping")
+                if "language" in data and data["language"] != code:
+                    raise ValueError(f"language '{data['language']}' does not match the file name")
                 return _build(code, data)
             except KeyError as e:
                 raise TableError(f"language table {path}: missing key {e.args[0]}") from None

@@ -69,7 +69,8 @@ def plan_steps(prd: Prd, until: str | None) -> list[Step]:
 
 def preflight(prd: Prd, repo_root: Path, until: str | None = None, notes: list[str] | None = None) -> list[str]:
     """Reasons a run must not start; empty when clear. Drift between members of an open change set (R-13a) is no
-    reason: each such check line goes to `notes` as `drift allowed by <start-prd>/CS-nnn: <line>`."""
+    reason: each such check line goes to `notes` as `drift allowed by <start-prd>/CS-nnn: <line>`. Nor is a links check
+    that exits 3: each of its unreachable lines goes to `notes` as the check prints it (AC-399.3)."""
     reasons: list[str] = []
     if _git(repo_root, "status", "--porcelain", "--untracked-files=no").strip():
         reasons.append("the tracked tree has changes")
@@ -83,7 +84,10 @@ def preflight(prd: Prd, repo_root: Path, until: str | None = None, notes: list[s
     if prd.links is not None:
         from . import links  # lazy: links imports git machinery a plain deploy does not need
         lines = links.check(prd)
-        if links.check_exit(lines) == 1:  # exit 3 (unreachable only) adds nothing; the run's report prints that line
+        if links.check_exit(lines) == 3:  # unreachable only: no reason, each unreachable line printed before `run: `
+            if notes is not None:
+                notes.extend(str(x) for x in lines if x.verdict == "unreachable")
+        elif links.check_exit(lines) == 1:
             kept = []
             for x, by in links.let_through(prd, repo_root, lines):
                 if by is not None:
@@ -103,7 +107,28 @@ def preflight(prd: Prd, repo_root: Path, until: str | None = None, notes: list[s
             for tid, level, _ in b.tests:
                 if tid not in cited and gate_of(prd, level) == "deploy":
                     reasons.append(f"{b.id}: {tid} (deploy gate) has no citing test; it cannot go live")
+        for n, number in unlanded_rows(prd.docs.get("prd.md", "")):  # AC-400.3: production runs a landed version
+            reasons.append(f"§14 row {n} ({number}) has not landed; a production run needs a landed version: run prd change land")
     return reasons
+
+
+def unlanded_rows(text: str) -> list[tuple[int, str]]:
+    """(position among §14's body rows, from 1; its Change no. cell) of each body row of a format-2 prd.md text whose
+    Version cell is `(patch)`, `(minor)` or `(major)`, a change that has not landed; none on a format-1 PRD."""
+    from .change import CHANGE_NO, _LEVEL_CELL, _Log, cell_at  # lazy: change pulls in modules a plain deploy does not need
+
+    log = _Log.of(text)
+    if log.fm.get("format") != "2":
+        return []
+    return [(n, cell_at(r.cells, log.cols[CHANGE_NO]).strip())
+            for n, r in enumerate(log.rows, 1) if _LEVEL_CELL.fullmatch(cell_at(r.cells, log.cols["Version"]).strip())]
+
+
+def run_version(text: str) -> str | None:
+    """The version a run names (AC-401.5, AC-411.3, AC-420.3): the Change no. cell of the last unlanded §14 body row of
+    a format-2 prd.md text, else its frontmatter version."""
+    pending = unlanded_rows(text)
+    return pending[-1][1] if pending else frontmatter(text)[0].get("version")
 
 
 def log_dir(repo_root: Path) -> Path:
@@ -160,7 +185,7 @@ def start_run(prd: Prd, repo_root: Path, run_id: str, until: str | None) -> None
     append(repo_root, run_id, {
         "kind": "header", "run": run_id, "head": _git(repo_root, "rev-parse", "HEAD").strip(),
         "prd": prd_rel(prd, repo_root), "runbook": runbook_hash(prd.root),
-        "version": prd.frontmatter.get("version"), "until": until, "started": _iso(),
+        "version": run_version(prd.docs.get("prd.md", "")), "until": until, "started": _iso(),
     })
 
 
@@ -240,7 +265,7 @@ def _agent_record(step: Step, repo_root: Path, timeout: int | None, mark) -> dic
         rec["check"] = {"command": step.check, "exit": c["exit"], "stdout": c["stdout"], "stderr": c["stderr"]}
         ran = c["exit"] == 0 and not c["timed_out"]
         if ran and step.prints is not None and not _prints_ok(c["out"], step.prints):
-            ok, why = False, f"no stdout line equals {step.prints!r}"
+            ok, why = False, f"no stdout line equals '{step.prints}'"
         elif ran and step.matches is not None and not _matches_ok(c["out"], step.matches):
             ok, why = False, f"no stdout line matches '{step.matches}'"
         else:
@@ -442,7 +467,7 @@ def _moved(prd: Prd, repo_root: Path, header: dict) -> list[str]:
     reasons = []
     if _git(repo_root, "rev-parse", "HEAD").strip() != header.get("head"):
         reasons.append("HEAD moved since the run started")
-    if prd.frontmatter.get("version") != header.get("version"):
+    if run_version(prd.docs.get("prd.md", "")) != header.get("version"):  # AC-411.3: the version AC-401.5 takes
         reasons.append("the PRD version changed since the run started")
     if _git(repo_root, "status", "--porcelain", "--untracked-files=no").strip() and not run_entries_only(prd, repo_root, header, str(header.get("run"))):
         reasons.append("the tracked tree has changes")  # the runbook is read from the working tree
@@ -704,9 +729,10 @@ def record(prd: Prd, repo_root: Path, env: str, commit: str, reply: str) -> str:
     if not reply.strip():
         raise Refused(["the reply is empty"])
     prefix = prd_rel(prd, repo_root)
-    version = frontmatter(_show(repo_root, full, "prd.md" if prefix == "." else f"{prefix}/prd.md"))[0].get("version")
-    if not version:
+    text = _show(repo_root, full, "prd.md" if prefix == "." else f"{prefix}/prd.md")
+    if not frontmatter(text)[0].get("version"):
         raise Refused([f"commit {commit} has no {prefix}/prd.md version"])
+    version = run_version(text)  # AC-420.3: an unlanded change's number, else the commit's frontmatter version
     with repo_lock(repo_root):  # as recover: one prd_deploy command at a time in the repository
         run_id = new_run_id(repo_root, env)
         try:
@@ -837,7 +863,8 @@ def _diff_lines(base: list[tuple[int, str]], head: list[tuple[int, str]]) -> lis
 def detected_names_failure(detected: str | None, run_id: str, step) -> bool:
     """A run entry's `Detected:` line names the run id and `step N`; `step` None accepts any step."""
     pat = r"\d+" if step is None else str(step)  # outside the f-string: a backslash in its expression is a SyntaxError before 3.12
-    return bool(detected and re.search(rf"\bstep\s+{pat}\b", detected) and run_id in detected)
+    whole = rf"(?<![\w.-]){re.escape(run_id)}(?![\w.-])"  # the id whole: `<id>-2` names another run (AC-412.3)
+    return bool(detected and re.search(rf"\bstep\s+{pat}\b", detected) and re.search(whole, detected))
 
 
 def close_findings(prd: Prd, repo_root: Path, run_id: str, rng: str) -> list[str]:
