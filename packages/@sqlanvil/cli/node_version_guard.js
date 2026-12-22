@@ -3,8 +3,8 @@
 // older Node.js gets the upgrade message instead of an error from a dependency the bundle loads.
 // It uses no dependency and ES5 syntax only.
 (function enforceMinNodeVersion() {
-  var REQUIRED_MAJOR = 22;
-  var REQUIRED_MINOR = 12;
+  var REQUIRED_MAJOR = 24;
+  var REQUIRED_MINOR = 15;
   var REQUIRED_PATCH = 0;
   var REQUIRED_VERSION = REQUIRED_MAJOR + "." + REQUIRED_MINOR + "." + REQUIRED_PATCH;
   var rawVersion =
@@ -13,8 +13,8 @@
     typeof process.versions.node === "string"
       ? process.versions.node
       : "";
-  // Only the first three numbers are compared, so a pre-release such as 22.12.0-rc.1 counts as
-  // 22.12.0.
+  // Only the first three numbers are compared, so a pre-release such as 24.15.0-rc.1 counts as
+  // 24.15.0.
   var match = /^(\d+)\.(\d+)\.(\d+)/.exec(rawVersion);
   var isSupported = false;
   if (match !== null) {
