@@ -172,7 +172,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-024 | Evaluate a query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-025 | Build the CLI npm tarball | live | features/release.md | 2.3.0 |
 | FR-026 | Build the core npm tarball | approved | features/release.md |  |
-| FR-027 | Stamp the CLI package manifest | approved | features/release.md |  |
+| FR-027 | Stamp the CLI package manifest | verified | features/release.md |  |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
 | FR-029 | Carry the shared npm metadata in every package manifest | live | features/release.md | 3.0.2 |
 | FR-030 | Generate a package manifest from layers | live | features/release.md | 3.0.2 |
@@ -188,7 +188,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-040 | Refuse to regenerate the reference pages outside bazel run or without the site | live | features/release.md | 3.0.2 |
 | FR-041 | Regenerate the reference pages into sqlanvil-com | live | features/release.md | 3.0.2 |
 | FR-042 | Ship no script that bumps DF_VERSION | live | features/release.md | 3.0.2 |
-| FR-043 | Refuse to run the CLI on Node.js below 24.15.0 | approved | features/release.md |  |
+| FR-043 | Refuse to run the CLI on Node.js below 24.15.0 | verified | features/release.md |  |
 
 ## 12. Assumptions index
 
