@@ -1,14 +1,22 @@
 import { expect } from "chai";
 import { execFile } from "child_process";
 import * as fs from "fs-extra";
-import { dump as dumpYaml, load as loadYaml } from "js-yaml";
+import { load as loadYaml } from "js-yaml";
 import * as path from "path";
 
 import * as saapi from "sa/cli/api";
 import { BigQueryDbAdapter } from "sa/cli/api/dbadapters/bigquery";
 import { cliEntryPointPath, CREDENTIALS_PATH, DEFAULT_DATABASE } from "sa/cli/index_test_base";
 import { version } from "sa/core/version";
-import { corePackageTarPath, getProcessResult, nodePath, npmPath, suite, test } from "sa/testing";
+import {
+  corePackageTarPath,
+  dumpYaml,
+  getProcessResult,
+  nodePath,
+  npmPath,
+  suite,
+  test,
+} from "sa/testing";
 import { TmpDirFixture } from "sa/testing/fixtures";
 
 // Live BigQuery tests for where `run` creates missing datasets (upstream #2408, SQLAnvil/sqlanvil#69).

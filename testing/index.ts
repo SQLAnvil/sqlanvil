@@ -1,4 +1,5 @@
 import { ChildProcess } from "child_process";
+import { dump } from "js-yaml";
 import * as path from "path";
 
 export * from "sa/testing/hook";
@@ -26,6 +27,14 @@ export async function getProcessResult(childProcess: ChildProcess) {
 
 export function asPlainObject<T>(object: T): T {
   return JSON.parse(JSON.stringify(object)) as T;
+}
+
+/**
+ * Dumps `object` as YAML. js-yaml 5 refuses class instances, so a protobuf message (such as
+ * `sqlanvil.WorkflowSettings.create(...)`) goes through `asPlainObject` first.
+ */
+export function dumpYaml(object: unknown): string {
+  return dump(asPlainObject(object));
 }
 
 export function cleanSql(value: string) {

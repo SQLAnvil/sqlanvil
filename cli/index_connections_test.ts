@@ -1,12 +1,19 @@
 import { expect } from "chai";
 import { execFile } from "child_process";
 import * as fs from "fs-extra";
-import { dump as dumpYaml } from "js-yaml";
 import * as path from "path";
 
 import { cliEntryPointPath } from "sa/cli/index_test_base";
 import { version } from "sa/core/version";
-import { corePackageTarPath, getProcessResult, nodePath, npmPath, suite, test } from "sa/testing";
+import {
+  corePackageTarPath,
+  dumpYaml,
+  getProcessResult,
+  nodePath,
+  npmPath,
+  suite,
+  test,
+} from "sa/testing";
 import { TmpDirFixture } from "sa/testing/fixtures";
 
 // Regression guard for the named-connections feature compiled through the

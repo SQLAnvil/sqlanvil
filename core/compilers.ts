@@ -1,6 +1,5 @@
-import { load as loadYaml, YAMLException } from "js-yaml";
-
 import * as Path from "sa/core/path";
+import { loadYaml, YAMLException } from "sa/core/yaml";
 import { SyntaxTreeNode, SyntaxTreeNodeType } from "sa/sqlx/lexer";
 
 const CONTEXT_FUNCTIONS = [

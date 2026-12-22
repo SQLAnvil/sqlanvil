@@ -240,8 +240,8 @@ importers:
         specifier: 2.0.3
         version: 2.0.3
       js-yaml:
-        specifier: ^4.3.2
-        version: 4.3.2
+        specifier: ^5.4.3
+        version: 5.6.1
       long:
         specifier: ^5.3.2
         version: 5.3.2
@@ -303,9 +303,6 @@ importers:
       '@types/js-beautify':
         specifier: ^1.8.1
         version: 1.14.3
-      '@types/js-yaml':
-        specifier: ^4.0.5
-        version: 4.0.9
       '@types/json-stable-stringify':
         specifier: ^1.2.0
         version: 1.2.0
@@ -380,7 +377,7 @@ importers:
         version: 5.113.0(uglify-js@3.19.3)(webpack-cli@7.3.1)
       webpack-cli:
         specifier: 7.3.1
-        version: 7.3.1(js-yaml@4.3.2)(webpack@5.113.0)
+        version: 7.3.1(js-yaml@5.6.1)(webpack@5.113.0)
 
 packages:
 
@@ -786,9 +783,6 @@ packages:
   '@types/js-beautify@1.14.3':
     resolution: {integrity: sha512-FMbQHz+qd9DoGvgLHxeqqVPaNRffpIu5ZjozwV8hf9JAGpIOzuAf4wGbRSo8LNITHqGjmmVjaMggTT5P4v4IHg==}
 
-  '@types/js-yaml@4.0.9':
-    resolution: {integrity: sha512-k4MGaQl5TGo/iipqb2UDG2UwjXziSWkh0uysQelTlJpX1qGlpUZYm8PnO4DxG1qBomtJUdYJ6qR6xdIah10JLg==}
-
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
@@ -1127,6 +1121,9 @@ packages:
 
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+
+  argparse@3.0.5:
+    resolution: {integrity: sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==}
 
   arrify@2.0.1:
     resolution: {integrity: sha512-3duEwti880xqi4eAMN8AyR4a0ByT90zoYdLlevfrvU43vb0YZwZVfxOgxWrLXXXpyugL0hNZc9G6BiB5B3nUug==}
@@ -1651,8 +1648,8 @@ packages:
   js-tokens@10.0.0:
     resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@5.6.1:
+    resolution: {integrity: sha512-4JvNA7WykflevZVCbqF7eXF6rlAf6MJnjaHtglP4ZL5IILblKtqDvlrQPoGZ9UayRXn+C8SRMCMj7YV7YJlPrw==}
     hasBin: true
 
   js2xmlparser@4.0.2:
@@ -2699,8 +2696,6 @@ snapshots:
 
   '@types/js-beautify@1.14.3': {}
 
-  '@types/js-yaml@4.0.9': {}
-
   '@types/json-schema@7.0.15': {}
 
   '@types/json-stable-stringify@1.2.0':
@@ -3036,6 +3031,8 @@ snapshots:
       tslib: 2.9.1
 
   argparse@2.0.1: {}
+
+  argparse@3.0.5: {}
 
   arrify@2.0.1: {}
 
@@ -3554,9 +3551,9 @@ snapshots:
   js-tokens@10.0.0:
     optional: true
 
-  js-yaml@4.3.2:
+  js-yaml@5.6.1:
     dependencies:
-      argparse: 2.0.1
+      argparse: 3.0.5
 
   js2xmlparser@4.0.2:
     dependencies:
@@ -4140,7 +4137,7 @@ snapshots:
 
   web-streams-polyfill@3.3.3: {}
 
-  webpack-cli@7.3.1(js-yaml@4.3.2)(webpack@5.113.0):
+  webpack-cli@7.3.1(js-yaml@5.6.1)(webpack@5.113.0):
     dependencies:
       '@discoveryjs/json-ext': 1.1.0
       commander: 14.0.3
@@ -4150,7 +4147,7 @@ snapshots:
       webpack: 5.113.0(uglify-js@3.19.3)(webpack-cli@7.3.1)
       webpack-merge: 6.0.1
     optionalDependencies:
-      js-yaml: 4.3.2
+      js-yaml: 5.6.1
 
   webpack-merge@6.0.1:
     dependencies:
@@ -4179,7 +4176,7 @@ snapshots:
       watchpack: 2.6.4
       webpack-sources: 3.8.1
     optionalDependencies:
-      webpack-cli: 7.3.1(js-yaml@4.3.2)(webpack@5.113.0)
+      webpack-cli: 7.3.1(js-yaml@5.6.1)(webpack@5.113.0)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@napi-rs/image'

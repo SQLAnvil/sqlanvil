@@ -1,6 +1,5 @@
 import { expect } from "chai";
 import * as fs from "fs-extra";
-import { dump as dumpYaml } from "js-yaml";
 import * as path from "path";
 
 import {
@@ -8,7 +7,7 @@ import {
   resolveCredentials,
   resolveEnvironment,
 } from "sa/cli/api/commands/environments";
-import { suite, test } from "sa/testing";
+import { dumpYaml, suite, test } from "sa/testing";
 import { TmpDirFixture } from "sa/testing/fixtures";
 
 suite("resolveEnvironment", ({ afterEach }) => {

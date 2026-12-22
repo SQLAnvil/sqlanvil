@@ -1,6 +1,6 @@
 import { spawnSync } from "child_process";
 import * as fs from "fs";
-import { dump as dumpYaml, load as loadYaml } from "js-yaml";
+import { dump as dumpYaml } from "js-yaml";
 import * as path from "path";
 
 import { init } from "sa/cli/api";
@@ -19,6 +19,7 @@ import {
   printSuccess,
 } from "sa/cli/console";
 import { actuallyResolve } from "sa/cli/util";
+import { loadYaml } from "sa/core/yaml";
 import { sqlanvil } from "sa/protos/ts";
 
 // Question texts are exported so tests can key DATAFORM_CLI_TEST_INPUTS on the exact strings

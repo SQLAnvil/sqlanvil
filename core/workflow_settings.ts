@@ -1,8 +1,7 @@
-import { YAMLException } from "js-yaml";
-
 import { verifyObjectMatchesProto, VerifyProtoErrorBehaviour } from "sa/common/protos";
 import { INVALID_YAML_ERROR_STRING } from "sa/core/compilers";
 import { version } from "sa/core/version";
+import { YAMLException } from "sa/core/yaml";
 import { sqlanvil } from "sa/protos/ts";
 
 declare var __webpack_require__: any;

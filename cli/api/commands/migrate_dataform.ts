@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import { dump as dumpYaml, load as loadYaml } from "js-yaml";
+import { dump as dumpYaml } from "js-yaml";
 import * as path from "path";
 
 import { agentsMdContents, claudeMdBridgeContents } from "sa/cli/api/commands/agents_md";
@@ -18,6 +18,7 @@ import {
   suggestedSql,
 } from "sa/cli/api/commands/struct_arrays";
 import { version as sqlanvilVersion } from "sa/core/version";
+import { loadYaml } from "sa/core/yaml";
 
 /**
  * `sqlanvil migrate-dataform <srcDir> --out <dir>` — the OSS converter core of the migration

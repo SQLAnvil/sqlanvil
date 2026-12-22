@@ -1,11 +1,10 @@
 // tslint:disable tsr-detect-non-literal-fs-filename
 import { expect } from "chai";
 import * as fs from "fs-extra";
-import { dump as dumpYaml } from "js-yaml";
 import * as path from "path";
 
 import { sqlanvil } from "sa/protos/ts";
-import { asPlainObject, suite, test } from "sa/testing";
+import { asPlainObject, dumpYaml, suite, test } from "sa/testing";
 import { TmpDirFixture } from "sa/testing/fixtures";
 import {
   coreExecutionRequestFromPath,

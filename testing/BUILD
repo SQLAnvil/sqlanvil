@@ -30,6 +30,7 @@ ts_library(
         "//:node_modules/chalk",
         "//:node_modules/diff",
         "//:node_modules/fs-extra",
+        "//:node_modules/js-yaml",
         "//:node_modules/json-stable-stringify",
     ],
 )

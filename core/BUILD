@@ -54,6 +54,7 @@ ts_library(
         "text_decoder_fallback.ts",
         "utils.ts",
         "workflow_settings.ts",
+        "yaml.ts",
         ":version.ts",
     ],
     deps = [
@@ -62,7 +63,6 @@ ts_library(
         "//core/compilation_sql",
         "//protos:ts",
         "//sqlx:lexer",
-        "//:node_modules/@types/js-yaml",
         "//:node_modules/@types/node",
         "//:node_modules/js-yaml",
         "//:node_modules/protobufjs",
@@ -101,6 +101,7 @@ ts_test_suite(
         "targets_test.ts",
         "text_decoder_fallback_test.ts",
         "utils_test.ts",
+        "yaml_test.ts",
     ],
     data = [
         ":node_modules",
@@ -113,7 +114,6 @@ ts_test_suite(
         "//testing:run_core",
         "//:node_modules/@types/chai",
         "//:node_modules/@types/fs-extra",
-        "//:node_modules/@types/js-yaml",
         "//:node_modules/@types/node",
         "//:node_modules/chai",
         "//:node_modules/fs-extra",

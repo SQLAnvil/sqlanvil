@@ -132,7 +132,10 @@ export async function init(
   workflowSettings.defaultAssertionDataset = projectConfig.assertionSchema || "sqlanvil_assertions";
   // Iceberg is a BigQuery concept.
   if (isBigQuery && projectConfig.defaultIcebergConfig) {
-    workflowSettings.defaultIcebergConfig = projectConfig.defaultIcebergConfig;
+    // js-yaml 5 dumps plain objects only, never a proto message instance.
+    workflowSettings.defaultIcebergConfig = sqlanvil.DefaultIcebergConfig.toObject(
+      sqlanvil.DefaultIcebergConfig.create(projectConfig.defaultIcebergConfig),
+    );
   }
   if (projectConfig.databaseSuffix) {
     workflowSettings.projectSuffix = projectConfig.databaseSuffix;
@@ -163,13 +166,14 @@ export async function init(
   // run time (credentials go under `connections` in .df-credentials.json when you first run it).
   if (isPostgresLike && withBigQuerySource) {
     workflowSettings.connections = {
-      bigquery_public: sqlanvil.ConnectionConfig.create({
+      // A plain object, not ConnectionConfig.create(): js-yaml 5 cannot dump a message instance.
+      bigquery_public: {
         platform: "bigquery",
         project: "bigquery-public-data",
         dataset: "geo_us_boundaries",
         billingProject: "REPLACE_WITH_YOUR_GCP_PROJECT",
         mode: "runner-extract",
-      }),
+      },
     };
   }
 

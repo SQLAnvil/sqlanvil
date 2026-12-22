@@ -1,9 +1,9 @@
 import * as fs from "fs-extra";
-import { load as loadYaml, YAMLException } from "js-yaml";
 import * as path from "path";
 import * as semver from "semver";
 import * as util from "util";
 
+import { loadYaml, YAMLException } from "sa/core/yaml";
 import { sqlanvil } from "sa/protos/ts";
 
 export function prettyJsonStringify(obj: object) {
