@@ -1116,4 +1116,84 @@ SQLANVIL_VERSION = "1.43.0"
 #   Resolutions: `check_upstream_resolutions 3.2.1` reports nothing missing; our fast-uri ^3.1.9 is
 #   still newer than upstream's ^3.1.7.
 #
-DF_VERSION = "3.2.1"
+# 3.3.0 reviewed (2026-12-21 to 2026-12-22); 56 upstream commits past 3.2.1. Tracking issue:
+# SQLAnvil/sqlanvil#78. The owner's decisions on #78: take each change if green; #2585 and #2492
+# go ahead; #2585 is extended to Postgres and Supabase; Node.js 24.15 (#2617), YAML 1.2 (#2616)
+# and protobufjs 8 (#2568) are taken. Three of them are BREAKING for users (below).
+#
+#   * #2570 include_dependent_assertions is `optional bool` in the config protos. TAKEN
+#     (1fe0396b): an explicit false on a dependency is no longer lost in a proto round trip.
+#   * #2571 @sqlanvil/core in bare V8 runtimes without TextDecoder. TAKEN (e0ce43b7).
+#   * #2490 the formatter inserts text literally when it moves a comment. TAKEN (ca3459c4).
+#   * #2587 the formatter's unreachable string placeholder branch dropped. TAKEN (0b4d4388).
+#   * #2602 `!` a SQLX placeholder that evaluates to undefined fails compilation. TAKEN (40c9dcb6).
+#   * #2626 backtick-quoted identifiers are one SQLX token. TAKEN (f7aa6263).
+#   * #2618 the SQLX lexer's JS state tracker moves to sqlx/js_lex_state.ts. TAKEN (7fac1e64).
+#   * #2608 an inline assertion's name has no dataset prefix when its parent has none. TAKEN,
+#     adapted (5c8ff624): every action target here still needs a dataset
+#     (session.checkActionTargetsHaveDataset), so such a project still fails compilation.
+#   * #2605 uniqueKey assertion columns whose names clash get aliases. TAKEN, adapted (366c4396)
+#     for our warehouses' identifier rules.
+#   * #2620 TmpDirFixture's afterEach cleanup is scoped to the current test. TAKEN (904af0f4).
+#   * #2591 the run summary says "updated" for incrementally written tables. TAKEN (4f313b5d).
+#   * #2585 run checks each target's object type right before its action and deletes a
+#     conflicting table, view or materialized view as its own `delete_table` step. TAKEN for
+#     BigQuery (4debd5ce), and extended to Postgres and Supabase on the owner's decision
+#     (927028a4): PostgresDbAdapter reports a foreign table as EXTERNAL, which fails the action
+#     ("foreign table"), deleteTable drops by kind, and the Postgres build no longer drops the
+#     opposite type. The check runs before the action takes its client (nested pooled clients
+#     deadlocked the pool). MySQL and MariaDB keep dropping conflicting objects in their own SQL.
+#   * #2492 `--filter` selects actions with an AIP-160 tag filter. TAKEN (66c58c28).
+#   * #2596 OnSchemaChange comments say how columns are handled. TAKEN (cf754dc7), adding that
+#     the setting is BigQuery only.
+#
+#   * #2568 `!` protobufjs 8 and protobufjs-cli 2. TAKEN (ae93e543). BREAKING: fields holding
+#     their proto3 default (disabled: false, protected: false, onSchemaChange IGNORE, ...) are no
+#     longer in `sqlanvil compile --json` output.
+#   * #2616 `!` js-yaml 5 and YAML 1.2. TAKEN (a16f9e66): sa/core/yaml loadYaml (Core schema plus
+#     `<<` merge keys; empty input is undefined) and sa/testing dumpYaml (js-yaml 5 refuses to
+#     dump class instances). BREAKING: project YAML is YAML 1.2, so unquoted yes/no/on/off stay
+#     strings and 017 is 17.
+#   * #2617 `!` the CLI requires Node.js 24.15.0 or later. TAKEN through PRD 5.0.0 (44401a1d):
+#     guard and engines (01033f4d, FR-043, AC-027.1), tests (6e0d2f9d), docs (9b9f89aa).
+#     BREAKING for Node.js 22 and 24.14 or older. Upstream's Windows smoke and unsupported-Node
+#     CI jobs have no counterpart here. The Cloud runner (node:22) must move before it pins a
+#     release with this.
+#
+#   * Dependencies and toolchain. TAKEN, each on its own commit: #2569 long 5 (152019e0), #2578
+#     ignore (e08bc266), #2577 pnpm 12.22.0 (d80d446f), #2579 small CLI library majors and
+#     typeid-js dropped (5125461d; object-sizeof 3 measures rows smaller, so postgres.spec's
+#     byteLimit cases moved to 40 bytes for E-025, 07839121, and AC-027.2 dropped typeid-js from
+#     the CLI manifest for E-026, PRD 4.0.0), #2582 fs-extra 11 and yargs 17 (91db8d9d),
+#     #2589 untildify 6 and chalk 6, ESM-only (a919e5e1), #2588 chai 6 (c39a5b2e), #2592 webpack
+#     (eb2793f4), #2575 @types/node 24 (4a94b0f6), #2590 Node.js 26 build toolchain (a213242e),
+#     #2604 Node.js 26.15.0 and pnpm 12.23.0 (c0ac7bcc), #2598 TypeScript 7.0.2 (3a5fd1ca; eslint
+#     and tools/docs use @typescript/typescript6), #2609 minimatch 11.0.10 or later (6edc9c53;
+#     our per-consumer glob pins kept), #2612 typescript-eslint (685b2936), #2614 Rollup 4 and
+#     webpack-cli 7 (5112898b), #2619 and #2625 @types/node (8704519c, aee36105), #2624 ignore
+#     (2e4fd166; its js-yaml 5.5.0 came with #2616), #2559 cross-spawn and terser (62f43366).
+#
+#   * #2445 4-part Lakehouse targets in run, #2479 their end-to-end tests, #2558 default dataset
+#     names validated in Lakehouse projects, #2615 and #2622 the Lakehouse guide, #2621 Lakehouse
+#     DDL retries. NOT TAKEN: they build on the `lakehouse` block from #2460, which is not here
+#     (as #2535 in 3.2.0 and #2548 in 3.2.1).
+#   * #2606 Knowledge Catalog updateEntry retry. NOT TAKEN: cli/api/catalog is not here.
+#   * #2522 integration test timeouts and suite split. NOT TAKEN: it reshapes upstream's
+#     cli/index_incremental_test.ts and tests/integration/{run,evaluate}.spec.ts, which are not
+#     here; our integration specs are organised per warehouse.
+#   * #2440 negative canary test. NOT TAKEN: tools/canary is not here.
+#   * #2611 version bumps on breaking commits in scripts/create_version_bump_pr. NOT TAKEN: no
+#     such script here (FR-042).
+#   * #2576 CI tokens and signed URLs kept out of logs, #2580 Toolchain updates permissions,
+#     #2593 Security updates cooldown, #2594 actions/setup-node, #2595 shared bot PR step, #2599
+#     npm release attestation via Cloud Build, #2610 Cloud Build push triggers, #2623 Cloud Build
+#     tests on fork PRs, #2627 Dependabot rebase note. NOT TAKEN (Google infra; we run none of
+#     these workflows).
+#   * #2638 version bump.
+#
+#   Resolutions: `check_upstream_resolutions 3.3.0` exits 1 on choices made above. Missing
+#   @rollup/pluginutils 5.5.1 and @types/estree 1.0.10 were left out with #2614 (upstream pinned
+#   them only for its own registry); glob keeps our pins (#2609); our fast-uri ^3.1.9 is still
+#   newer than upstream's ^3.1.7.
+#
+DF_VERSION = "3.3.0"
