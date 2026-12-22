@@ -15,6 +15,25 @@ import { sqlanvil } from "sa/protos/ts";
 
 const INTERNAL_SCHEMAS = new Set(["information_schema", "pg_catalog", "pg_internal", "pg_toast"]);
 
+// information_schema.tables.table_type: BASE TABLE (partitioned parents too), VIEW, FOREIGN
+// (an FDW or Supabase Wrappers table) or LOCAL TEMPORARY. Materialized views are not listed there.
+function tableTypeOf(tableType: string): sqlanvil.TableMetadata.Type {
+  switch (tableType) {
+    case "VIEW":
+      return sqlanvil.TableMetadata.Type.VIEW;
+    case "FOREIGN":
+      return sqlanvil.TableMetadata.Type.EXTERNAL;
+    default:
+      return sqlanvil.TableMetadata.Type.TABLE;
+  }
+}
+
+const DROP_KIND_BY_TYPE = new Map<sqlanvil.TableMetadata.Type, string>([
+  [sqlanvil.TableMetadata.Type.TABLE, "table"],
+  [sqlanvil.TableMetadata.Type.VIEW, "view"],
+  [sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW, "materialized view"],
+]);
+
 export class PostgresDbAdapter implements IDbAdapter {
   public static async create(
     credentials: sqlanvil.IPostgresConnection,
@@ -228,10 +247,7 @@ export class PostgresDbAdapter implements IDbAdapter {
     if (tableResults.rows.length > 0) {
       return sqlanvil.TableMetadata.create({
         target,
-        type:
-          tableResults.rows[0].table_type === "VIEW"
-            ? sqlanvil.TableMetadata.Type.VIEW
-            : sqlanvil.TableMetadata.Type.TABLE,
+        type: tableTypeOf(tableResults.rows[0].table_type),
         fields: columnResults.rows.map((row) =>
           sqlanvil.Field.create({
             name: row.column_name,
@@ -268,7 +284,15 @@ export class PostgresDbAdapter implements IDbAdapter {
     if (!metadata) {
       return;
     }
-    const kind = metadata.type === sqlanvil.TableMetadata.Type.VIEW ? "view" : "table";
+    // Postgres refuses DROP TABLE on a view or a materialized view, and DROP VIEW on a
+    // materialized view, so drop the object by its own kind.
+    const kind = DROP_KIND_BY_TYPE.get(metadata.type);
+    if (!kind) {
+      throw new Error(
+        `Not dropping "${target.schema}"."${target.name}": SQLAnvil does not drop ` +
+          `objects of this type.`,
+      );
+    }
     await this.execute(`drop ${kind} if exists "${target.schema}"."${target.name}" cascade`, {
       includeQueryInError: true,
     });

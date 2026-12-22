@@ -1400,4 +1400,134 @@ $$`,
         .catch((): void => undefined);
     },
   );
+
+  suite("table type changes (upstream #2585)", ({ before: beforeSuite, after: afterSuite }) => {
+    const schema = "sa_integration_test_type_changes";
+    const executionSql = new ExecutionSql({ warehouse: "postgres" }, "3.0.0");
+    type Kind = "table" | "view" | "materialized view" | "incremental";
+
+    beforeSuite("create schema", async () => {
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
+      await dbadapter.execute(`create schema "${schema}"`);
+    });
+    afterSuite("drop schema", async () => {
+      await dbadapter
+        .execute(`drop schema if exists "${schema}" cascade`)
+        .catch((): void => undefined);
+    });
+
+    // Plans one action from the live warehouse state, as `run` does, and runs it.
+    const runAs = async (name: string, kind: Kind) => {
+      const target = { schema, name };
+      const table: sqlanvil.ITable = {
+        target,
+        type: kind === "materialized view" ? "view" : kind,
+        enumType:
+          kind === "incremental"
+            ? sqlanvil.TableType.INCREMENTAL
+            : kind === "table"
+              ? sqlanvil.TableType.TABLE
+              : sqlanvil.TableType.VIEW,
+        materialized: kind === "materialized view",
+        query: "select 1 as id",
+        incrementalQuery: kind === "incremental" ? "select 2 as id" : undefined,
+      };
+      const existing = (await dbadapter.table(target)) || undefined;
+      const graph = sqlanvil.ExecutionGraph.create({
+        projectConfig: { warehouse: "postgres", defaultSchema: schema },
+        runConfig: {},
+        warehouseState: { tables: existing ? [existing] : [] },
+        actions: [
+          {
+            type: "table",
+            tableType: table.type,
+            materialized: table.materialized,
+            target,
+            tasks: executionSql.publishTasks(table, {}, existing).build(),
+            dependencyTargets: [],
+          },
+        ],
+      });
+      return await new dfapi.Runner(dbadapter, graph).execute().result();
+    };
+    const typeOf: Record<Kind, sqlanvil.TableMetadata.Type> = {
+      table: sqlanvil.TableMetadata.Type.TABLE,
+      incremental: sqlanvil.TableMetadata.Type.TABLE,
+      view: sqlanvil.TableMetadata.Type.VIEW,
+      "materialized view": sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+    };
+
+    const kinds: Kind[] = ["table", "view", "materialized view"];
+    for (const from of kinds) {
+      for (const to of kinds.filter((kind) => kind !== from)) {
+        test(`${from} -> ${to}`, { timeout: 60000 }, async () => {
+          const name = `${from}_to_${to}`.replace(/ /g, "_");
+          expect((await runAs(name, from)).status).to.equal(
+            sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL,
+          );
+
+          const result = await runAs(name, to);
+
+          expect(result.status, JSON.stringify(result.actions[0].tasks)).to.equal(
+            sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL,
+          );
+          expect(result.actions[0].tasks[0].type).to.equal("delete_table");
+          expect(result.actions[0].tasks[0].message).to.equal(
+            `Deleted existing ${from} ${schema}.${name} to create ${to}.`,
+          );
+          expect((await dbadapter.table({ schema, name })).type).to.equal(typeOf[to]);
+        });
+      }
+    }
+
+    test("an incremental over a view is rebuilt as a table", { timeout: 60000 }, async () => {
+      const name = "view_to_incremental";
+      await runAs(name, "view");
+
+      const result = await runAs(name, "incremental");
+
+      expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL);
+      expect((await dbadapter.table({ schema, name })).type).to.equal(
+        sqlanvil.TableMetadata.Type.TABLE,
+      );
+      const rows = await dbadapter.execute(`select id from "${schema}"."${name}"`);
+      expect(rows.rows).to.deep.equal([{ id: 1 }]);
+    });
+
+    test(
+      "a foreign table at the target fails the action and is kept",
+      { timeout: 60000 },
+      async () => {
+        const name = "foreign_target";
+        await dbadapter.execute("create extension if not exists postgres_fdw");
+        await dbadapter.execute(
+          "do $$ begin if not exists (select 1 from pg_foreign_server where srvname = " +
+            "'sa_type_changes_loop') then create server sa_type_changes_loop foreign data " +
+            "wrapper postgres_fdw options (dbname 'postgres'); end if; end $$",
+        );
+        await dbadapter.execute(
+          `create foreign table "${schema}"."${name}" (id int) server sa_type_changes_loop ` +
+            `options (table_name 'nothing_here')`,
+        );
+        expect((await dbadapter.table({ schema, name })).type).to.equal(
+          sqlanvil.TableMetadata.Type.EXTERNAL,
+        );
+
+        const result = await runAs(name, "table");
+
+        expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.FAILED);
+        expect(result.actions[0].tasks[0].errorMessage).to.equal(
+          `Cannot create table "${schema}.${name}": foreign table with this name already exists, ` +
+            "and SQLAnvil does not replace objects of this type. Nothing was deleted.",
+        );
+        expect((await dbadapter.table({ schema, name })).type).to.equal(
+          sqlanvil.TableMetadata.Type.EXTERNAL,
+        );
+        await dbadapter.execute(`drop foreign table "${schema}"."${name}"`);
+        await dbadapter.execute("drop server if exists sa_type_changes_loop cascade");
+      },
+    );
+  });
 });

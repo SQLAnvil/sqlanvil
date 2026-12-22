@@ -198,7 +198,9 @@ export class Runner {
   // writing to them, so that the dataset gets the location of the data that task reads. Other
   // warehouses create every missing schema up front (prepareAllSchemas).
   private readonly lazySchemaCreation: boolean;
-  // BigQuery checks each target's live object type right before its action runs (upstream #2585).
+  // BigQuery, Postgres and Supabase check each target's live object type right before its action
+  // runs, and drop a conflicting table, view or materialized view first (upstream #2585). MySQL
+  // drops conflicting objects in its own SQL.
   private readonly reconcilesTargetTypes: boolean;
   private missingSchemas = new Map<string, IMissingSchema>();
   private schemaCreations = new Map<string, Promise<void>>();
@@ -238,7 +240,9 @@ export class Runner {
     this.executionOptions = { projectDir: ".", ...executionOptions };
     this.lazySchemaCreation =
       (graph.projectConfig?.warehouse || "bigquery").toLowerCase() === "bigquery";
-    this.reconcilesTargetTypes = this.lazySchemaCreation;
+    this.reconcilesTargetTypes = ["bigquery", "postgres", "supabase"].includes(
+      (graph.projectConfig?.warehouse || "bigquery").toLowerCase(),
+    );
     this.runResult = {
       actions: [],
       ...partiallyExecutedRunResult,
@@ -596,33 +600,35 @@ export class Runner {
     actionResult.timing = timer.current();
     this.notifyListeners();
 
-    await this.dbadapter.withClientLock(async (client) => {
-      let ready = true;
-      let dryRunTypeConflict = false;
-      // BigQuery: check the live object type right before the action runs, and delete a
-      // conflicting table, view or materialized view through the API (upstream #2585). Postgres
-      // and MySQL drop conflicting objects in their own SQL.
-      if (this.reconcilesTargetTypes) {
-        const prepareResult = await prepareTarget({
-          action,
-          actionResult,
-          dbadapter: this.dbadapter,
-          dryRun: this.executionOptions.bigquery?.dryRun,
-          plannedType: this.plannedTypeIfSqlDependsOnIt(action),
-          isStopped: () => this.stopped,
-          isCancelled: () => this.cancelled,
-          notifyListeners: () => this.notifyListeners(),
-        });
-        if (prepareResult.status === "failed") {
-          actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
-          ready = false;
-        } else if (prepareResult.status === "cancelled") {
-          actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
-          ready = false;
-        } else {
-          dryRunTypeConflict = prepareResult.dryRunTypeConflict;
-        }
+    let ready = true;
+    let dryRunTypeConflict = false;
+    // Check the live object type right before the action runs, and delete a conflicting table,
+    // view or materialized view first (upstream #2585). MySQL drops conflicting objects in its
+    // own SQL. This runs before the action takes its client: on Postgres every lookup takes a
+    // pooled client of its own, so running it under the action's client could exhaust the pool.
+    if (this.reconcilesTargetTypes) {
+      const prepareResult = await prepareTarget({
+        action,
+        actionResult,
+        dbadapter: this.dbadapter,
+        dryRun: this.executionOptions.bigquery?.dryRun,
+        plannedType: this.plannedTypeIfSqlDependsOnIt(action),
+        warehouse: this.graph.projectConfig?.warehouse,
+        isStopped: () => this.stopped,
+        isCancelled: () => this.cancelled,
+        notifyListeners: () => this.notifyListeners(),
+      });
+      if (prepareResult.status === "failed") {
+        actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
+        ready = false;
+      } else if (prepareResult.status === "cancelled") {
+        actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
+        ready = false;
+      } else {
+        dryRunTypeConflict = prepareResult.dryRunTypeConflict;
       }
+    }
+    await this.dbadapter.withClientLock(async (client) => {
       // Results of API steps (e.g. delete_table) have no counterpart in action.tasks.
       const sqlTasksDone = actionResult.tasks.filter(
         (taskResult) => taskResult.type !== DELETE_TABLE_TASK_TYPE,

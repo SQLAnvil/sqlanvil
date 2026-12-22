@@ -92,8 +92,9 @@ export class PostgresExecutionSql implements IExecutionSql {
     return (
       // A protected table is appended to even on a full refresh, unless --override-protected.
       (!runConfig.fullRefresh || (table.protected && !runConfig.overrideProtected)) &&
-      tableMetadata &&
-      tableMetadata.type !== sqlanvil.TableMetadata.Type.VIEW
+      // Only an existing TABLE is appended to; any other object type is rebuilt (the runner
+      // drops it first, upstream #2585).
+      tableMetadata?.type === sqlanvil.TableMetadata.Type.TABLE
     );
   }
 
@@ -143,15 +144,9 @@ export class PostgresExecutionSql implements IExecutionSql {
     // Run Pre-operations
     this.preOps(table, runConfig, tableMetadata).forEach((statement) => tasks.add(statement));
 
-    const baseTableType = this.baseTableType(table.enumType);
-
-    // If the object exists but is of a different database type (e.g. view instead of table), drop it cascade.
-    // Materialized views manage their own drop/refresh below, so skip the generic cross-type drop.
-    if (tableMetadata && tableMetadata.type !== baseTableType && !table.materialized) {
-      tasks.add(
-        Task.statement(this.dropIfExists(table.target, this.oppositeTableType(baseTableType))),
-      );
-    }
+    // An object of another type at the target (a view where a table goes, a table where a
+    // materialized view goes, ...) is dropped by the runner right before this action runs
+    // (upstream #2585), so each build below drops only the kind of object it creates.
 
     if (table.enumType === sqlanvil.TableType.INCREMENTAL) {
       if (!this.shouldWriteIncrementally(table, runConfig, tableMetadata)) {
@@ -255,12 +250,6 @@ export class PostgresExecutionSql implements IExecutionSql {
   // post-ops. Not run on incremental appends: the table, and anything set on it, persists.
   protected afterTableCreated(table: sqlanvil.ITable): string[] {
     return [];
-  }
-
-  private oppositeTableType(type: sqlanvil.TableMetadata.Type) {
-    return type === sqlanvil.TableMetadata.Type.TABLE
-      ? sqlanvil.TableMetadata.Type.VIEW
-      : sqlanvil.TableMetadata.Type.TABLE;
   }
 
   private createTable(table: sqlanvil.ITable) {

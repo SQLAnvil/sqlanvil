@@ -1677,3 +1677,98 @@ suite("ExecutionSql table types and clean SQL (BigQuery)", () => {
     );
   });
 });
+
+suite("ExecutionSql table types (Postgres/Supabase)", () => {
+  const target: sqlanvil.ITarget = { database: "db", schema: "sch", name: "my_model" };
+  const resolved = '"db"."sch"."my_model"';
+  const existingTypes = [
+    sqlanvil.TableMetadata.Type.TABLE,
+    sqlanvil.TableMetadata.Type.VIEW,
+    sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+  ];
+  const actions: Array<[string, sqlanvil.ITable, string]> = [
+    [
+      "table",
+      { target, type: "table", enumType: sqlanvil.TableType.TABLE, query: "select 1 as id" },
+      "table",
+    ],
+    [
+      "view",
+      { target, type: "view", enumType: sqlanvil.TableType.VIEW, query: "select 1 as id" },
+      "view",
+    ],
+    [
+      "materialized view",
+      {
+        target,
+        type: "view",
+        enumType: sqlanvil.TableType.VIEW,
+        materialized: true,
+        query: "select 1 as id",
+      },
+      "materialized view",
+    ],
+    [
+      "incremental",
+      {
+        target,
+        type: "incremental",
+        enumType: sqlanvil.TableType.INCREMENTAL,
+        query: "select 1 as id",
+        incrementalQuery: "select 2 as id",
+      },
+      "table",
+    ],
+  ];
+
+  for (const warehouse of ["postgres", "supabase"]) {
+    const executionSql = new ExecutionSql(
+      { warehouse, defaultDatabase: "db", defaultSchema: "sch" },
+      "3.0.0",
+    );
+
+    // The runner drops a conflicting object before the action (upstream #2585), so the build
+    // only ever drops the kind of object it creates.
+    for (const [label, action, ownKind] of actions) {
+      for (const existingType of existingTypes) {
+        test(`${warehouse}: ${label} over an existing ${sqlanvil.TableMetadata.Type[existingType]} drops only a ${ownKind}`, () => {
+          const drops = executionSql
+            .publishTasks(action, {}, { target, type: existingType, fields: [{ name: "id" }] })
+            .build()
+            .map((t) => t.statement.toLowerCase())
+            .filter((statement) => statement.startsWith("drop "));
+          // An incremental over an existing table appends: it drops nothing.
+          const appends =
+            action.enumType === sqlanvil.TableType.INCREMENTAL &&
+            existingType === sqlanvil.TableMetadata.Type.TABLE;
+          expect(drops).to.deep.equal(
+            appends ? [] : [`drop ${ownKind} if exists ${resolved} cascade`],
+          );
+        });
+      }
+    }
+
+    test(`${warehouse}: an incremental appends only to an existing TABLE`, () => {
+      const incremental = actions[3][1];
+      const append = (type: sqlanvil.TableMetadata.Type) =>
+        executionSql
+          .publishTasks(
+            incremental,
+            { fullRefresh: false },
+            { target, type, fields: [{ name: "id" }] },
+          )
+          .build()
+          .map((t) => t.statement.toLowerCase());
+      expect(append(sqlanvil.TableMetadata.Type.TABLE).join("\n")).to.include("insert into");
+      for (const type of [
+        sqlanvil.TableMetadata.Type.VIEW,
+        sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+      ]) {
+        expect(append(type)).to.deep.equal([
+          `drop table if exists ${resolved} cascade`,
+          `create table ${resolved} as select 1 as id`,
+        ]);
+      }
+    });
+  }
+});

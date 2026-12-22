@@ -8,6 +8,8 @@ import { Builder, credentials, prune, Runner } from "sa/cli/api";
 import { DELETE_TABLE_TASK_TYPE } from "sa/cli/api/commands/target_type";
 import { IDbAdapter } from "sa/cli/api/dbadapters";
 import { BigQueryDbAdapter } from "sa/cli/api/dbadapters/bigquery";
+import { MySqlDbAdapter } from "sa/cli/api/dbadapters/mysql";
+import { PostgresDbAdapter } from "sa/cli/api/dbadapters/postgres";
 import { dryRunValidationQueryKey } from "sa/cli/api/utils/dry_run_validation";
 import { wrapWithCreateSchemaIfNotExists } from "sa/cli/api/utils/query_transforms";
 import { sleep, sleepUntil } from "sa/common/promises";
@@ -1543,6 +1545,117 @@ suite("@sqlanvil/api", () => {
           },
         ],
         status: "FAILED",
+      });
+    });
+
+    suite("target type reconciliation on Postgres and Supabase", () => {
+      // Upstream #2585, extended to Postgres: the runner reads the target right before the
+      // action and drops a conflicting table, view or materialized view first.
+      const target = { database: "db", schema: "sch", name: "model" };
+      const graphFor = (warehouse: string) =>
+        sqlanvil.ExecutionGraph.create({
+          projectConfig: { warehouse, defaultDatabase: "db", defaultSchema: "sch" },
+          warehouseState: { tables: [] },
+          actions: [
+            {
+              type: "table",
+              tableType: "table",
+              target,
+              tasks: [
+                { type: "statement", statement: 'create table "db"."sch"."model" as select 1' },
+              ],
+              dependencyTargets: [],
+            },
+          ],
+        });
+      const adapterWith = (
+        mocked: PostgresDbAdapter | MySqlDbAdapter,
+        existingType: sqlanvil.TableMetadata.Type | undefined,
+        callOrder: string[],
+      ) => {
+        when(mocked.schemas(anything())).thenResolve(["sch"]);
+        when(mocked.table(anything())).thenCall(async () => {
+          callOrder.push("table");
+          return existingType === undefined
+            ? null
+            : sqlanvil.TableMetadata.create({ target, type: existingType });
+        });
+        when(mocked.deleteTable(anything())).thenCall(async () => {
+          callOrder.push("deleteTable");
+        });
+        when(mocked.execute(anything(), anything())).thenCall(async () => {
+          callOrder.push("execute");
+          return { rows: [], metadata: {} };
+        });
+        const adapter = instance(mocked);
+        adapter.withClientLock = async (callback) => await callback(adapter);
+        return adapter;
+      };
+
+      for (const warehouse of ["postgres", "supabase"]) {
+        test(`${warehouse}: drops a conflicting materialized view before the SQL and logs delete_table`, async () => {
+          const callOrder: string[] = [];
+          const adapter = adapterWith(
+            mock(PostgresDbAdapter),
+            sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
+            callOrder,
+          );
+
+          const result = await new Runner(adapter, graphFor(warehouse)).execute().result();
+
+          expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL);
+          expect(callOrder).to.deep.equal(["table", "deleteTable", "execute"]);
+          expect(result.actions[0].tasks[0].type).to.equal(DELETE_TABLE_TASK_TYPE);
+          expect(result.actions[0].tasks[0].message).to.equal(
+            "Deleted existing materialized view db.sch.model to create table.",
+          );
+        });
+      }
+
+      test("postgres: an existing table of the same type is kept", async () => {
+        const callOrder: string[] = [];
+        const adapter = adapterWith(
+          mock(PostgresDbAdapter),
+          sqlanvil.TableMetadata.Type.TABLE,
+          callOrder,
+        );
+
+        const result = await new Runner(adapter, graphFor("postgres")).execute().result();
+
+        expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL);
+        expect(callOrder).to.deep.equal(["table", "execute"]);
+      });
+
+      test("postgres: a foreign table at the target fails the action and deletes nothing", async () => {
+        const callOrder: string[] = [];
+        const adapter = adapterWith(
+          mock(PostgresDbAdapter),
+          sqlanvil.TableMetadata.Type.EXTERNAL,
+          callOrder,
+        );
+
+        const result = await new Runner(adapter, graphFor("postgres")).execute().result();
+
+        expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.FAILED);
+        expect(callOrder).to.deep.equal(["table"]);
+        expect(result.actions[0].tasks[0].errorMessage).to.equal(
+          'Cannot create table "db.sch.model": foreign table with this name already exists, ' +
+            "and SQLAnvil does not replace objects of this type. Nothing was deleted.",
+        );
+      });
+
+      test("mysql: keeps dropping conflicting objects in its own SQL (no live lookup)", async () => {
+        const callOrder: string[] = [];
+        const adapter = adapterWith(
+          mock(MySqlDbAdapter),
+          sqlanvil.TableMetadata.Type.VIEW,
+          callOrder,
+        );
+
+        const result = await new Runner(adapter, graphFor("mysql")).execute().result();
+
+        expect(result.status).to.equal(sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL);
+        expect(callOrder).to.deep.equal(["execute"]);
       });
     });
 

@@ -17,7 +17,7 @@ export function isReplaceableTableType(type: sqlanvil.TableMetadata.Type): boole
   return REPLACEABLE_TYPES.has(type);
 }
 
-function knownTypeLabel(type: sqlanvil.TableMetadata.Type): string | undefined {
+function knownTypeLabel(type: sqlanvil.TableMetadata.Type, warehouse?: string): string | undefined {
   switch (type) {
     case TableType.TABLE:
       return "table";
@@ -26,7 +26,8 @@ function knownTypeLabel(type: sqlanvil.TableMetadata.Type): string | undefined {
     case TableType.MATERIALIZED_VIEW:
       return "materialized view";
     case TableType.EXTERNAL:
-      return "external table";
+      // Postgres and Supabase call theirs foreign tables (FDW, Supabase Wrappers).
+      return isPostgresLike(warehouse) ? "foreign table" : "external table";
     case TableType.SNAPSHOT:
       return "table snapshot";
     default:
@@ -34,9 +35,21 @@ function knownTypeLabel(type: sqlanvil.TableMetadata.Type): string | undefined {
   }
 }
 
-/** Human-readable label for a BigQuery `TableMetadata.Type` in log and error messages. */
-export function typeLabel(type: sqlanvil.TableMetadata.Type, rawType?: string): string {
-  return knownTypeLabel(type) ?? (rawType ? `object of type "${rawType}"` : "unknown object type");
+function isPostgresLike(warehouse?: string): boolean {
+  const name = (warehouse || "").toLowerCase();
+  return name === "postgres" || name === "supabase";
+}
+
+/** Human-readable label for a `TableMetadata.Type` in log and error messages. */
+export function typeLabel(
+  type: sqlanvil.TableMetadata.Type,
+  rawType?: string,
+  warehouse?: string,
+): string {
+  return (
+    knownTypeLabel(type, warehouse) ??
+    (rawType ? `object of type "${rawType}"` : "unknown object type")
+  );
 }
 
 /** Compact label for a BigQuery `TableMetadata.Type` in CLI summaries (e.g. `type: ...`). */
@@ -74,8 +87,10 @@ export function decideTargetCleanup(input: {
   existing?: sqlanvil.ITableMetadata | null;
   /** Type of the object when the SQL was generated, set only if the SQL depends on it. */
   plannedType?: sqlanvil.TableMetadata.Type;
+  /** The project's warehouse, for its own object names in messages. */
+  warehouse?: string;
 }): TargetDecision {
-  const { target, wanted, existing, plannedType } = input;
+  const { target, wanted, existing, plannedType, warehouse } = input;
   if (!existing) {
     return { kind: "proceed" };
   }
@@ -86,7 +101,7 @@ export function decideTargetCleanup(input: {
       kind: "fail",
       message:
         `Cannot create ${typeLabel(wanted)} "${name}": ` +
-        `${typeLabel(existingType, existing.bigquery?.rawType)} with this name already exists, ` +
+        `${typeLabel(existingType, existing.bigquery?.rawType, warehouse)} with this name already exists, ` +
         `and SQLAnvil does not replace objects of this type. Nothing was deleted.`,
     };
   }
@@ -147,14 +162,16 @@ export interface IPrepareTargetParams {
   dryRun?: boolean;
   plannedType?: sqlanvil.TableMetadata.Type;
   existingMetadata?: sqlanvil.ITableMetadata | null;
+  /** The project's warehouse, for its own object names in messages. */
+  warehouse?: string;
   isStopped: () => boolean;
   isCancelled: () => boolean;
   notifyListeners: () => void;
 }
 
 /**
- * BigQuery only (upstream #2585; Postgres and MySQL drop conflicting objects in their SQL).
- * Checks the live BigQuery object type right before running a table/view/materialized-view action.
+ * BigQuery, Postgres and Supabase (upstream #2585; MySQL drops conflicting objects in its SQL).
+ * Checks the live object type right before running a table/view/materialized-view action.
  * Deletes replaceable conflicting objects via BigQuery API (or reports what would be deleted in
  * `--dry-run`), and fails loudly for unsupported existing object types or stale incremental plans
  * without deleting anything.
@@ -167,6 +184,7 @@ export async function prepareTarget(params: IPrepareTargetParams): Promise<Prepa
     dryRun,
     plannedType,
     existingMetadata,
+    warehouse,
     isStopped,
     isCancelled,
     notifyListeners,
@@ -221,6 +239,7 @@ export async function prepareTarget(params: IPrepareTargetParams): Promise<Prepa
     wanted,
     existing,
     plannedType,
+    warehouse,
   });
   if (decision.kind === "proceed") {
     return { status: "ready", dryRunTypeConflict: false };
@@ -235,7 +254,7 @@ export async function prepareTarget(params: IPrepareTargetParams): Promise<Prepa
   }
 
   const targetName = targetAsReadableString(action.target);
-  const existingDesc = typeLabel(decision.existingType);
+  const existingDesc = typeLabel(decision.existingType, undefined, warehouse);
   const wantedDesc = typeLabel(wanted);
 
   if (dryRun) {
