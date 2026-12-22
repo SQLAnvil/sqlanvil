@@ -98,7 +98,7 @@ T-027.1:
   preconditions: []
   input: {read: "package/package.json of CLI_TAR, parsed as JSON"}
   expect:
-    output: {name: "@sqlanvil/cli", version: SV, description: "sqlanvil command line interface.", main: bundle.js, bin: {sqlanvil: bundle.js}, engines: {node: ">=22.12.0"}}
+    output: {name: "@sqlanvil/cli", version: SV, description: "sqlanvil command line interface.", main: bundle.js, bin: {sqlanvil: bundle.js}, engines: {node: ">=24.15.0"}}
     effects: []
     errors: []
     leaks: none
@@ -1031,13 +1031,15 @@ T-043.1:
     files: "T/package/ is CLI_TAR extracted into T; T/preload.js holds the one line 'Object.defineProperty(process, \"versions\", { value: { ...process.versions, node: V }, configurable: true });' with V the run's version as a JavaScript string"
     runs:
       v20_19_0: "V = '20.19.0'; node --require T/preload.js T/package/bundle.js, with the Node.js that runs the test, from T"
-      v22_11_9: "V = '22.11.9'; the same command"
+      v22_12_0: "V = '22.12.0'; the same command"
+      v24_14_1: "V = '24.14.1'; the same command"
       not_a_version: "V = 'abc'; the same command"
   expect:
     output:
-      v20_19_0: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v20.19.0).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
-      v22_11_9: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v22.11.9).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
-      not_a_version: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected vabc).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+      v20_19_0: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected v20.19.0).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
+      v22_12_0: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected v22.12.0).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
+      v24_14_1: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected v24.14.1).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
+      not_a_version: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected vabc).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
     effects: []
     errors: [NODE_VERSION_UNSUPPORTED]
     leaks: none
@@ -1056,8 +1058,8 @@ T-043.2:
       empty: "V = ''; the same command"
   expect:
     output:
-      missing: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected unknown).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
-      empty: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected unknown).", "Please upgrade Node.js to 22.12.0 or later and try again."]}
+      missing: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected unknown).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
+      empty: {exit_code: 1, stderr_lines: ["Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected unknown).", "Please upgrade Node.js to 24.15.0 or later and try again."]}
     effects: []
     errors: [NODE_VERSION_UNSUPPORTED]
     leaks: none
@@ -1072,12 +1074,12 @@ T-043.3:
   input:
     files: "as T-043.1, plus T/node_modules a symlink to the owner's checkout's root node_modules, so the bundle finds its dependencies"
     runs:
-      v22_12_0: "V = '22.12.0'; node --require T/preload.js T/package/bundle.js (no arguments), with the Node.js that runs the test, from T"
-      v24_0_0: "V = '24.0.0'; the same command"
+      v24_15_0: "V = '24.15.0'; node --require T/preload.js T/package/bundle.js (no arguments), with the Node.js that runs the test, from T"
+      v26_0_0: "V = '26.0.0'; the same command"
   expect:
     output:
-      v22_12_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
-      v24_0_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
+      v24_15_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
+      v26_0_0: {exit_code: 0, stderr_contains: "sqlanvil [command]", stderr_not_contains: "requires Node.js"}
     effects: []
     errors: []
     leaks: none

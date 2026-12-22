@@ -32,14 +32,14 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: verified
+Status: approved
 Source: packages/@sqlanvil/cli/BUILD:61 @ce0bbde0
   packages/@sqlanvil/cli/BUILD:29 @ce0bbde0
   packages/@sqlanvil/cli/package.layer.json:2 @ce0bbde0
   packages/gen_package_json.ts:46 @ce0bbde0
 Flow: 1. pkg_json layers root `package.json`, the shared layer and the CLI layer → 2. sets name, version, description and main → 3. keeps only the 24 externals as dependencies
 Acceptance (EARS):
-- AC-027.1 The CLI manifest (`package/package.json`) shall have name `@sqlanvil/cli`, version equal to `SQLANVIL_VERSION` in `version.bzl`, description `sqlanvil command line interface.`, main `bundle.js`, bin `{"sqlanvil": "bundle.js"}` and engines `{"node": ">=22.12.0"}`.
+- AC-027.1 The CLI manifest (`package/package.json`) shall have name `@sqlanvil/cli`, version equal to `SQLANVIL_VERSION` in `version.bzl`, description `sqlanvil command line interface.`, main `bundle.js`, bin `{"sqlanvil": "bundle.js"}` and engines `{"node": ">=24.15.0"}`.
 - AC-027.2 The CLI manifest shall have dependencies with exactly the keys `@duckdb/node-api`, `@google-cloud/bigquery`, `chokidar`, `fs-extra`, `glob`, `google-auth-library`, `google-sql-syntax-ts`, `ignore`, `js-beautify`, `js-yaml`, `long`, `moo`, `mysql2`, `object-sizeof`, `parse-duration`, `pg`, `pg-query-stream`, `promise-pool-executor`, `protobufjs`, `readline-sync`, `semver`, `tmp`, `untildify` and `yargs`, each with the version range that the repository's root `package.json` gives it under dependencies.
 - AC-027.3 The CLI manifest shall have no devDependencies, packageManager or pnpm key.
 - AC-027.4 The CLI manifest's dependency names shall be exactly the external packages that `bundle.js` and `worker_bundle.js` load by a literal `require(...)` or `nativeRequire(...)`, leaving out relative and absolute paths, Node built-ins (with or without `node:`) and `@sqlanvil/core`, with a scoped name counted as its first two path segments and any other name as its first path segment (`mysql2/promise` counts as `mysql2`).
@@ -278,15 +278,15 @@ Edge cases: replaces the removed FR-039 (owner, 2026-11-25, Q-15); added for E-0
 Tests: T-042.1 [integration]  (test-cases/release.yaml)
 Traces: E-016
 
-### FR-043 Refuse to run the CLI on Node.js below 22.12.0
-Status: live (since 3.0.2)
+### FR-043 Refuse to run the CLI on Node.js below 24.15.0
+Status: approved
 Source: packages/@sqlanvil/cli/node_version_guard.js:1 @744207ae
-Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 22.12.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
+Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 24.15.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
 Acceptance (EARS):
-- AC-043.1 If the CLI's `bundle.js` is started where `process.versions.node` is a non-empty string that is below 22.12.0 or does not start with three dot-separated numbers, the CLI shall write `Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v<version>).` and then `Please upgrade Node.js to 22.12.0 or later and try again.` to stderr, each on its own line, with `<version>` that string less any leading `v`, and exit 1.
+- AC-043.1 If the CLI's `bundle.js` is started where `process.versions.node` is a non-empty string that is below 24.15.0 or does not start with three dot-separated numbers, the CLI shall write `Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected v<version>).` and then `Please upgrade Node.js to 24.15.0 or later and try again.` to stderr, each on its own line, with `<version>` that string less any leading `v`, and exit 1.
 - AC-043.2 If the CLI's `bundle.js` is started where `process.versions.node` is missing, not a string or empty, the CLI shall write the two lines of AC-043.1 with `unknown` in place of `v<version>` to stderr and exit 1.
-- AC-043.3 When the CLI's `bundle.js` is started by a Node.js whose `process.versions.node` is 22.12.0 or later, the CLI shall run as it would with no version check, so that `node bundle.js` with no arguments writes its usage, which holds `sqlanvil [command]`, to stderr and exits 0.
+- AC-043.3 When the CLI's `bundle.js` is started by a Node.js whose `process.versions.node` is 24.15.0 or later, the CLI shall run as it would with no version check, so that `node bundle.js` with no arguments writes its usage, which holds `sqlanvil [command]`, to stderr and exits 0.
 Errors: NODE_VERSION_UNSUPPORTED (contracts/errors.yaml)
-Edge cases: a pre-release such as `22.12.0-rc.1` counts as 22.12.0, since only the first three numbers are compared; `engines` in the manifest (AC-027.1) warns at install time only, so this guard is what stops an older Node.js at run time (upstream #2540, owner, 2026-12-03)
+Edge cases: a pre-release such as `24.15.0-rc.1` counts as 24.15.0, since only the first three numbers are compared; `engines` in the manifest (AC-027.1) warns at install time only, so this guard is what stops an older Node.js at run time (upstream #2540, owner, 2026-12-03; raised to 24.15.0 by upstream #2617, owner, 2026-12-22)
 Tests: T-043.1 [integration], T-043.2 [integration], T-043.3 [integration]  (test-cases/release.yaml)
 Traces: AC-027.1; `packages/@sqlanvil/cli/node_version_guard.js`

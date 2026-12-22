@@ -112,10 +112,10 @@ DOCS_NOT_BAZEL_RUN:
   retryable: false
   metric: none
 NODE_VERSION_UNSUPPORTED:
-  meaning: the CLI was started by a Node.js older than 22.12.0, or one whose version it cannot read
-  when: process.versions.node is missing, empty, below 22.12.0 or not a version, checked at the top of the CLI's bundle.js before anything else runs; printed to stderr
+  meaning: the CLI was started by a Node.js older than 24.15.0, or one whose version it cannot read
+  when: process.versions.node is missing, empty, below 24.15.0 or not a version, checked at the top of the CLI's bundle.js before anything else runs; printed to stderr
   status: 1
-  message: "Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected v<version>).\nPlease upgrade Node.js to 22.12.0 or later and try again."
+  message: "Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected v<version>).\nPlease upgrade Node.js to 24.15.0 or later and try again."
   log_level: error
   retryable: false
   metric: none

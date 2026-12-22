@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 4.0.0
+version: 5.0.0
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-21
+updated: 2026-12-22
 language: en
 sql-dialect: duckdb
 ---
@@ -15,8 +15,8 @@ sql-dialect: duckdb
 
 ## 1. Metadata & stack
 
-- Language: TypeScript 6.0.3 on Node.js 24.23.0 (the Node toolchain Bazel downloads, `MODULE.bazel`)
-- Framework: Bazel 9.3.3 with bzlmod, rules_js 3.6.1 and rules_ts 3.10.1 over a pnpm 12.21.0 lockfile (its overrides and build allow-list in `pnpm-workspace.yaml`); protobuf for the compiled graph and the config schema (`protos/`)
+- Language: TypeScript 7.0.2, the native compiler, on Node.js 26.15.0 (the Node toolchain Bazel downloads, `MODULE.bazel`); the published CLI needs Node.js 24.15.0 or later (FR-043)
+- Framework: Bazel 9.3.3 with bzlmod, rules_js 3.6.1 and rules_ts 3.10.1 over a pnpm 12.23.0 lockfile (its overrides and build allow-list in `pnpm-workspace.yaml`); protobuf for the compiled graph and the config schema (`protos/`)
 - Database: none of its own. sqlanvil compiles to and runs against the user's warehouse: BigQuery, PostgreSQL, Supabase or MySQL/MariaDB. DuckDB is bundled for file imports and exports and for the queryable artifacts under `target/`.
 - Hosting: none. It ships as the npm packages `@sqlanvil/cli` and `@sqlanvil/core` and runs on the user's machine or runner.
 - Build backend: Bazel; `bazel build //packages/@sqlanvil/cli:package_tar //packages/@sqlanvil/core:package_tar` builds the two npm tarballs.
@@ -129,7 +129,7 @@ See adoption.md.
 ## 9. Versioning
 
 - Version scheme: `SQLANVIL_VERSION` in `version.bzl` is sqlanvil's own SemVer line and the published `@sqlanvil/*` version; `DF_VERSION` is the upstream Dataform release the fork is synced to, shown as metadata (`sqlanvil --version`) only.
-- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.2.1`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, to `3.1.9` by the sync on SQLAnvil/sqlanvil#72, to `3.2.0` by the sync on SQLAnvil/sqlanvil#73, and to `3.2.1` by the sync on SQLAnvil/sqlanvil#76).
+- Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.3.0`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, to `3.1.9` by the sync on SQLAnvil/sqlanvil#72, to `3.2.0` by the sync on SQLAnvil/sqlanvil#73, and to `3.2.1` by the sync on SQLAnvil/sqlanvil#76).
 - Compatibility: the CLI requires a `@sqlanvil/core` with the same major version and at least the CLI's `major.minor.0`.
 - Breaking for the CLI: a removed or renamed command or flag, a changed exit code, or a changed field in `--json` output. Human-readable text output may change in a minor release (owner, 2026-11-22).
 - Breaking for projects: a `workflow_settings.yaml` key, an action config key or an `actions.yaml` key that is removed or changes meaning, so a project that compiled before fails or behaves differently. A new optional key is not breaking (owner, 2026-11-22).
@@ -172,7 +172,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-024 | Evaluate a query through an adapter | live | features/artifacts.md | 1.0.0 |
 | FR-025 | Build the CLI npm tarball | live | features/release.md | 2.3.0 |
 | FR-026 | Build the core npm tarball | approved | features/release.md |  |
-| FR-027 | Stamp the CLI package manifest | verified | features/release.md |  |
+| FR-027 | Stamp the CLI package manifest | approved | features/release.md |  |
 | FR-028 | Stamp the core package manifest | live | features/release.md | 2.3.0 |
 | FR-029 | Carry the shared npm metadata in every package manifest | live | features/release.md | 3.0.2 |
 | FR-030 | Generate a package manifest from layers | live | features/release.md | 3.0.2 |
@@ -188,7 +188,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-040 | Refuse to regenerate the reference pages outside bazel run or without the site | live | features/release.md | 3.0.2 |
 | FR-041 | Regenerate the reference pages into sqlanvil-com | live | features/release.md | 3.0.2 |
 | FR-042 | Ship no script that bumps DF_VERSION | live | features/release.md | 3.0.2 |
-| FR-043 | Refuse to run the CLI on Node.js below 22.12.0 | live | features/release.md | 3.0.2 |
+| FR-043 | Refuse to run the CLI on Node.js below 24.15.0 | approved | features/release.md |  |
 
 ## 12. Assumptions index
 
@@ -230,3 +230,4 @@ None.
 | 3.0.2 | 2026-12-09 | testing.md Harness gains a Runner setup bullet: every CI job installs the root node_modules with corepack pnpm install --frozen-lockfile, for E-024; no dry run (harness only) | - |
 | 3.0.3 | 2026-12-09 | upstream 3.2.1 sync (#76): wording only; the stack moves to TypeScript 6.0.3, Node.js 24.23.0, Bazel 9.3.3 and pnpm 12.21.0 (upstream #2567, #2551/#2562, #2528, #2532), the runner tools in testing.md with it, and the upstream citation tag to 3.2.1; no dry run (wording only) | - |
 | 4.0.0 | 2026-12-21 | the CLI manifest drops typeid-js (upstream #2579 replaced it with crypto.randomUUID), for E-026: AC-027.2 and T-027.2 name 24 dependency keys; dry run T-027.2, 0 open questions, 0 dismissed by quote | FR-027, AC-027.2, T-027.2 |
+| 5.0.0 | 2026-12-22 | upstream 3.3.0 sync (#78): FR-043 CLI refuses Node.js below 24.15.0 and AC-027.1 engines >=24.15.0 (upstream #2617); stack moves to TypeScript 7.0.2, Node.js 26.15.0 and pnpm 12.23.0 (upstream #2598, #2590, #2604), the runner tools in testing.md with it, and the upstream citation tag to 3.3.0; dry run T-027.1, T-043.1, T-043.2, T-043.3, 0 open questions, 0 dismissed by quote | FR-027, FR-043, AC-027.1, AC-043.1, AC-043.3, T-027.1, T-043.1, T-043.2, T-043.3 |
