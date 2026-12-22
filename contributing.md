@@ -33,7 +33,7 @@ to be installed globally to build.
 
 - [Bazelisk](https://github.com/bazelbuild/bazelisk) — `npm install -g @bazel/bazelisk`
 - Docker (for the database integration-test containers; optionally for the hermetic build container)
-- Node.js 20+ LTS (used by some tooling outside Bazel)
+- Node.js 24.15+ LTS (used by some tooling outside Bazel; the published CLI requires it too)
 
 ### Add new npm dependencies
 

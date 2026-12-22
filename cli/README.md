@@ -18,7 +18,7 @@ npm install -g @sqlanvil/cli
 sqlanvil --version    # sqlanvil 1.43.0 (Dataform core 3.2.1)
 ```
 
-Requires Node.js 22.12+ (from 1.42 the CLI refuses to start on an older Node). `--version`
+Requires Node.js 24.15+ (the CLI refuses to start on an older Node). `--version`
 reports the sqlanvil release and the Dataform core release it is synced with.
 
 ## Invocation

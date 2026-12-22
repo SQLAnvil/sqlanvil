@@ -204,7 +204,7 @@ sqlanvil run       <projectDir> --credentials ... --actions <name> --include-dep
 sqlanvil validate  <projectDir> --credentials ...      # EXPLAIN-validate the whole DAG without executing
 sqlanvil test      <projectDir> --credentials ...
 ```
-Install with `npm i -g @sqlanvil/cli` (needs Node.js 22.12+; from 1.42 the CLI refuses to start on an older Node). Every command and flag: [`cli/README.md`](cli/README.md) (also at sqlanvil.com/docs/reference/cli). (Working from a sqlanvil repo checkout instead of the installed CLI? Use `./scripts/run <verb>` in place of `sqlanvil <verb>`.)
+Install with `npm i -g @sqlanvil/cli` (needs Node.js 24.15+; the CLI refuses to start on an older Node). Every command and flag: [`cli/README.md`](cli/README.md) (also at sqlanvil.com/docs/reference/cli). (Working from a sqlanvil repo checkout instead of the installed CLI? Use `./scripts/run <verb>` in place of `sqlanvil <verb>`.)
 Boot a local PG with `./tools/postgres/run-postgres-db.sh`.
 
 **`validate` / `run --dry-run` (>=1.9):** walks the DAG in dependency order, `EXPLAIN`-checks each
