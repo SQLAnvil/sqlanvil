@@ -316,8 +316,8 @@ suite("@sqlanvil/integration/postgres", { parallel: true }, ({ before, after }) 
     for (const options of [
       { interactive: true, rowLimit: 2 },
       { interactive: false, rowLimit: 2 },
-      { interactive: true, byteLimit: 50 },
-      { interactive: false, byteLimit: 50 },
+      { interactive: true, byteLimit: 40 },
+      { interactive: false, byteLimit: 40 },
     ]) {
       test(`with options=${JSON.stringify(options)}`, async () => {
         const { rows } = await dbadapter.execute(query, options);
