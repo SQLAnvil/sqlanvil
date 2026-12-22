@@ -1,4 +1,4 @@
-// Release area: the CLI bundle refusing to run on Node.js below 22.12.0 (FR-043;
+// Release area: the CLI bundle refusing to run on Node.js below 24.15.0 (FR-043;
 // test-cases/release.yaml T-043.1 to T-043.3). Each run extracts CLI_TAR into its own fresh T and
 // runs `node --require T/preload.js T/package/bundle.js` from T with the Node.js that runs the test
 // (process.execPath), in the test's own environment; the preload fakes the version the bundle sees.
@@ -38,18 +38,19 @@ async function runBundle(v: string, linkNodeModules = false): Promise<ProcessRes
 
 function refusal(detected: string): string {
   return [
-    `Error: @sqlanvil/cli requires Node.js 22.12.0 or later (detected ${detected}).`,
-    "Please upgrade Node.js to 22.12.0 or later and try again.",
+    `Error: @sqlanvil/cli requires Node.js 24.15.0 or later (detected ${detected}).`,
+    "Please upgrade Node.js to 24.15.0 or later and try again.",
   ]
     .map((line) => `${line}\n`)
     .join("");
 }
 
 suite("release CLI Node.js version guard", () => {
-  test("@prd T-043.1 a version below 22.12.0, or not a version, is refused with the detected value", async () => {
+  test("@prd T-043.1 a version below 24.15.0, or not a version, is refused with the detected value", async () => {
     const runs: Array<[string, string, string]> = [
       ["v20_19_0", JSON.stringify("20.19.0"), "v20.19.0"],
-      ["v22_11_9", JSON.stringify("22.11.9"), "v22.11.9"],
+      ["v22_12_0", JSON.stringify("22.12.0"), "v22.12.0"],
+      ["v24_14_1", JSON.stringify("24.14.1"), "v24.14.1"],
       ["not_a_version", JSON.stringify("abc"), "vabc"],
     ];
     for (const [name, v, detected] of runs) {
@@ -71,10 +72,10 @@ suite("release CLI Node.js version guard", () => {
     }
   });
 
-  test("@prd T-043.3 22.12.0 or later runs the CLI, which prints its usage", async () => {
+  test("@prd T-043.3 24.15.0 or later runs the CLI, which prints its usage", async () => {
     const runs: Array<[string, string]> = [
-      ["v22_12_0", JSON.stringify("22.12.0")],
-      ["v24_0_0", JSON.stringify("24.0.0")],
+      ["v24_15_0", JSON.stringify("24.15.0")],
+      ["v26_0_0", JSON.stringify("26.0.0")],
     ];
     for (const [name, v] of runs) {
       const r = await runBundle(v, true);
