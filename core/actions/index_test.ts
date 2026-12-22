@@ -507,16 +507,12 @@ publish("name", { type: "${tableType}" })
             schema: "customDataset",
             name: "name",
           },
-          disabled: false,
           fileName: "definitions/file.js",
           hermeticity: "NON_HERMETIC",
           query: "SELECT 1 AS id",
           ...(tableType === "incremental"
             ? {
                 incrementalQuery: "SELECT 1 AS id",
-                incrementalStrategy: "INCREMENTAL_STRATEGY_UNSPECIFIED",
-                onSchemaChange: "IGNORE",
-                protected: false,
               }
             : {}),
         },
@@ -620,9 +616,6 @@ publish("name", {
         tableType === "incremental"
           ? {
               incrementalQuery: "SELECT 1 AS id",
-              incrementalStrategy: "INCREMENTAL_STRATEGY_UNSPECIFIED",
-              onSchemaChange: "IGNORE",
-              protected: false,
             }
           : {};
       expect(result.compile.compiledGraph.graphErrors.compilationErrors).deep.equals([]);
@@ -640,7 +633,6 @@ publish("name", {
             schema: "customDataset",
             name: "name",
           },
-          disabled: false,
           fileName: "definitions/file.js",
           hermeticity: "NON_HERMETIC",
           query: "SELECT 1 AS id",
@@ -659,7 +651,6 @@ publish("name", {
             schema: "defaultDataset",
             name: "name",
           },
-          disabled: false,
           fileName: "definitions/file.js",
           hermeticity: "NON_HERMETIC",
           query: "SELECT 1 AS id",
@@ -821,16 +812,12 @@ publish("name", { type: "${tableType}" })
             schema: "customDataset",
             name: "name",
           },
-          disabled: false,
           fileName: "definitions/file.js",
           hermeticity: "NON_HERMETIC",
           query: "SELECT 1 AS id",
           ...(tableType === "incremental"
             ? {
                 incrementalQuery: "SELECT 1 AS id",
-                incrementalStrategy: "INCREMENTAL_STRATEGY_UNSPECIFIED",
-                onSchemaChange: "IGNORE",
-                protected: false,
               }
             : {}),
         },
@@ -1541,7 +1528,6 @@ actions:
           canonicalTarget: baseTarget,
           type: "table",
           enumType: "TABLE",
-          disabled: false,
           fileName: "definitions/base.sqlx",
           hermeticity: "NON_HERMETIC",
           query: "\nSELECT 1 AS id",
@@ -1552,7 +1538,6 @@ actions:
           dependencyTargets: [baseTarget],
           type: "view",
           enumType: "VIEW",
-          disabled: false,
           fileName: "definitions/view.sqlx",
           hermeticity: "NON_HERMETIC",
           query: "\nSELECT * FROM `google.com:my-project.ds.base`",

@@ -126,10 +126,9 @@ export class View extends ActionBuilder<sqlanvil.Table> {
   /**
    * @hidden Stores the generated proto for the compiled graph.
    */
-  private proto = sqlanvil.Table.create({
+  private proto: sqlanvil.Table = sqlanvil.Table.create({
     type: "view",
     enumType: sqlanvil.TableType.VIEW,
-    disabled: false,
     tags: [],
   });
 

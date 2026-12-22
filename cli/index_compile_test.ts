@@ -450,7 +450,6 @@ SELECT 1 as id
           name: "example_table",
           schema: "sqlanvil",
         },
-        disabled: false,
         enumType: "TABLE",
         fileName: "definitions/example_table.sqlx",
         hermeticity: "NON_HERMETIC",

@@ -123,10 +123,9 @@ export class Table extends ActionBuilder<sqlanvil.Table> {
   /**
    * @hidden Stores the generated proto for the compiled graph.
    */
-  private proto = sqlanvil.Table.create({
+  private proto: sqlanvil.Table = sqlanvil.Table.create({
     type: "table",
     enumType: sqlanvil.TableType.TABLE,
-    disabled: false,
     tags: [],
   });
 

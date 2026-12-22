@@ -60,7 +60,6 @@ actions:
             query: "SELECT 1",
             type: "table",
             enumType: "TABLE",
-            disabled: false,
           },
         ]),
       );
@@ -539,7 +538,6 @@ ${exampleBuiltInAssertionsAsYaml.inputActionConfigBlock}
           query: "\n      SELECT 1",
           type: "table",
           enumType: "TABLE",
-          disabled: false,
         },
       ]),
     );

@@ -232,7 +232,6 @@ $\{when(true, "|> SELECT *", "|> SELECT 1")\}
               schema: "errorDs",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );
@@ -314,7 +313,6 @@ $\{when(true, "|> SELECT *", "|> SELECT 1")\}
               schema: "errorDs",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );
@@ -396,7 +394,6 @@ $\{when(true, "|> SELECT *", "|> SELECT 1")\}
               schema: "errorDs",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );
@@ -485,7 +482,6 @@ FROM x
               schema: "datasetOverride",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );
@@ -567,7 +563,6 @@ FROM x
               schema: "defaultDataset",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );
@@ -882,7 +877,6 @@ FROM x
               schema: "defaultDataset",
               name: "errorTable",
             },
-            errorTableRetentionDays: 0,
           },
         ]),
       );

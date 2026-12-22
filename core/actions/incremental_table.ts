@@ -114,10 +114,9 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
   /**
    * @hidden Stores the generated proto for the compiled graph.
    */
-  private proto = sqlanvil.Table.create({
+  private proto: sqlanvil.Table = sqlanvil.Table.create({
     type: "incremental",
     enumType: sqlanvil.TableType.INCREMENTAL,
-    disabled: false,
     tags: [],
   });
 

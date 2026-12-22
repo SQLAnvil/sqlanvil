@@ -105,7 +105,6 @@ select 1 as \${sqlanvil.projectConfig.vars.testVar2}
             database: DEFAULT_DATABASE,
           },
           query: "\n\nselect 1 as testValue2\n",
-          disabled: false,
           fileName: "definitions/example.sqlx",
           hermeticity: "NON_HERMETIC",
           tags: ["someTag"],
