@@ -32,7 +32,7 @@ Tests: T-026.1 [integration], T-026.2 [integration]  (test-cases/release.yaml)
 Traces: `bazel-bin/packages/@sqlanvil/core/package.tar.gz`; E-013
 
 ### FR-027 Stamp the CLI package manifest
-Status: verified
+Status: live (since 5.0.1)
 Source: packages/@sqlanvil/cli/BUILD:61 @ce0bbde0
   packages/@sqlanvil/cli/BUILD:29 @ce0bbde0
   packages/@sqlanvil/cli/package.layer.json:2 @ce0bbde0
@@ -279,7 +279,7 @@ Tests: T-042.1 [integration]  (test-cases/release.yaml)
 Traces: E-016
 
 ### FR-043 Refuse to run the CLI on Node.js below 24.15.0
-Status: verified
+Status: live (since 5.0.1)
 Source: packages/@sqlanvil/cli/node_version_guard.js:1 @744207ae
 Flow: 1. `node bundle.js` starts → 2. the version guard at the top of `bundle.js` reads `process.versions.node` → 3a. 24.15.0 or later: the CLI runs as before  3b. below it, or no version: prints the upgrade message and exits 1 before any other code of the bundle runs
 Acceptance (EARS):
