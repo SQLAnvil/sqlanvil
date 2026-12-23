@@ -1,6 +1,6 @@
 ---
 prd: sqlanvil
-version: 5.0.0
+version: 5.0.1
 status: Approved
 owner: Ivan Histand
 updated: 2026-12-22
@@ -231,3 +231,4 @@ None.
 | 3.0.3 | 2026-12-09 | upstream 3.2.1 sync (#76): wording only; the stack moves to TypeScript 6.0.3, Node.js 24.23.0, Bazel 9.3.3 and pnpm 12.21.0 (upstream #2567, #2551/#2562, #2528, #2532), the runner tools in testing.md with it, and the upstream citation tag to 3.2.1; no dry run (wording only) | - |
 | 4.0.0 | 2026-12-21 | the CLI manifest drops typeid-js (upstream #2579 replaced it with crypto.randomUUID), for E-026: AC-027.2 and T-027.2 name 24 dependency keys; dry run T-027.2, 0 open questions, 0 dismissed by quote | FR-027, AC-027.2, T-027.2 |
 | 5.0.0 | 2026-12-22 | upstream 3.3.0 sync (#78): FR-043 CLI refuses Node.js below 24.15.0 and AC-027.1 engines >=24.15.0 (upstream #2617); stack moves to TypeScript 7.0.2, Node.js 26.15.0 and pnpm 12.23.0 (upstream #2598, #2590, #2604), the runner tools in testing.md with it, and the upstream citation tag to 3.3.0; dry run T-027.1, T-043.1, T-043.2, T-043.3, 0 open questions, 0 dismissed by quote | FR-027, FR-043, AC-027.1, AC-043.1, AC-043.3, T-027.1, T-043.1, T-043.2, T-043.3 |
+| 5.0.1 | 2026-12-22 | upstream 3.3.0 sync (#78): wording only; testing.md Runner setup names pnpm 12.23.0 from the packageManager field, the line 5.0.0 missed (upstream #2604); no dry run (wording only) | - |
