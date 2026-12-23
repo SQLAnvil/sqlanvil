@@ -138,13 +138,14 @@ function readCliVersion(): string {
 // CLI's own version (which used to make every minor bump reject every older core, so a
 // 1.33.0 CLI refused a project pinned to 1.32.10). Raise it on purpose only, and update
 // cli/vm/compile_test.ts when you do. Everything from 1.0.0 up is built on Dataform
-// >= 3.0.59, so no published core needs the old caller-file bundle patch.
+// >= 3.0.59, so no published core needs the old caller-file bundle patch. A new CLI major
+// does not raise it either: CLI 2 still compiles projects pinned to a 1.x core (#78).
 export const MIN_SUPPORTED_CORE_VERSION = "1.0.0";
 
 /**
- * Throws if this CLI can't work with the installed @sqlanvil/core. Core must share the
- * CLI's major version and be at least MIN_SUPPORTED_CORE_VERSION; a core newer than the
- * CLI is fine as long as the major matches. (Adapted from upstream dataform #2376.)
+ * Throws if this CLI can't work with the installed @sqlanvil/core. Core must be at least
+ * MIN_SUPPORTED_CORE_VERSION and below the CLI's next major version; a core newer than the
+ * CLI is fine within the CLI's major. (Adapted from upstream dataform #2376.)
  */
 export function checkCoreCompatibility(coreVersion: string, cliVersion: string) {
   const cliParsed = semver.parse(cliVersion);
@@ -153,14 +154,13 @@ export function checkCoreCompatibility(coreVersion: string, cliVersion: string) 
   if (!cliParsed || cliVersion === "0.0.0") {
     return;
   }
-  const majorFloor = `${cliParsed.major}.0.0`;
-  const minCoreVersion = semver.gt(MIN_SUPPORTED_CORE_VERSION, majorFloor)
-    ? MIN_SUPPORTED_CORE_VERSION
-    : majorFloor;
-  if (semver.major(coreVersion) !== cliParsed.major || semver.lt(coreVersion, minCoreVersion)) {
+  if (
+    semver.major(coreVersion) > cliParsed.major ||
+    semver.lt(coreVersion, MIN_SUPPORTED_CORE_VERSION)
+  ) {
     throw new Error(
       `@sqlanvil/core ${coreVersion} is not compatible with @sqlanvil/cli ${cliVersion}. ` +
-        `The CLI requires @sqlanvil/core >=${minCoreVersion} <${cliParsed.major + 1}.0.0. ` +
+        `The CLI requires @sqlanvil/core >=${MIN_SUPPORTED_CORE_VERSION} <${cliParsed.major + 1}.0.0. ` +
         `Set \`sqlanvilCoreVersion: ${cliVersion}\` in workflow_settings.yaml, or pin ` +
         `@sqlanvil/core in package.json and run \`sqlanvil install\`.`,
     );

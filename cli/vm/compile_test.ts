@@ -16,6 +16,13 @@ suite("cli/vm checkCoreCompatibility", () => {
     ["1.33.1", "1.33.2-beta.0"],
     // Later CLI versions with major 1 still accept the floor.
     ["1.99.4", "1.0.0"],
+    // A CLI with a new major version still accepts Core from the floor up, so a project
+    // pinned to a 1.x core keeps compiling under CLI 2.
+    ["2.0.0", MIN_SUPPORTED_CORE_VERSION],
+    ["2.0.0", "1.43.0"],
+    ["2.3.1", "1.43.0"],
+    ["2.0.0", "2.0.0"],
+    ["2.0.0", "2.1.0"],
     // Unknown or invalid CLI version (e.g. running from source): the check is skipped.
     ["0.0.0", "0.0.1"],
     ["not-a-version", "0.0.1"],
@@ -34,8 +41,11 @@ suite("cli/vm checkCoreCompatibility", () => {
     ["1.33.1", "2.0.0-alpha.0", ">=1.0.0 <2.0.0"],
     // Pre-release of 1.0.0, which counts as older than 1.0.0.
     ["1.33.1", "1.0.0-alpha.0", ">=1.0.0 <2.0.0"],
-    // A CLI with a new major version does not accept Core from the old major.
-    ["2.0.0", "1.33.1", ">=2.0.0 <3.0.0"],
+    // A CLI with a new major version keeps the floor and rejects Core from a later major.
+    ["2.0.0", "0.0.1", ">=1.0.0 <3.0.0"],
+    ["2.0.0", "1.0.0-alpha.0", ">=1.0.0 <3.0.0"],
+    ["2.0.0", "3.0.0", ">=1.0.0 <3.0.0"],
+    ["2.0.0", "3.0.0-alpha.0", ">=1.0.0 <3.0.0"],
   ];
   unsupported.forEach(([cliVersion, coreVersion, range]) => {
     test(`CLI ${cliVersion} rejects @sqlanvil/core ${coreVersion}`, () => {
