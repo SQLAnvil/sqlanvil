@@ -1152,8 +1152,11 @@ SQLANVIL_VERSION = "2.0.0"
 #     longer in `sqlanvil compile --json` output.
 #   * #2616 `!` js-yaml 5 and YAML 1.2. TAKEN (a16f9e66): sa/core/yaml loadYaml (Core schema plus
 #     `<<` merge keys; empty input is undefined) and sa/testing dumpYaml (js-yaml 5 refuses to
-#     dump class instances). BREAKING: project YAML is YAML 1.2, so unquoted yes/no/on/off stay
-#     strings and 017 is 17.
+#     dump class instances). BREAKING: project YAML is read with the YAML 1.2 core schema, so
+#     unquoted dates and date-times stay strings (js-yaml 4 made them Dates), 0b101 and signed
+#     hex/octal (-0x1F, -0o17) stay strings, and the !!timestamp, !!binary, !!set and !!omap tags
+#     fail to parse. yes/no/on/off and 017 read as before: js-yaml 4 already took yes as a string
+#     and 017 as 17 (compared value by value against js-yaml 4.3.2, 2026-12-22).
 #   * #2617 `!` the CLI requires Node.js 24.15.0 or later. TAKEN through PRD 5.0.0 (44401a1d):
 #     guard and engines (01033f4d, FR-043, AC-027.1), tests (6e0d2f9d), docs (9b9f89aa).
 #     BREAKING for Node.js 22 and 24.14 or older. Upstream's Windows smoke and unsupported-Node
