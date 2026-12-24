@@ -342,77 +342,52 @@ suite("cli: init", () => {
   );
 
   test(
-    "@prd T-087.2 known-failing E-033 a prompt with no test input fails",
-    knownFailing(
-      "E-033",
-      inCase(async (c) => {
-        const P = c.tempDir();
-        const result = await runCli(c, ["init", P, "--interactive"], {
-          env: { ...NO_COLOR, DATAFORM_CLI_TEST_INPUTS: "{}" },
+    "@prd T-087.2 a prompt with no test input fails",
+    inCase(async (c) => {
+      const P = c.tempDir();
+      const result = await runCli(c, ["init", P, "--interactive"], {
+        env: { ...NO_COLOR, DATAFORM_CLI_TEST_INPUTS: "{}" },
+      });
+      expect(result.exitCode).to.equal(1);
+      expectContainsNo(result.stderr, "Failed to parse");
+      expect(lines(result.stderr)[0]).to.equal(
+        `sqlanvil encountered an error: [MISSING TEST_INPUT for "${FRESH_OR_CONVERT}"]`,
+      );
+      expect(snapshot(P)).to.deep.equal({});
+    }),
+  );
+
+  test(
+    "@prd T-087.3 a password answer is never printed",
+    inCase(async (c) => {
+      c.hide("pw-087-3");
+      const { result } = await freshInit(c, (D) =>
+        postgresAnswers(D, { [PASSWORD]: "pw-087-3" }),
+      );
+      expectNoLeak(result.stdout + result.stderr, { password: "pw-087-3" });
+      expect(result.exitCode).to.equal(0);
+      expectContains(result.stdout, `${PASSWORD} ********`);
+    }),
+  );
+
+  test(
+    "@prd T-087.4 test inputs that are not a JSON object fail",
+    inCase(async (c) => {
+      const P = c.tempDir();
+      const run = (inputs: string) =>
+        runCli(c, ["init", P, "--interactive"], {
+          env: { ...NO_COLOR, DATAFORM_CLI_TEST_INPUTS: inputs },
         });
-        failIfSeen(
-          (lines(result.stderr)[0] || "").startsWith(
-            `sqlanvil encountered an error: ${PARSE_FAILED}: [MISSING TEST_INPUT for "`,
-          ),
-          `the missing-answer error starts with ${PARSE_FAILED}`,
-        );
+      const array = await run("[]");
+      const notJson = await run("not json");
+      for (const result of [array, notJson]) {
         expect(result.exitCode).to.equal(1);
-        expectContainsNo(result.stderr, "Failed to parse");
-        expect(lines(result.stderr)[0]).to.equal(
-          `sqlanvil encountered an error: [MISSING TEST_INPUT for "${FRESH_OR_CONVERT}"]`,
-        );
-        expect(snapshot(P)).to.deep.equal({});
-      }),
-    ),
-  );
-
-  test(
-    "@prd T-087.3 known-failing E-032 a password answer is never printed",
-    knownFailing(
-      "E-032",
-      inCase(async (c) => {
-        c.hide("pw-087-3");
-        const { result } = await freshInit(c, (D) =>
-          postgresAnswers(D, { [PASSWORD]: "pw-087-3" }),
-        );
-        failIfSeen(
-          lines(result.stdout).some(
-            (line) => line.includes('[TEST_INPUT for "Password?') && line.includes("pw-087-3"),
-          ),
-          "stdout holds the password answer in a TEST_INPUT line",
-        );
-        expectNoLeak(result.stdout + result.stderr, { password: "pw-087-3" });
-        expect(result.exitCode).to.equal(0);
-        expectContains(result.stdout, `${PASSWORD} ********`);
-      }),
-    ),
-  );
-
-  test(
-    "@prd T-087.4 known-failing E-033 test inputs that are not a JSON object fail",
-    knownFailing(
-      "E-033",
-      inCase(async (c) => {
-        const P = c.tempDir();
-        const run = (inputs: string) =>
-          runCli(c, ["init", P, "--interactive"], {
-            env: { ...NO_COLOR, DATAFORM_CLI_TEST_INPUTS: inputs },
-          });
-        const array = await run("[]");
-        const notJson = await run("not json");
-        failIfSeen(
-          countOf(lines(array.stderr)[0] || "", PARSE_FAILED) === 2,
-          `for [], the error's first line holds ${PARSE_FAILED} twice`,
-        );
-        for (const result of [array, notJson]) {
-          expect(result.exitCode).to.equal(1);
-          const first = lines(result.stderr)[0];
-          expectLineStarting(first, `sqlanvil encountered an error: ${PARSE_FAILED}: `);
-          expect(countOf(first, PARSE_FAILED)).to.equal(1);
-        }
-        expect(snapshot(P)).to.deep.equal({});
-      }),
-    ),
+        const first = lines(result.stderr)[0];
+        expectLineStarting(first, `sqlanvil encountered an error: ${PARSE_FAILED}: `);
+        expect(countOf(first, PARSE_FAILED)).to.equal(1);
+      }
+      expect(snapshot(P)).to.deep.equal({});
+    }),
   );
 
   test(

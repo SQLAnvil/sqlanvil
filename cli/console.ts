@@ -78,37 +78,37 @@ export function interactiveQuestion(questionText: string): string {
  * Helper function to enable testing interactive CLI. Retrieves testInput from
  * the DATAFORM_CLI_TEST_INPUTS environment variable.
  * @param questionText The exact question text displayed to the user.
+ * @param masked Whether the echoed answer is hidden, as for a password.
  * @returns Test input for the provided question.
  */
-function getTestInput(questionText: string): string {
+function getTestInput(questionText: string, masked: boolean = false): string {
   const envVar = process.env.DATAFORM_CLI_TEST_INPUTS;
   if (!envVar) {
     throw new Error("Environment variable DATAFORM_CLI_TEST_INPUTS not set.");
   }
 
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(envVar);
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      const inputs = new Map<string, string>(
-        Object.entries(parsed).map(([key, value]) => [key, String(value)]),
-      );
-      const trimmedQuestion = questionText.trim();
-      const answer = inputs.get(trimmedQuestion);
-
-      if (answer !== undefined) {
-        print(`[TEST_INPUT for "${trimmedQuestion}"]: "${answer}"`);
-        return answer;
-      } else {
-        throw new Error(`[MISSING TEST_INPUT for "${trimmedQuestion}"]`);
-      }
-    } else {
-      throw new Error(
-        `Failed to parse DATAFORM_CLI_TEST_INPUTS: Expected a JSON object, but got ${typeof parsed}.`,
-      );
-    }
+    parsed = JSON.parse(envVar);
   } catch (e) {
     throw new Error(`Failed to parse DATAFORM_CLI_TEST_INPUTS: ${e.message || e}`);
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      `Failed to parse DATAFORM_CLI_TEST_INPUTS: Expected a JSON object, but got ${typeof parsed}.`,
+    );
+  }
+
+  const inputs = new Map<string, string>(
+    Object.entries(parsed).map(([key, value]) => [key, String(value)]),
+  );
+  const trimmedQuestion = questionText.trim();
+  const answer = inputs.get(trimmedQuestion);
+  if (answer === undefined) {
+    throw new Error(`[MISSING TEST_INPUT for "${trimmedQuestion}"]`);
+  }
+  print(`[TEST_INPUT for "${trimmedQuestion}"]: "${masked ? "********" : answer}"`);
+  return answer;
 }
 
 export function passwordQuestion(questionText: string) {
@@ -125,7 +125,7 @@ export function passwordQuestion(questionText: string) {
  */
 export function interactivePasswordQuestion(questionText: string): string {
   if (!process.stdin.isTTY && process.env.DATAFORM_CLI_TEST_INPUTS !== undefined) {
-    const testInput = getTestInput(questionText);
+    const testInput = getTestInput(questionText, true);
     print(`${questionText} ********\n`);
     return testInput;
   }
