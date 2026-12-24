@@ -367,25 +367,16 @@ suite("cli: init", () => {
   );
 
   test(
-    "@prd T-087.3 known-failing E-032 a password answer is never printed",
-    knownFailing(
-      "E-032",
-      inCase(async (c) => {
-        c.hide("pw-087-3");
-        const { result } = await freshInit(c, (D) =>
-          postgresAnswers(D, { [PASSWORD]: "pw-087-3" }),
-        );
-        failIfSeen(
-          lines(result.stdout).some(
-            (line) => line.includes('[TEST_INPUT for "Password?') && line.includes("pw-087-3"),
-          ),
-          "stdout holds the password answer in a TEST_INPUT line",
-        );
-        expectNoLeak(result.stdout + result.stderr, { password: "pw-087-3" });
-        expect(result.exitCode).to.equal(0);
-        expectContains(result.stdout, `${PASSWORD} ********`);
-      }),
-    ),
+    "@prd T-087.3 a password answer is never printed",
+    inCase(async (c) => {
+      c.hide("pw-087-3");
+      const { result } = await freshInit(c, (D) =>
+        postgresAnswers(D, { [PASSWORD]: "pw-087-3" }),
+      );
+      expectNoLeak(result.stdout + result.stderr, { password: "pw-087-3" });
+      expect(result.exitCode).to.equal(0);
+      expectContains(result.stdout, `${PASSWORD} ********`);
+    }),
   );
 
   test(
