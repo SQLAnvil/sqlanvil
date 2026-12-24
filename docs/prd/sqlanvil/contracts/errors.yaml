@@ -119,3 +119,427 @@ NODE_VERSION_UNSUPPORTED:
   log_level: error
   retryable: false
   metric: none
+CLI_UNKNOWN_ARGUMENT:
+  meaning: A command was given a flag it does not declare
+  when: yargs strict mode (cli/index.ts:18); printed through the fail handler (cli/index.ts:26) before the command runs
+  status: 1
+  message: "sqlanvil encountered an error: Unknown argument: <name>"
+  log_level: error
+  retryable: false
+  metric: none
+CLI_UNKNOWN_COMMAND:
+  meaning: The first argument is not a command but is close to one
+  when: yargs recommendCommands (cli/index.ts:20)
+  status: 1
+  message: "sqlanvil encountered an error: Did you mean <command>?"
+  log_level: error
+  retryable: false
+  metric: none
+CLI_COMMAND_FAILED:
+  meaning: A flag check or a command threw
+  when: the yargs fail handler (cli/index.ts:21); prints the error's first message line, then its stack
+  status: 1
+  message: "sqlanvil encountered an error: <first line of the error's message>"
+  log_level: error
+  retryable: false
+  metric: none
+PROJECT_DIR_NOT_FOUND:
+  meaning: The project directory (or --graph file) does not exist
+  when: assertPathExists (cli/util.ts:20) from projectDirMustExistOption (cli/common_options.ts:50) or run --graph (cli/commands/run_command.ts:351)
+  status: 1
+  message: "<absolute path> does not exist!"
+  log_level: error
+  retryable: false
+  metric: none
+PROJECT_DIR_NOT_SQLANVIL:
+  meaning: The project directory has no workflow_settings.yaml
+  when: compile, run (without --graph), test, validate, format, install, init-creds, migrate-fix (cli/common_options.ts:60)
+  status: 1
+  message: "<absolute path> does not appear to be a sqlanvil directory (missing workflow_settings.yaml file)."
+  log_level: error
+  retryable: false
+  metric: none
+FILTER_GIVEN_TWICE:
+  meaning: --filter was given more than once
+  when: cli/common_options.ts:103
+  status: 1
+  message: "--filter can only be given once; combine conditions with AND or OR."
+  log_level: error
+  retryable: false
+  metric: none
+FILTER_EMPTY:
+  meaning: --filter has no expression
+  when: the value is empty or blank (cli/common_options.ts:108); a filter starting with "-" passed without "=" is read as short flags (CLI_UNKNOWN_ARGUMENT)
+  status: 1
+  message: '--filter needs a filter expression. A filter starting with "-" must be written --filter=-tags:x.'
+  log_level: error
+  retryable: false
+  metric: none
+FILTER_COMBINED:
+  meaning: --filter was combined with --actions or --tags
+  when: cli/common_options.ts:117
+  status: 1
+  message: "--filter cannot be combined with <--actions or --tags>."
+  log_level: error
+  retryable: false
+  metric: none
+SELECTION_REQUIRED:
+  meaning: --include-deps or --include-dependents was given without a selection
+  when: cli/common_options.ts:133
+  status: 1
+  message: "The --<flag> flag should only be supplied along with --actions, --tags or --filter."
+  log_level: error
+  retryable: false
+  metric: none
+SCHEMA_SUFFIX_INVALID:
+  meaning: --schema-suffix holds a character other than a letter, digit or underscore
+  when: cli/project_config_options.ts:107
+  status: 1
+  message: "--schema-suffix should contain only alphanumeric characters and/or underscores."
+  log_level: error
+  retryable: false
+  metric: none
+ENVIRONMENT_NOT_FOUND:
+  meaning: --environment names no environment of workflow_settings.yaml
+  when: resolveEnvironment (cli/api/commands/environments.ts, outside the cli area) called from cli/common_options.ts:224
+  status: 1
+  message: 'an error containing Environment "<name>" not found and the defined names'
+  log_level: error
+  retryable: false
+  metric: none
+COMPILE_TIMED_OUT:
+  meaning: Compilation took longer than --timeout
+  when: the compile worker's timer (cli/api/commands/base_worker.ts:38, outside the cli area), with the timeout parsed at cli/common_options.ts:189
+  status: 1
+  message: "Compilation timed out after <seconds> seconds. To allow more time, re-run with a longer --timeout (e.g. --timeout=2m, --timeout=1h)."
+  log_level: error
+  retryable: true
+  metric: none
+QUIET_VERBOSE_EXCLUSIVE:
+  meaning: compile was given --quiet and --verbose
+  when: cli/commands/compile_command.ts:164
+  status: 1
+  message: "Arguments --verbose and --quiet are mutually exclusive."
+  log_level: error
+  retryable: false
+  metric: none
+OUTPUT_FORMAT_EXCLUSIVE:
+  meaning: compile was given more than one of --json, --dot and --mermaid
+  when: cli/commands/compile_command.ts:107 (--json with --dot), :124 (--mermaid with either)
+  status: 1
+  message: "Arguments --json and --dot are mutually exclusive. | Argument --mermaid is mutually exclusive with --json and --dot."
+  log_level: error
+  retryable: false
+  metric: none
+MERMAID_TOO_LARGE:
+  meaning: The Mermaid diagram exceeds Mermaid's default size limits; it is still printed
+  when: more than 500 edges or 50000 characters (cli/mermaid.ts:86); printed on stderr
+  status: 0
+  message: "Warning: this diagram has <edges> edges and <characters> characters, which exceeds Mermaid's default limits (500 edges, 50000 characters), so many renderers (including GitHub) may refuse it. Use --actions or --tags to print part of the graph."
+  log_level: warn
+  retryable: false
+  metric: none
+COMPILATION_ERRORS:
+  meaning: The compiled graph has compilation errors
+  when: compile (cli/commands/compile_command.ts:214), run (cli/commands/run_command.ts:387), test (cli/commands/test_command.ts:58), validate (cli/commands/validate_command.ts:100); printed on stderr
+  status: 1
+  message: "  Compilation errors:\n  <file name>: <stack or message> (one line per error)"
+  log_level: error
+  retryable: false
+  metric: none
+CORE_NOT_INSTALLED:
+  meaning: The project has no installed @sqlanvil/core bundle
+  when: <project>/node_modules/@sqlanvil/core/bundle.js is missing (cli/vm/compile.ts:19, cli/vm/jit_worker.ts:31)
+  status: 1
+  message: "Could not find a recent installed version of @sqlanvil/core in the project. Check that either `sqlanvilCoreVersion` is specified in `workflow_settings.yaml`, or `@sqlanvil/core` is specified in `package.json`. If using `package.json`, then run `sqlanvil install`."
+  log_level: error
+  retryable: false
+  metric: none
+CORE_INCOMPATIBLE:
+  meaning: The installed @sqlanvil/core is outside the range this CLI accepts
+  when: core < MIN_SUPPORTED_CORE_VERSION (1.0.0) or core major > CLI major (cli/vm/compile.ts:157)
+  status: 1
+  message: "@sqlanvil/core <core> is not compatible with @sqlanvil/cli <cli>. The CLI requires @sqlanvil/core >=1.0.0 <<cli major + 1>.0.0. Set `sqlanvilCoreVersion: <cli>` in workflow_settings.yaml, or pin @sqlanvil/core in package.json and run `sqlanvil install`."
+  log_level: error
+  retryable: false
+  metric: none
+JIT_MULTIPLE_REQUESTS:
+  meaning: The compile worker got a second JiT request
+  when: 'cli/vm/jit_worker.ts:106; sent as {type: "jit_error", error}'
+  status: 1
+  message: "Worker process received multiple JiT compilation requests. Subsequent requests are rejected."
+  log_level: error
+  retryable: false
+  metric: none
+RUN_FAILED:
+  meaning: A run did not end SUCCESSFUL (an action or assertion failed, or it timed out or was cancelled)
+  when: cli/commands/run_command.ts:599
+  status: 1
+  message: "the failing action's lines on stderr (FR-071)"
+  log_level: error
+  retryable: false
+  metric: none
+GRAPH_WITH_ENVIRONMENT:
+  meaning: run --graph was combined with --environment
+  when: cli/commands/run_command.ts:343; printed on stderr
+  status: 1
+  message: "--graph runs a frozen graph: its environment overrides were baked in at compile time. Compile with --environment instead, and pass --credentials explicitly for this run."
+  log_level: error
+  retryable: false
+  metric: none
+GRAPH_LOAD_FAILED:
+  meaning: The --graph file could not be read as a compiled graph
+  when: JSON.parse or CompiledGraph.fromObject throws (cli/commands/run_command.ts:356); printed on stderr
+  status: 1
+  message: "Failed to load compiled graph from <path>: <error message>"
+  log_level: error
+  retryable: false
+  metric: none
+GRAPH_CORE_MISMATCH:
+  meaning: The --graph file was compiled by a core of another major.minor; the run goes on
+  when: cli/commands/run_command.ts:362; printed on stderr
+  status: 0
+  message: "WARNING: graph was compiled by core <graph core>; this CLI is <cli>. Recompile the graph if the run misbehaves."
+  log_level: warn
+  retryable: false
+  metric: none
+GRAPH_DRY_RUN_UNSUPPORTED:
+  meaning: run --dry-run --graph on a non-BigQuery warehouse
+  when: cli/commands/run_command.ts:399; printed on stderr
+  status: 1
+  message: "--dry-run on <warehouse> validates by recompiling the project source, which --graph bypasses. Run `sqlanvil validate` on the project instead."
+  log_level: error
+  retryable: false
+  metric: none
+BUILD_ONLY_FLAG_IGNORED:
+  meaning: --dry-run or --run-tests was given with --build-only and is ignored
+  when: cli/commands/run_command.ts:327, :332; printed on stderr
+  status: 0
+  message: "Note: --<flag> is ignored because --build-only is set"
+  log_level: warn
+  retryable: false
+  metric: none
+OVERRIDE_PROTECTED_WITHOUT_FULL_REFRESH:
+  meaning: --override-protected was given without --full-refresh
+  when: cli/commands/run_command.ts:97
+  status: 1
+  message: "The --override-protected flag can only be supplied along with --full-refresh."
+  log_level: error
+  retryable: false
+  metric: none
+OVERRIDE_PROTECTED_DROPS:
+  meaning: A full refresh with --override-protected will drop and recreate protected incremental tables
+  when: cli/commands/run_command.ts:148; printed on stderr before the run
+  status: 0
+  message: "Warning: --full-refresh and --override-protected are both set. The following protected incremental tables will be dropped and recreated: \n  <readable name> (one per line)"
+  log_level: warn
+  retryable: false
+  metric: none
+UNIT_TESTS_FAILED:
+  meaning: A unit test failed (test command, or run --run-tests, which then runs nothing)
+  when: cli/commands/run_command.ts:477, cli/commands/test_command.ts:96
+  status: 1
+  message: "Unit tests did not pass; aborting run. (run --run-tests); <name>: failed (test)"
+  log_level: error
+  retryable: false
+  metric: none
+UNIT_TESTS_NOT_FOUND:
+  meaning: sqlanvil test found no unit tests in the project
+  when: cli/commands/test_command.ts:71, after the credentials are read
+  status: 1
+  message: "No unit tests found."
+  log_level: error
+  retryable: false
+  metric: none
+BIGQUERY_LOCATION_MISMATCH:
+  meaning: The BigQuery project's defaultLocation differs from the credentials file's location
+  when: cli/commands/run_command.ts:414; printed on stderr
+  status: 0
+  message: 'Warning: defaultLocation "<defaultLocation>" in the project config differs from location "<location>" in the credentials file. BigQuery jobs and new datasets will use "<defaultLocation>".'
+  log_level: warn
+  retryable: false
+  metric: none
+SET_DATASET_ID_WITHOUT_LOCATION:
+  meaning: A BigQuery action sets @@dataset_id while no location is configured
+  when: cli/util.ts:254, after a BigQuery run; printed on stderr
+  status: 0
+  message: "Warning: SET @@dataset_id is used without a configured location. … Affected actions: <up to five> [(...<n> actions truncated)]"
+  log_level: warn
+  retryable: false
+  metric: none
+RUN_TIMED_OUT:
+  meaning: The run's status is TIMED_OUT
+  when: cli/commands/run_command.ts:583; printed on stderr, with or without --json
+  status: 1
+  message: "Run timed out after <seconds> seconds (--execution-timeout). | Run timed out."
+  log_level: error
+  retryable: true
+  metric: none
+RUN_CANCELLED:
+  meaning: The run was cancelled by SIGINT
+  when: cli/commands/run_command.ts:589
+  status: 1
+  message: "Run cancelled."
+  log_level: error
+  retryable: true
+  metric: none
+VALIDATION_FAILED:
+  meaning: validate (or run --dry-run off BigQuery) found a FAILURE or BLOCKED action
+  when: cli/commands/validate_command.ts:78
+  status: 1
+  message: "  FAIL   <name> / BLOCK lines on stderr, then <p> passed, <f> failed, <b> blocked"
+  log_level: error
+  retryable: false
+  metric: none
+INIT_WAREHOUSE_INVALID:
+  meaning: init --warehouse (or migrate-dataform --target-warehouse) is not one of its choices
+  when: yargs choices (cli/commands/init_command.ts:44, cli/commands/migrate_dataform_command.ts:13)
+  status: 1
+  message: 'sqlanvil encountered an error: Invalid values: … Given: "<value>", Choices: …'
+  log_level: error
+  retryable: false
+  metric: none
+INIT_BIGQUERY_DATABASE_REQUIRED:
+  meaning: A non-interactive BigQuery init has no default-database
+  when: cli/commands/init_command.ts:66
+  status: 1
+  message: 'The default-database positional argument is required for BigQuery projects. Use "sqlanvil help init" for more info.'
+  log_level: error
+  retryable: false
+  metric: none
+ICEBERG_VALUE_INVALID:
+  meaning: An init --iceberg answer failed validation; the question is asked again
+  when: cli/util.ts:84, :100, :116, :132
+  status: 0
+  message: "Validation Error: <reason>"
+  log_level: warn
+  retryable: true
+  metric: none
+TEST_INPUT_MISSING:
+  meaning: DATAFORM_CLI_TEST_INPUTS has no answer for a prompt
+  when: cli/console.ts:102 (wrapped at :110)
+  status: 1
+  message: '[MISSING TEST_INPUT for "<prompt>"]'
+  log_level: error
+  retryable: false
+  metric: none
+TEST_INPUT_INVALID:
+  meaning: DATAFORM_CLI_TEST_INPUTS does not hold a JSON object
+  when: a prompt is answered from the variable (cli/console.ts:83)
+  status: 1
+  message: "Failed to parse DATAFORM_CLI_TEST_INPUTS: <reason>"
+  log_level: error
+  retryable: false
+  metric: none
+NPM_DEPENDENCIES_MISSING:
+  meaning: The project's code requires an npm package that is not installed
+  when: a command compiles the project (cli/index.ts:22)
+  status: 1
+  message: "Could not find NPM dependencies. Have you run 'sqlanvil install'?"
+  log_level: error
+  retryable: false
+  metric: none
+INIT_INTERACTIVE_NO_TTY:
+  meaning: init --interactive needs a terminal
+  when: stdin is not a TTY and DATAFORM_CLI_TEST_INPUTS is unset (cli/interactive_init.ts:495); printed on stderr
+  status: 1
+  message: 'init --interactive needs an interactive terminal (stdin is not a TTY). Use the non-interactive form instead: sqlanvil init [project-dir] --warehouse=... (see "sqlanvil help init").'
+  log_level: error
+  retryable: false
+  metric: none
+INTERACTIVE_NO_VALID_ANSWER:
+  meaning: 20 answers to one interactive-init question were invalid or empty
+  when: cli/interactive_init.ts:92, :103, :117, :128
+  status: 1
+  message: "No valid answer provided for: <prompt> | No answer provided for: <prompt>"
+  log_level: error
+  retryable: false
+  metric: none
+INIT_CREDS_KEY_NOT_FOUND:
+  meaning: init-creds was given a key file path that does not exist
+  when: cli/credentials.ts:51
+  status: 1
+  message: 'Google Cloud private key file "<absolute path>" does not exist!'
+  log_level: error
+  retryable: false
+  metric: none
+INIT_CREDS_TEST_TIMED_OUT:
+  meaning: init-creds' SELECT 1 connection test timed out; no file is written
+  when: cli/commands/init_creds_command.ts:41
+  status: 1
+  message: "Credentials test connection timed out."
+  log_level: error
+  retryable: true
+  metric: none
+INIT_CREDS_TEST_FAILED:
+  meaning: init-creds' SELECT 1 connection test failed; no file is written
+  when: cli/commands/init_creds_command.ts:44
+  status: 1
+  message: "Credentials test query failed: <stack or message>"
+  log_level: error
+  retryable: true
+  metric: none
+INSTALL_NOT_NEEDED:
+  meaning: sqlanvil install on a project that pins sqlanvilCoreVersion
+  when: cli/api/commands/install.ts:18 (project-setup area), surfaced by cli/commands/install_command.ts:17
+  status: 1
+  message: "No installation is needed when using workflow_settings.yaml, as packages are installed at runtime."
+  log_level: error
+  retryable: false
+  metric: none
+FORMAT_FAILED:
+  meaning: One or more files failed to format
+  when: cli/commands/format_command.ts:112
+  status: 1
+  message: "<n> file(s) failed to format."
+  log_level: error
+  retryable: false
+  metric: none
+FORMAT_OUTSIDE_PROJECT:
+  meaning: A matched file's real path lies outside the project
+  when: cli/commands/format_command.ts:76
+  status: 1
+  message: 'Refusing to format file outside project directory: "<file>"'
+  log_level: error
+  retryable: false
+  metric: none
+FORMAT_CHECK_FAILED:
+  meaning: format --check found files that would be reformatted
+  when: cli/commands/format_command.ts:120
+  status: 1
+  message: "<n> file(s) would be reformatted. Run the format command without --check to update."
+  log_level: error
+  retryable: false
+  metric: none
+MIGRATE_FIX_UNRESOLVED:
+  meaning: migrate-fix left sites it could not resolve
+  when: cli/commands/migrate_fix_command.ts:29
+  status: 1
+  message: "<n> site(s) need a look:\n  <file>:<line> — <reason>"
+  log_level: error
+  retryable: false
+  metric: none
+README_NOT_BAZEL_RUN:
+  meaning: update_readme was started other than by bazel run
+  when: BUILD_WORKSPACE_DIRECTORY unset or empty (cli/update_readme.ts:12)
+  status: 1
+  message: "This script must be run with: bazel run //cli:update_readme"
+  log_level: error
+  retryable: false
+  metric: none
+README_MIRROR_MISSING:
+  meaning: The sqlanvil-com mirror of cli/README.md was not found and was not updated
+  when: cli/update_readme.ts:39; printed on stderr
+  status: 0
+  message: "<path> not found; the sqlanvil.com mirror of cli/README.md was not updated. Copy the README body into sqlanvil-com src/content/docs/docs/reference/cli.md by hand."
+  log_level: warn
+  retryable: false
+  metric: none
+ADC_NOT_FOUND:
+  meaning: Interactive init found no Google Application Default Credentials; the command goes on
+  when: 'gcloud is missing, fails or times out in detectAdc (cli/interactive_init.ts:201), and the login is declined or does not help'
+  status: 0
+  message: "Run `gcloud auth application-default login` before `sqlanvil validate` / `run` — no other credential setup is needed."
+  log_level: info
+  retryable: true
+  metric: none

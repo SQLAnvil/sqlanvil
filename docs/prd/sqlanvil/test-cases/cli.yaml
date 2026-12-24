@@ -1,0 +1,3462 @@
+# Format: references/prd-format.md, "Test cases". One entry per T-id.
+# test-cases/cli.yaml
+# Shared project descriptions (YAML anchors). Every "core installed" project is a new
+# directory P (testing.md Harness, Clean state) whose @sqlanvil/core is installed from the
+# //packages/@sqlanvil/core:package_tar tarball (testing.md Harness, Lifecycle).
+T-044.1:
+  ac: AC-044.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    argv: ["--version"]
+    versions: "SQLANVIL_VERSION and DF_VERSION read from the workspace root's version.bzl"
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "sqlanvil <SQLANVIL_VERSION> (Dataform core <DF_VERSION>)"
+    effects: []
+    errors: []
+    leaks: none
+T-045.1:
+  ac: AC-045.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    argv: [help]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["sqlanvil [command]", "sqlanvil init [project-dir] [default-database] [default-location]", "sqlanvil compile [project-dir]", "sqlanvil run [project-dir]", "sqlanvil format [project-dir]"]
+    effects: []
+    errors: []
+    leaks: none
+T-045.2:
+  ac: AC-045.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    runs:
+      a: {argv: [help, format]}
+      b: {argv: [format, "--help"]}
+  expect:
+    output:
+      exit_code_each: 0
+      stdout_a_equals_stdout_b: true
+      stdout_contains: ["Format the project's .sqlx and .js files in place.", "--check", "--ignore-js-files", "Change nothing; exit 1 if any file would be reformatted."]
+    effects: []
+    errors: []
+    leaks: none
+T-045.3:
+  ac: AC-045.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    argv: []
+  expect:
+    output:
+      exit_code: 0
+      stderr_contains: ["sqlanvil compile [project-dir]", "sqlanvil run [project-dir]"]
+    effects: []
+    errors: []
+    leaks: none
+T-045.4:
+  ac: AC-045.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    argv: [help]
+  expect:
+    output:
+      exit_code: 0
+      stdout_holds_in_this_order: ["sqlanvil help [command]", "sqlanvil init [project-dir] [default-database] [default-location]", "sqlanvil install [project-dir]", "sqlanvil init-creds [project-dir]", "sqlanvil compile [project-dir]", "sqlanvil test [project-dir]", "sqlanvil validate [project-dir]", "sqlanvil run [project-dir]", "sqlanvil query [sql] [project-dir]", "sqlanvil inspect [project-dir]", "sqlanvil docs [project-dir]", "sqlanvil format [project-dir]", "sqlanvil introspect <connection> <tableRef> [project-dir]", "sqlanvil migrate-dataform <source-dir> <out-dir>", "sqlanvil migrate-fix [project-dir]"]
+    effects: []
+    errors: []
+    leaks: none
+T-046.1:
+  ac: AC-046.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PF "P, holding workflow_settings.yaml with the lines `warehouse: postgres` and `defaultDataset: analytics`, and no node_modules"
+    argv: [format, P, "--bogus"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Unknown argument: bogus"
+      stdout: ""
+    effects: ["the files under P are unchanged"]
+    errors: [CLI_UNKNOWN_ARGUMENT]
+    leaks: none
+T-046.2:
+  ac: AC-046.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    argv: [compil]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Did you mean compile?"
+    effects: []
+    errors: [CLI_UNKNOWN_COMMAND]
+    leaks: none
+T-047.1:
+  ac: AC-047.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--schema-suffix", "bad-suffix"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line_1: "sqlanvil encountered an error: --schema-suffix should contain only alphanumeric characters and/or underscores."
+      stderr_line_2: "Error: --schema-suffix should contain only alphanumeric characters and/or underscores."
+      stderr_line_3_contains: "    at "
+      stdout: ""
+    effects: []
+    errors: [CLI_COMMAND_FAILED, SCHEMA_SUFFIX_INVALID]
+    leaks: none
+T-047.2:
+  ac: AC-047.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/index.runCli
+  known-failing: E-030
+  symptom: 'stderr of the missing-package run holds `Cannot find module ''sqlanvil-no-such-package''` and not `Could not find NPM dependencies`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-048.1's project"
+    env: {NO_COLOR: "1"}
+    runs:
+      package: {argv: [compile, P], fresh_project: true, extra_files: {"definitions/dep.js": "require(\"sqlanvil-no-such-package\");"}}
+      relative: {argv: [compile, P], fresh_project: true, extra_files: {"definitions/dep.js": "require(\"./no_such_file\");"}}
+  expect:
+    output:
+      exit_code_each: 1
+      package_stderr_contains: "Could not find NPM dependencies. Have you run 'sqlanvil install'?"
+      relative_stderr_contains_no: "Could not find NPM dependencies"
+    effects: []
+    errors: [NPM_DEPENDENCIES_MISSING]
+    leaks: none
+T-048.1:
+  ac: AC-048.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &P1 "P, holding workflow_settings.yaml with the lines `warehouse: postgres`, `defaultDataset: analytics` and `defaultAssertionDataset: analytics_assertions`, package.json `{\"dependencies\":{\"@sqlanvil/core\":\"<SQLANVIL_VERSION>\"}}`, @sqlanvil/core installed under P/node_modules from the //packages/@sqlanvil/core:package_tar tarball, and definitions/t1.sqlx with the lines `config { type: \"table\" }` and `SELECT 1 AS id`"
+    extra_files: {"definitions/many.js": "for (let i = 0; i < 2000; i++) { publish(\"wide_table_\" + i).query(\"SELECT 1 AS id\"); }"}
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json: true
+      stdout_byte_length_above: 65536
+      stdout_json_tables_count: 2001
+    effects: []
+    errors: []
+    leaks: none
+T-049.1:
+  ac: AC-049.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "0"}
+    argv: [compile, P, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "\u001b[32mCompiled 1 action(s).\u001b[0m", "1 dataset(s):", "  \u001b[36manalytics.t1\u001b[0m [table]"]
+    effects: []
+    errors: []
+    leaks: none
+T-049.2:
+  ac: AC-049.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "TRUE"}
+    argv: [compile, P, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "Compiled 1 action(s).", "1 dataset(s):", "  analytics.t1 [table]"]
+      stdout_contains_no: "\u001b["
+    effects: []
+    errors: []
+    leaks: none
+T-049.3:
+  ac: AC-049.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" "}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_contains: "Compiled "
+      stderr_contains_no: "Compiled "
+      stderr_line: "  Compilation errors:"
+      stdout_contains_no: "Compilation errors:"
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-050.1:
+  ac: AC-050.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    cwd: P
+    env: {NO_COLOR: "1"}
+    argv: [compile, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "Compiled 1 action(s).", "1 dataset(s):", "  analytics.t1 [table]"]
+    effects: []
+    errors: []
+    leaks: none
+T-050.2:
+  ac: AC-050.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.projectDirMustExistOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    home: "Q, a new empty directory, given as HOME"
+    env: {HOME: Q, NO_COLOR: "1"}
+    argv: [compile, "~/missing"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "sqlanvil encountered an error: Q/missing does not exist!"
+      stdout: ""
+    effects: []
+    errors: [PROJECT_DIR_NOT_FOUND]
+    leaks: none
+T-050.3:
+  ac: AC-050.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.projectDirMustExistOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env: {NO_COLOR: "1"}
+    argv: [format, "P/missing"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "sqlanvil encountered an error: P/missing does not exist!"
+      stdout: ""
+    effects: ["P gains no new file or directory"]
+    errors: [PROJECT_DIR_NOT_FOUND]
+    leaks: none
+T-050.4:
+  ac: AC-050.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.projectDirMustExistOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env: {NO_COLOR: "1"}
+    argv: [test, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "sqlanvil encountered an error: P does not appear to be a sqlanvil directory (missing workflow_settings.yaml file)."
+      stdout: ""
+    effects: []
+    errors: [PROJECT_DIR_NOT_SQLANVIL]
+    leaks: none
+T-050.5:
+  ac: AC-050.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory holding only graph.json"
+    files: {"P/graph.json": '{"projectConfig":{"warehouse":"postgres"},"graphErrors":{"compilationErrors":[{"fileName":"definitions/x.sqlx","message":"boom"}]}}'}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/graph.json"]
+  expect:
+    output:
+      exit_code: 1
+      stdout_lines_1_to_2: ["Loaded compiled graph (core unknown) from P/graph.json", ""]
+      stderr_contains_no: "does not appear to be a sqlanvil directory"
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-051.1:
+  ac: AC-051.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &P3 "P, as in T-048.1's project but with definitions/up.sqlx (`config { type: \"table\", tags: [\"daily\"] }` / `SELECT 1 AS id`), definitions/mid.sqlx (`config { type: \"table\" }` / `SELECT * FROM ${ref(\"up\")}`) and definitions/down.sqlx (`config { type: \"table\" }` / `SELECT * FROM ${ref(\"mid\")}`) in place of t1.sqlx"
+    runs:
+      a: {argv: [compile, P, "--json", "--no-artifacts", "--actions", "up,mid", "down"]}
+      b: {argv: [compile, P, "--json", "--no-artifacts", "--actions", "up", "mid"]}
+  expect:
+    output:
+      exit_code_each: 0
+      a_sorted_table_names: [down, mid, up]
+      b_sorted_table_names: [mid, up]
+    effects: []
+    errors: []
+    leaks: none
+T-052.1:
+  ac: AC-052.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.filterOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--filter", "tags:a", "--filter", "tags:b"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "--filter can only be given once; combine conditions with AND or OR."
+      stdout: ""
+    effects: []
+    errors: [FILTER_GIVEN_TWICE]
+    leaks: none
+T-052.2:
+  ac: AC-052.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.filterOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--filter=  "]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: '--filter needs a filter expression. A filter starting with "-" must be written --filter=-tags:x.'
+      stdout: ""
+    effects: []
+    errors: [FILTER_EMPTY]
+    leaks: none
+T-052.3:
+  ac: AC-052.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.filterOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    runs:
+      a: {argv: [compile, P, "--filter", "tags:a", "--tags", "b"]}
+      b: {argv: [compile, P, "--filter", "tags:a", "--actions", "x", "--tags", "b"]}
+  expect:
+    output:
+      exit_code_each: 1
+      a_stderr_contains: "--filter cannot be combined with --tags."
+      b_stderr_contains: "--filter cannot be combined with --actions or --tags."
+      stdout_each: ""
+    effects: []
+    errors: [FILTER_COMBINED]
+    leaks: none
+T-053.1:
+  ac: AC-053.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.includeDepsOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    runs:
+      a: {argv: [compile, P, "--include-deps"]}
+      b: {argv: [run, P, "--include-dependents"]}
+  expect:
+    output:
+      exit_code_each: 1
+      a_stderr_contains: "The --include-deps flag should only be supplied along with --actions, --tags or --filter."
+      b_stderr_contains: "The --include-dependents flag should only be supplied along with --actions, --tags or --filter."
+      stdout_each: ""
+    effects: []
+    errors: [SELECTION_REQUIRED]
+    leaks: none
+T-053.2:
+  ac: AC-053.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/README.md
+  known-failing: E-027
+  symptom: 'the README''s Selecting actions section does not name `--filter`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    readme: "cli/README.md in the workspace root W (testing.md Harness, Layout)"
+    section: "from the heading whose text is Selecting actions to the next heading of the same or a higher level"
+  expect:
+    output:
+      section_contains: "--filter"
+    effects: []
+    errors: []
+    leaks: none
+T-054.1:
+  ac: AC-054.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.timeoutOption
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--timeout", "1ms"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Compilation timed out after 0.001 seconds."
+    effects: []
+    errors: [COMPILE_TIMED_OUT]
+    leaks: none
+T-055.1:
+  ac: AC-055.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/project_config_options.ProjectConfigOptions
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts", "--default-database", "db1", "--default-schema", "other", "--assertion-schema", "checks", "--database-suffix", "dsx", "--schema-suffix", "dev", "--table-prefix", "pre", "--disable-assertions", "--default-reservation", "res1"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json_projectConfig: {defaultDatabase: db1, defaultSchema: other, assertionSchema: checks, databaseSuffix: dsx, schemaSuffix: dev, tablePrefix: pre, disableAssertions: true, defaultReservation: res1}
+    effects: []
+    errors: []
+    leaks: none
+T-055.2:
+  ac: AC-055.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/project_config_options.ProjectConfigOptions
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts", "--vars=env=staging,region=eu"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json_projectConfig_vars_has: {env: staging, region: eu}
+    effects: []
+    errors: []
+    leaks: none
+T-055.3:
+  ac: AC-055.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/project_config_options.ProjectConfigOptions
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--schema-suffix", "pr-1"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "--schema-suffix should contain only alphanumeric characters and/or underscores."
+      stdout: ""
+    effects: []
+    errors: [SCHEMA_SUFFIX_INVALID]
+    leaks: none
+T-056.1:
+  ac: AC-056.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.projectConfigOverrideWithEnvironment
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-048.1's project, its workflow_settings.yaml also holding `environments:` with `dev:` and `schemaSuffix: dev` under it"
+    runs:
+      a: {argv: [compile, P, "--json", "--no-artifacts", "--environment", dev]}
+      b: {argv: [compile, P, "--json", "--no-artifacts", "--environment", dev, "--schema-suffix", pr1]}
+  expect:
+    output:
+      exit_code_each: 0
+      a_stdout_json_projectConfig_schemaSuffix: dev
+      b_stdout_json_projectConfig_schemaSuffix: pr1
+    effects: []
+    errors: []
+    leaks: none
+T-056.2:
+  ac: AC-056.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.projectConfigOverrideWithEnvironment
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-056.1"
+    argv: [compile, P, "--environment", nope]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: 'Environment "nope" not found'
+    effects: []
+    errors: [ENVIRONMENT_NOT_FOUND]
+    leaks: none
+T-057.1:
+  ac: AC-057.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.credentialsPathWithEnvironment
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PNT "P, as T-048.1's project (no unit tests), with no P/.df-credentials.json"
+    files: {"P/creds/pg.json": '{"host":"127.0.0.1","port":5432,"database":"postgres","user":"postgres","password":"pw-057-1"}'}
+    cwd: P
+    env: {NO_COLOR: "1"}
+    argv: [test, P, "--credentials", "creds/pg.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "No unit tests found."
+    effects: []
+    errors: [UNIT_TESTS_NOT_FOUND]
+    leaks: none
+T-057.2:
+  ac: AC-057.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.credentialsPathWithEnvironment
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-057.1, its workflow_settings.yaml also holding `environments:` with `dev:` and `credentials: creds/pg.json` under it"
+    files: {"P/creds/pg.json": '{"host":"127.0.0.1","port":5432,"database":"postgres","user":"postgres","password":"pw-057-2"}'}
+    cwd: P
+    env: {NO_COLOR: "1"}
+    argv: [test, P, "--environment", dev]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "No unit tests found."
+    effects: []
+    errors: [UNIT_TESTS_NOT_FOUND]
+    leaks: none
+T-057.3:
+  ac: AC-057.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.credentialsPathWithEnvironment
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PNT
+    files: {"P/.df-credentials.json": '{"host":"127.0.0.1","port":5432,"database":"postgres","user":"postgres","password":"pw-057-3"}'}
+    cwd: P
+    env: {NO_COLOR: "1"}
+    argv: [test, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "No unit tests found."
+    effects: []
+    errors: [UNIT_TESTS_NOT_FOUND]
+    leaks: none
+T-057.4:
+  ac: AC-057.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/common_options.credentialsPathWithEnvironment
+  known-failing: E-028
+  symptom: 'stderr reports `Missing credentials JSON file` for creds/missing.json, the environment''s file, instead of reading the file --credentials names'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-048.1's project (no unit tests), its workflow_settings.yaml also holding `environments:` with `dev:` and `credentials: creds/missing.json` under it; P/creds/missing.json does not exist"
+    files: {"P/.df-credentials.json": '{"host":"127.0.0.1","port":5432,"database":"postgres","user":"postgres","password":"pw-057-4"}'}
+    cwd: P
+    env: {NO_COLOR: "1"}
+    argv: [test, P, "--environment", dev, "--credentials", ".df-credentials.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "No unit tests found."
+    effects: []
+    errors: [UNIT_TESTS_NOT_FOUND]
+    leaks: none
+T-058.1:
+  ac: AC-058.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "Compiled 1 action(s).", "1 dataset(s):", "  analytics.t1 [table]"]
+      stderr: ""
+    effects: []
+    errors: []
+    leaks: none
+T-058.2:
+  ac: AC-058.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/t2.sqlx": "config { type: \"view\", disabled: true }\nSELECT 2 AS id", "definitions/op1.sqlx": "config { type: \"operations\" }\nSELECT 1"}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Compiled 3 action(s)."
+      stdout_line_also: ["2 dataset(s):", "  analytics.t1 [table]", "  analytics.t2 [view] [disabled]", "1 operation(s):", "  analytics.op1"]
+    effects: []
+    errors: []
+    leaks: none
+T-058.3:
+  ac: AC-058.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printCompiledGraph
+  known-failing: E-040
+  symptom: 'stdout says `Compiled 1 action(s).`, counting only the dataset'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/e1.sqlx": "config { type: \"export\", export: { location: \"<P>/out/\", format: \"parquet\" } }\nSELECT 1 AS id", "definitions/i1.sqlx": "config { type: \"import\", import: { location: \"<P>/data/i1.csv\", format: \"csv\" } }", "definitions/actions.yaml": "actions:\n  - python:\n      name: s1\n      file: s1.py\n", "s1.py": "print(1)", "definitions/d1.sqlx": "config { type: \"declaration\", schema: \"raw\", name: \"d1\" }"}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Compiled 4 action(s)."
+      stdout_line_also: ["1 dataset(s):", "1 export(s):", "1 import(s):", "1 script(s):"]
+      stdout_has_line_starting: ["  analytics.e1", "  analytics.i1", "  analytics.s1"]
+      stdout_contains_no: "raw.d1"
+    effects: []
+    errors: []
+    leaks: none
+T-059.1:
+  ac: AC-059.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--quiet", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "Compiled 1 action(s).", "1 dataset(s)."]
+    effects: []
+    errors: []
+    leaks: none
+T-059.2:
+  ac: AC-059.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printCompiledGraphErrors
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" tags: [\"x\"] }\nSELECT 1"}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--quiet"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "  Compilation errors:"
+      stderr_contains: "  definitions/bad.sqlx: "
+      stderr_contains_also: "Unexpected identifier"
+      stderr_line_count_after_header_at_most: 3
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-059.3:
+  ac: AC-059.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--quiet", "--verbose"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Arguments --verbose and --quiet are mutually exclusive."
+      stdout: ""
+    effects: []
+    errors: [QUIET_VERBOSE_EXCLUSIVE]
+    leaks: none
+T-059.4:
+  ac: AC-059.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printCompiledGraphErrors
+  known-failing: E-031
+  symptom: 'the quiet line of definitions/boom.js ends with a trailing space, `boom 059 `'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/boom.js": "throw new Error(\"boom 059\");", "definitions/empty.js": "throw new Error(\"\");"}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--quiet"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "  definitions/boom.js: boom 059"
+      stderr_has_line_starting: "  definitions/empty.js: Error"
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-060.1:
+  ac: AC-060.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printCompiledGraph
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json: true
+      stdout_json_tables_0_target_name: t1
+      stdout_line_2_starts_with: "    \""
+      stdout_contains_no: "Compiling..."
+    effects: []
+    errors: []
+    leaks: none
+T-060.2:
+  ac: AC-060.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printCompiledGraph
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json_tables_0_target_name: t1
+      stdout_json_tables_0_disabled: absent
+    effects: []
+    errors: []
+    leaks: none
+T-061.1:
+  ac: AC-061.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.dotRepresentation
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    env: {NO_COLOR: "0"}
+    argv: [compile, P, "--dot", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line_1: "digraph {"
+      stdout_line_also: ['"analytics.up" [label="analytics.up [table]"];', '"analytics.mid" [label="analytics.mid [table]"];', '"analytics.down" [label="analytics.down [table]"];', '"analytics.up" -> "analytics.mid";', '"analytics.mid" -> "analytics.down";', "}"]
+      stdout_contains_no: "\u001b["
+    effects: []
+    errors: []
+    leaks: none
+T-061.2:
+  ac: AC-061.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.escapeDotString
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--dot", "--no-artifacts", "--table-prefix", 'q"b\s']
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: 'q\"b\\s'
+      no_stdout_line_holds_unescaped: 'q"b'
+    effects: []
+    errors: []
+    leaks: none
+T-062.1:
+  ac: AC-062.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/mermaid.mermaidRepresentation
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    argv: [compile, P, "--mermaid", "--no-artifacts", "--actions", mid]
+    ids: "id(x) = 'n' + the first 8 hex characters of SHA-256 of JSON.stringify([database or \"\", \"analytics\", x]), the database being the target's as `compile --json` prints it"
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["graph LR", "  <id(mid)>[\"analytics.mid [table]\"]", "  <id(up)>[\"analytics.up\"]", "  <id(up)> --> <id(mid)>"]
+      stdout_lines_note: "the two node lines in the order of their JSON keys compared as strings"
+      stderr: ""
+    effects: []
+    errors: []
+    leaks: none
+T-062.2:
+  ac: AC-062.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/mermaid.mermaidNodeIds
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    argv: [compile, P, "--mermaid", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      each_node_id_equals: "n + the first 8 hex characters of SHA-256 of JSON.stringify([database or \"\", schema, name]) of its target"
+      node_ids_distinct: true
+    effects: []
+    errors: []
+    leaks: none
+T-062.3:
+  ac: AC-062.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/mermaid.mermaidRepresentation
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--mermaid", "--no-artifacts", "--table-prefix", "a:b$"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: "a#58;b#36;"
+      stdout_contains_no: "a:b"
+    effects: []
+    errors: []
+    leaks: none
+T-062.4:
+  ac: AC-062.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/mermaid.mermaidSizeWarning
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/fan.js": "for (let i = 0; i < 501; i++) { publish(\"fan_\" + i).query(ctx => `SELECT * FROM ${ctx.ref(\"t1\")}`); }"}
+    env: {NO_COLOR: "1"}
+    runs:
+      a: {argv: [compile, P, "--mermaid", "--no-artifacts"]}
+      b: {argv: [compile, P, "--mermaid", "--no-artifacts", "--actions", "fan_1"]}
+  expect:
+    output:
+      exit_code_each: 0
+      a_stderr_starts_with: "Warning: this diagram has 501 edges and "
+      a_stderr_contains: "characters, which exceeds Mermaid's default limits (500 edges, 50000 characters), so many renderers (including GitHub) may refuse it. Use --actions or --tags to print part of the graph."
+      b_stderr: ""
+    effects: []
+    errors: [MERMAID_TOO_LARGE]
+    leaks: none
+T-063.1:
+  ac: AC-063.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--json", "--dot"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Arguments --json and --dot are mutually exclusive."
+      stdout: ""
+    effects: []
+    errors: [OUTPUT_FORMAT_EXCLUSIVE]
+    leaks: none
+T-063.2:
+  ac: AC-063.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [compile, P, "--mermaid", "--json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Argument --mermaid is mutually exclusive with --json and --dot."
+      stdout: ""
+    effects: []
+    errors: [OUTPUT_FORMAT_EXCLUSIVE]
+    leaks: none
+T-064.1:
+  ac: AC-064.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    runs:
+      a: {argv: [compile, P, "--json", "--no-artifacts", "--actions", mid]}
+      b: {argv: [compile, P, "--json", "--no-artifacts", "--actions", mid, "--include-deps"]}
+      c: {argv: [compile, P, "--json", "--no-artifacts", "--actions", mid, "--include-dependents"]}
+      d: {argv: [compile, P, "--json", "--no-artifacts", "--tags", daily]}
+  expect:
+    output:
+      exit_code_each: 0
+      a_sorted_table_names: [mid]
+      b_sorted_table_names: [mid, up]
+      c_sorted_table_names: [down, mid]
+      d_sorted_table_names: [up]
+    effects: []
+    errors: []
+    leaks: none
+T-064.2:
+  ac: AC-064.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    argv: [compile, P, "--json", "--no-artifacts", "--filter", "tags:daily"]
+  expect:
+    output:
+      exit_code: 0
+      sorted_table_names: [up]
+    effects: []
+    errors: []
+    leaks: none
+T-064.3:
+  ac: AC-064.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    argv: [compile, P, "--json", "--no-artifacts", "--tags", nope]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json_tables: "absent or []"
+    effects: []
+    errors: []
+    leaks: none
+T-064.4:
+  ac: AC-064.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P3
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" "}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--actions", up]
+  expect:
+    output:
+      exit_code: 1
+      stdout_contains: ["  analytics.up [table]", "  analytics.mid [table]", "  analytics.down [table]"]
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-065.1:
+  ac: AC-065.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" "}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_last_line: ""
+      stderr_line: "  Compilation errors:"
+      stderr_has_line_starting: "  definitions/bad.sqlx: "
+    effects: ["P/target does not exist"]
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-066.1:
+  ac: AC-066.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    runs:
+      a: {argv: [compile, P]}
+      b: {argv: [compile, P, "--dot"], fresh_project: true}
+  expect:
+    output:
+      exit_code_each: 0
+    effects: ["after each run, P/target/catalog/actions.parquet, P/target/catalog/dependencies.parquet and P/target/catalog/columns.parquet exist"]
+    errors: []
+    leaks: none
+T-066.2:
+  ac: AC-066.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stderr_contains_no: "Unknown argument"
+    effects: ["P/target does not exist"]
+    errors: []
+    leaks: none
+T-066.3:
+  ac: AC-066.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    files: {"P/target": "a regular file holding any bytes"}
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_has_line_starting: "Artifacts skipped: "
+    effects: ["P/target is still the same regular file"]
+    errors: [ARTIFACTS_SKIPPED]
+    leaks: none
+T-066.4:
+  ac: AC-066.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  known-failing: E-036
+  symptom: 'with --json, `Artifacts skipped: ` is on stdout after the JSON document'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    files: {"P/target": "a regular file holding any bytes"}
+    env: {NO_COLOR: "1"}
+    runs:
+      json: {argv: [compile, P, "--json"]}
+      dot: {argv: [compile, P, "--dot"]}
+      mermaid: {argv: [compile, P, "--mermaid"]}
+  expect:
+    output:
+      exit_code_each: 0
+      json_stdout_is_json: true
+      stdout_each_contains_no: "Artifacts skipped: "
+      stderr_each_has_line_starting: "Artifacts skipped: "
+    effects: ["P/target is still the same regular file"]
+    errors: [ARTIFACTS_SKIPPED]
+    leaks: none
+T-067.1:
+  ac: AC-067.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--watch", "--no-artifacts"]
+    steps: ["start the CLI", "wait until stdout holds the line `Watching for changes...`", "send SIGINT"]
+  expect:
+    output:
+      stdout_lines_1_to_8: ["Compiling...", "", "Compiled 1 action(s).", "1 dataset(s):", "  analytics.t1 [table]", "", "Watching for changes...", ""]
+      process_still_running_before_sigint: true
+    effects: []
+    errors: []
+    leaks: none
+T-067.2:
+  ac: AC-067.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    env: {NO_COLOR: "1"}
+    argv: [compile, P, "--watch", "--no-artifacts"]
+    steps: ["start the CLI", "wait for the first `Watching for changes...`", "write definitions/t2.sqlx with `config { type: \"table\" }` and `SELECT 2 AS id`", "wait for a second `Watching for changes...`", "send SIGINT"]
+  expect:
+    output:
+      stdout_after_first_watching_line_contains: ["Compiling...", "Compiled 2 action(s).", "  analytics.t2 [table]", "Watching for changes..."]
+    effects: []
+    errors: []
+    leaks: none
+T-067.3:
+  ac: AC-067.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--watch", "--no-artifacts"]
+    steps: ["start the CLI", "wait for `Watching for changes...`", "send SIGINT"]
+  expect:
+    output:
+      exit_code: 1
+    effects: []
+    errors: []
+    leaks: none
+T-068.1:
+  ac: AC-068.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.compile
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, holding workflow_settings.yaml with the lines `warehouse: postgres` and `defaultDataset: analytics`, package.json `{\"dependencies\":{\"@sqlanvil/core\":\"<SQLANVIL_VERSION>\"}}` and no node_modules"
+    argv: [compile, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Could not find a recent installed version of @sqlanvil/core in the project. Check that either `sqlanvilCoreVersion` is specified in `workflow_settings.yaml`, or `@sqlanvil/core` is specified in `package.json`. If using `package.json`, then run `sqlanvil install`."
+    effects: ["P/target does not exist"]
+    errors: [CORE_NOT_INSTALLED]
+    leaks: none
+T-069.1:
+  ac: AC-069.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.checkCoreCompatibility
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PSTUB "P, holding workflow_settings.yaml with `warehouse: postgres` and `defaultDataset: analytics`, package.json `{\"dependencies\":{}}`, and a stub core: P/node_modules/@sqlanvil/core/package.json `{\"name\":\"@sqlanvil/core\",\"version\":\"<V>\",\"main\":\"bundle.js\"}` and P/node_modules/@sqlanvil/core/bundle.js `module.exports = { compiler: (code) => code, version: \"<V>\", main: () => \"\" };`"
+    cli_version: "C = SQLANVIL_VERSION of version.bzl; M = its major + 1"
+    runs:
+      above: {stub_version: "<M>.0.0", argv: [compile, P, "--json", "--no-artifacts"]}
+      below: {stub_version: "0.9.0", argv: [compile, P, "--json", "--no-artifacts"]}
+  expect:
+    output:
+      exit_code_each: 1
+      above_stderr_contains: "@sqlanvil/core <M>.0.0 is not compatible with @sqlanvil/cli <C>. The CLI requires @sqlanvil/core >=1.0.0 <<M>.0.0. Set `sqlanvilCoreVersion: <C>` in workflow_settings.yaml, or pin @sqlanvil/core in package.json and run `sqlanvil install`."
+      below_stderr_contains: "@sqlanvil/core 0.9.0 is not compatible with @sqlanvil/cli <C>. The CLI requires @sqlanvil/core >=1.0.0 <<M>.0.0."
+    effects: []
+    errors: [CORE_INCOMPATIBLE]
+    leaks: none
+T-069.2:
+  ac: AC-069.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.checkCoreCompatibility
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PSTUB
+    runs:
+      floor: {stub_version: "1.0.0", argv: [compile, P, "--json", "--no-artifacts"]}
+      newer_minor: {stub_version: "<C major>.99.0", argv: [compile, P, "--json", "--no-artifacts"]}
+  expect:
+    output:
+      stderr_each_contains_no: "is not compatible with @sqlanvil/cli"
+    effects: []
+    errors: []
+    leaks: none
+T-069.3:
+  ac: AC-069.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.checkCoreCompatibility
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stderr_contains_no: "is not compatible"
+    effects: []
+    errors: []
+    leaks: none
+T-070.1:
+  ac: AC-070.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/worker
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    process: "packages/@sqlanvil/cli/worker_bundle.js forked with an IPC channel"
+  expect:
+    output:
+      first_message: {type: worker_booted}
+    effects: []
+    errors: []
+    leaks: none
+T-070.2:
+  ac: AC-070.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.listenForCompileRequest
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    process: "the worker of T-070.1, after worker_booted"
+    project_dir: "P, a new directory holding only workflow_settings.yaml with `warehouse: postgres`"
+    message: {projectDir: P}
+  expect:
+    output:
+      reply_message_contains: "Could not find a recent installed version of @sqlanvil/core in the project."
+      reply_has_no_type: true
+    effects: []
+    errors: [CORE_NOT_INSTALLED]
+    leaks: none
+T-070.3:
+  ac: AC-070.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/jit_worker.handleJitRequest
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    process: "the worker of T-070.1, after worker_booted"
+    project_dir: "P, as in T-070.2"
+    message: {type: jit_compile, request: {}, projectDir: P}
+    wait: "2 s after the first reply"
+  expect:
+    output:
+      replies_count: 1
+      reply_type: jit_error
+      reply_error_contains: "Could not find a recent installed version of @sqlanvil/core in the project."
+    effects: []
+    errors: [CORE_NOT_INSTALLED]
+    leaks: none
+T-070.4:
+  ac: AC-070.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/jit_worker.registerJitCompileHandler
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    process: "the worker of T-070.1, after worker_booted"
+    project_dir: "P, as in T-070.2"
+    messages: [{type: jit_compile, request: {}, projectDir: P}, {type: jit_compile, request: {}, projectDir: P}]
+  expect:
+    output:
+      reply_includes: {type: jit_error, error: "Worker process received multiple JiT compilation requests. Subsequent requests are rejected."}
+    effects: []
+    errors: [JIT_MULTIPLE_REQUESTS]
+    leaks: none
+T-070.5:
+  ac: AC-070.5
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/vm/compile.compile
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-048.1's project but with `warehouse: bigquery`, `defaultProject: my-gcp-project` and `defaultLocation: US` in workflow_settings.yaml"
+    extra_files:
+      "definitions/actions.yaml": "actions:\n  - notebook:\n      filename: nb.ipynb\n  - operation:\n      filename: op1.sql\n"
+      "definitions/nb.ipynb": '{"cells":[],"metadata":{},"nbformat":4,"nbformat_minor":2}'
+      "definitions/op1.sql": "SELECT 1"
+      "definitions/more.yml": "note: any"
+      "definitions/described.js": "publish(\"t2\", {description: getContents(\"about.md\")}).query(\"SELECT 1 AS id\");"
+      "definitions/about.md": "About t2"
+    argv: [compile, P, "--json", "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json_notebooks_0_target_name: nb
+      stdout_json_operations_0_target_name: op1
+      stdout_json_table_t2_description_contains: "About t2"
+    effects: []
+    errors: []
+    leaks: none
+T-071.1:
+  ac: AC-071.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PPG "P, as T-048.1's project with `defaultDataset` set to a schema unique to the case whose name starts with `sa_prd_cli_`, `defaultAssertionDataset` set to that name followed by `_assertions`, and P/.df-credentials.json holding host, port, user, password and database from the warehouse fixture (testing.md Harness, Lifecycle) and `sslMode: disable`"
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Compiling...", "", "Compiled successfully.", "", "Running...", "", "Table created:  <schema>.t1 [table]"]
+    effects: ["the table <schema>.t1 exists in the warehouse"]
+    errors: []
+    leaks: none
+T-071.2:
+  ac: AC-071.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/inc.sqlx": "config { type: \"incremental\" }\nSELECT 1 AS id", "definitions/a1.sqlx": "config { type: \"assertion\" }\nSELECT 1 WHERE FALSE", "definitions/op1.sqlx": "config { type: \"operations\" }\nSELECT 1"}
+    env: {NO_COLOR: "1"}
+    runs:
+      first: {argv: [run, P]}
+      second: {argv: [run, P], shares_state_with: first}
+  expect:
+    output:
+      exit_code_each: 0
+      first_stdout_contains: ["Table created:  <schema>.inc [incremental]", "Operation completed successfully:  <schema>.op1"]
+      first_stdout_has_line_starting: "Assertion passed:  "
+      second_stdout_contains: "Table updated:  <schema>.inc [incremental]"
+    effects: []
+    errors: []
+    leaks: none
+T-071.3:
+  ac: AC-071.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" }\nSELECT * FROM no_such_relation_071"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: ["Dataset creation failed:  <schema>.bad [table]", "no_such_relation_071"]
+      stderr_has_line_starting: "  > "
+    effects: []
+    errors: [RUN_FAILED]
+    leaks: none
+T-071.4:
+  ac: AC-071.4
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" }\nSELECT * FROM no_such_relation_071", "definitions/after.sqlx": "config { type: \"table\" }\nSELECT * FROM ${ref(\"bad\")}"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_has_line_starting: "Skipping dataset creation:  <schema>.after [table]"
+    effects: []
+    errors: [RUN_FAILED]
+    leaks: none
+T-071.5:
+  ac: AC-071.5
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  known-failing: E-035
+  symptom: 'the run succeeds and stdout holds no line naming <schema>.e1, <schema>.i1 or <schema>.s1'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/e1.sqlx": "config { type: \"export\", export: { location: \"<P>/out/\", format: \"parquet\" } }\nSELECT 1 AS id", "definitions/i1.sqlx": "config { type: \"import\", import: { location: \"<P>/data/i1.csv\", format: \"csv\" } }", "data/i1.csv": "id\n1\n", "definitions/actions.yaml": "actions:\n  - python:\n      name: s1\n      file: s1.py\n", "s1.py": "print(1)"}
+    empty_directory: "P/out, created before the run"
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_has_line_starting: ["Export completed successfully:  <schema>.e1", "Import completed successfully:  <schema>.i1", "Script completed successfully:  <schema>.s1"]
+    effects: []
+    errors: []
+    leaks: none
+T-071.6:
+  ac: AC-071.6
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  known-failing: E-035
+  symptom: 'stderr holds the tasks'' error messages and no line naming <schema>.i2 or <schema>.s1'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/i2.sqlx": "config { type: \"import\", import: { location: \"<P>/data/no_such_file.csv\", format: \"csv\" } }", "definitions/actions.yaml": "actions:\n  - python:\n      name: s1\n      file: s1.py\n", "s1.py": "raise SystemExit(3)"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_has_line_starting: ["Import failed:  <schema>.i2", "Script failed:  <schema>.s1"]
+    effects: []
+    errors: [RUN_FAILED]
+    leaks: none
+T-071.7:
+  ac: AC-071.7
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  known-failing: E-035
+  symptom: 'stdout holds no line naming the skipped <schema>.e2'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" }\nSELECT * FROM no_such_relation_071", "definitions/e2.sqlx": "config { type: \"export\", export: { location: \"<P>/out/\", format: \"parquet\" } }\nSELECT * FROM ${ref(\"bad\")}"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_has_line_starting: "Skipping export execution:  <schema>.e2"
+    effects: []
+    errors: [RUN_FAILED]
+    leaks: none
+T-071.8:
+  ac: AC-071.8
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutedAction
+  known-failing: E-035
+  symptom: 'stdout holds no line naming the disabled <schema>.e3'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/e3.sqlx": "config { type: \"export\", disabled: true, export: { location: \"<P>/out/\", format: \"parquet\" } }\nSELECT 1 AS id"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_has_line_starting: "Export execution disabled:  <schema>.e3"
+    effects: []
+    errors: []
+    leaks: none
+T-072.1:
+  ac: AC-072.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [run, P, "--json"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json: true
+      stdout_line_2_starts_with: '    "'
+      stdout_json_status: "sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL"
+      stdout_json_actions_0_status: "sqlanvil.ActionResult.ExecutionStatus.SUCCESSFUL"
+      stdout_contains_no: ["Compiling...", "Running..."]
+    effects: []
+    errors: []
+    leaks: none
+T-073.1:
+  ac: AC-073.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--tags", nope]
+  expect:
+    output:
+      exit_code: 0
+      stdout_last_lines: ["No actions to run.", ""]
+    effects: ["no table is created in the warehouse"]
+    errors: []
+    leaks: none
+T-073.2:
+  ac: AC-073.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [run, P, "--tags", nope, "--json"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_json: {status: "sqlanvil.RunResult.ExecutionStatus.SUCCESSFUL", actions: []}
+      stdout_line_2_starts_with: '    "'
+    effects: []
+    errors: []
+    leaks: none
+T-074.1:
+  ac: AC-074.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory; Q, a second new directory used as cwd"
+    files: {"Q/g.json": '{"sqlanvilCoreVersion":"<C>","projectConfig":{"warehouse":"postgres"},"graphErrors":{"compilationErrors":[{"fileName":"definitions/x.sqlx","message":"boom"}]}}'}
+    cwd: Q
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "g.json"]
+  expect:
+    output:
+      exit_code: 1
+      stdout_lines: ["Loaded compiled graph (core <C>) from Q/g.json", ""]
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-074.2:
+  ac: AC-074.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory holding g.json as in T-074.1"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json", "--environment", dev]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "--graph runs a frozen graph: its environment overrides were baked in at compile time. Compile with --environment instead, and pass --credentials explicitly for this run."
+      stdout: ""
+    effects: []
+    errors: [GRAPH_WITH_ENVIRONMENT]
+    leaks: none
+T-074.3:
+  ac: AC-074.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    argv: [run, P, "--graph", "P/none.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "sqlanvil encountered an error: P/none.json does not exist!"
+    effects: []
+    errors: [PROJECT_DIR_NOT_FOUND]
+    leaks: none
+T-074.4:
+  ac: AC-074.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory"
+    files: {"P/g.json": "not json"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_has_line_starting: "Failed to load compiled graph from P/g.json: "
+    effects: []
+    errors: [GRAPH_LOAD_FAILED]
+    leaks: none
+T-074.5:
+  ac: AC-074.5
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory"
+    files: {"P/g.json": '{"sqlanvilCoreVersion":"0.1.0","projectConfig":{"warehouse":"postgres"},"graphErrors":{"compilationErrors":[{"fileName":"definitions/x.sqlx","message":"boom"}]}}'}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "WARNING: graph was compiled by core 0.1.0; this CLI is <C>. Recompile the graph if the run misbehaves."
+      stdout_line: "Loaded compiled graph (core 0.1.0) from P/g.json"
+    effects: []
+    errors: [GRAPH_CORE_MISMATCH, COMPILATION_ERRORS]
+    leaks: none
+T-075.1:
+  ac: AC-075.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory with no .df-credentials.json"
+    files: {"P/g.json": '{"projectConfig":{"warehouse":"postgres"},"graphErrors":{"compilationErrors":[{"fileName":"definitions/x.sqlx","message":"boom"}]}}'}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_lines: ["  Compilation errors:", "  definitions/x.sqlx: boom"]
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-076.1:
+  ac: AC-076.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--dry-run"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines_1_to_10: ["Compiling...", "", "Compiled successfully.", "", "Compiling...", "", "Compiled successfully.", "", "Validating...", ""]
+      stdout_last_line: "1 passed, 0 failed, 0 blocked"
+    effects: ["the table <schema>.t1 does not exist in the warehouse after the run"]
+    errors: []
+    leaks: none
+T-076.2:
+  ac: AC-076.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory"
+    files: {"P/g.json": '{"projectConfig":{"warehouse":"postgres"}}'}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json", "--dry-run"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "--dry-run on postgres validates by recompiling the project source, which --graph bypasses. Run `sqlanvil validate` on the project instead."
+    effects: []
+    errors: [GRAPH_DRY_RUN_UNSUPPORTED]
+    leaks: none
+T-076.3:
+  ac: AC-076.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PBQ "P, a BigQuery project (`warehouse: bigquery`, `defaultProject` the test project of test_credentials/bigquery.json, `defaultDataset` a dataset unique to the case whose name starts with `sa_prd_cli_`, `defaultLocation: US`) with @sqlanvil/core installed as in T-048.1, definitions/t1.sqlx as in T-048.1, and P/.df-credentials.json built from test_credentials/bigquery.json"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--dry-run"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Dry running (no changes to the warehouse will be applied)..."
+      stdout_has_line_starting: "Table dry run success:  <dataset>.t1 [table]"
+    effects: ["no table <dataset>.t1 exists in BigQuery after the run"]
+    errors: []
+    leaks: none
+T-077.1:
+  ac: AC-077.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutionGraph
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--build-only"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["1 dataset(s):", "  <schema>.t1 [table] (does not exist)"]
+    effects: ["no table is created in the warehouse"]
+    errors: []
+    leaks: none
+T-077.2:
+  ac: AC-077.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutionGraph
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [run, P, "--build-only", "--json"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json: true
+      stdout_line_2_starts_with: '    "'
+      stdout_json_actions_0_target_name: t1
+    effects: []
+    errors: []
+    leaks: none
+T-077.3:
+  ac: AC-077.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new directory holding g.json as in T-075.1"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--graph", "P/g.json", "--build-only", "--dry-run", "--run-tests"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_lines_1_to_2: ["Note: --dry-run is ignored because --build-only is set", "Note: --run-tests is ignored because --build-only is set"]
+    effects: []
+    errors: [BUILD_ONLY_FLAG_IGNORED, COMPILATION_ERRORS]
+    leaks: none
+T-077.4:
+  ac: AC-077.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printExecutionGraph
+  known-failing: E-034
+  symptom: 'stderr holds `Unrecognized action type: export` and the exit code is 1'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/e1.sqlx": "config { type: \"export\", export: { location: \"<P>/out/\", format: \"parquet\" } }\nSELECT 1 AS id", "definitions/i1.sqlx": "config { type: \"import\", import: { location: \"<P>/data/i1.csv\", format: \"csv\" } }", "data/i1.csv": "id\n1\n", "definitions/actions.yaml": "actions:\n  - python:\n      name: s1\n      file: s1.py\n", "s1.py": "print(1)"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--build-only"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line_also: ["1 dataset(s):", "1 export(s):", "1 import(s):", "1 script(s):"]
+      stdout_has_line_starting: ["  <schema>.e1", "  <schema>.i1", "  <schema>.s1"]
+    effects: ["no table is created in the warehouse", "P/out does not exist"]
+    errors: []
+    leaks: none
+T-078.1:
+  ac: AC-078.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    argv: [run, P, "--override-protected"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "The --override-protected flag can only be supplied along with --full-refresh."
+      stdout: ""
+    effects: []
+    errors: [OVERRIDE_PROTECTED_WITHOUT_FULL_REFRESH]
+    leaks: none
+T-078.2:
+  ac: AC-078.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.warnAboutOverrideProtectedFullRefresh
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/prot.sqlx": "config { type: \"incremental\", protected: true }\nSELECT 1 AS id"}
+    env: {NO_COLOR: "1"}
+    runs:
+      first: {argv: [run, P]}
+      second: {argv: [run, P, "--full-refresh", "--override-protected"], shares_state_with: first}
+  expect:
+    output:
+      second_stderr_contains: "Warning: --full-refresh and --override-protected are both set. The following protected incremental tables will be dropped and recreated: \n  <schema>.prot"
+    effects: []
+    errors: [OVERRIDE_PROTECTED_DROPS]
+    leaks: none
+T-079.1:
+  ac: AC-079.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/t1_test.sqlx": "config { type: \"test\", dataset: \"t1\" }\nSELECT 1 AS id"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--run-tests"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["Running 1 unit tests...", ": passed", "Unit tests completed successfully.", "Table created:  <schema>.t1 [table]"]
+    effects: []
+    errors: []
+    leaks: none
+T-079.2:
+  ac: AC-079.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/t1_test.sqlx": "config { type: \"test\", dataset: \"t1\" }\nSELECT 2 AS id"}
+    env: {NO_COLOR: "1"}
+    runs:
+      text: {argv: [run, P, "--run-tests"]}
+      json: {argv: [run, P, "--run-tests", "--json"]}
+  expect:
+    output:
+      exit_code_each: 1
+      text_stderr_contains: ["Unit tests did not pass; aborting run."]
+      text_stdout_contains: ": failed"
+      json_stderr_contains: [": failed", "Unit tests did not pass; aborting run."]
+      json_stdout: ""
+    effects: ["the table <schema>.t1 does not exist in the warehouse"]
+    errors: [UNIT_TESTS_FAILED]
+    leaks: none
+T-080.1:
+  ac: AC-080.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PBQ
+    argv: [run, P, "--json", "--job-prefix", nightly, "--job-labels", "team=data,pipeline=nightly"]
+  expect:
+    output:
+      exit_code: 0
+      every_task_metadata_bigquery_jobId_starts_with: "sqlanvil-nightly-"
+    effects: ["each BigQuery job whose ID the run prints carries the labels team=data and pipeline=nightly, read from the job's metadata by its ID (testing.md Harness, Persistent environments)"]
+    errors: []
+    leaks: none
+T-080.2:
+  ac: AC-080.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-076.3, with `defaultLocation: EU` in workflow_settings.yaml and `location: US` in P/.df-credentials.json"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--build-only"]
+  expect:
+    output:
+      stderr_contains: 'Warning: defaultLocation "EU" in the project config differs from location "US" in the credentials file. BigQuery jobs and new datasets will use "EU".'
+    effects: []
+    errors: [BIGQUERY_LOCATION_MISMATCH]
+    leaks: none
+T-080.3:
+  ac: AC-080.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/util.warnAboutSetDatasetIdWithoutLocation
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-076.3 but with no defaultLocation and no location in P/.df-credentials.json, and definitions/op1.sqlx `config { type: \"operations\" }` / `SET @@dataset_id = '<dataset>'; SELECT 1`"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--actions", op1]
+  expect:
+    output:
+      stderr_contains: ["Warning: SET @@dataset_id is used without a configured location.", "Affected actions: "]
+    effects: []
+    errors: [SET_DATASET_ID_WITHOUT_LOCATION]
+    leaks: none
+T-081.1:
+  ac: AC-081.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/slow.sqlx": "config { type: \"operations\" }\nSELECT pg_sleep(20)"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--json", "--execution-timeout", "3s"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "Run timed out after 3 seconds (--execution-timeout)."
+    effects: []
+    errors: [RUN_TIMED_OUT]
+    leaks: none
+T-081.2:
+  ac: AC-081.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-081.1"
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--actions", slow]
+    steps: ["start the CLI", "wait until stdout holds `Running...`", "wait 1 s", "send SIGINT"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "Run cancelled."
+    effects: []
+    errors: [RUN_CANCELLED]
+    leaks: none
+T-081.3:
+  ac: AC-081.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  known-failing: E-038
+  symptom: 'the run finishes with exit code 0 and creates <schema>.t1'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/busy.js": "const end = Date.now() + 6000; while (Date.now() < end) {}"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--execution-timeout", "3s"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "Run timed out after 3 seconds (--execution-timeout)."
+    effects: ["the table <schema>.t1 does not exist in the warehouse"]
+    errors: [RUN_TIMED_OUT]
+    leaks: none
+T-082.1:
+  ac: AC-082.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [run, P]
+    clock: "t0 = Date.now() before the run, t1 = Date.now() after it"
+  expect:
+    output:
+      exit_code: 0
+    effects: ["P/target/catalog/actions.parquet exists", "P/target/runs holds exactly one file, run_<n>.parquet, with t0 <= n <= t1"]
+    errors: []
+    leaks: none
+T-082.2:
+  ac: AC-082.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [run, P, "--no-artifacts"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["P/target does not exist"]
+    errors: []
+    leaks: none
+T-083.1:
+  ac: AC-083.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/test_command.testCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PNT
+    files: {"P/.df-credentials.json": '{"host":"127.0.0.1","port":5432,"database":"postgres","user":"postgres","password":"pw-083-1"}'}
+    env: {NO_COLOR: "1"}
+    argv: [test, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_lines: ["Compiling...", "", "Compiled successfully.", ""]
+      stderr_lines: ["No unit tests found."]
+    effects: []
+    errors: [UNIT_TESTS_NOT_FOUND]
+    leaks: none
+T-083.2:
+  ac: AC-083.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/test_command.testCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    runs:
+      pass: {extra_files: {"definitions/t1_test.sqlx": "config { type: \"test\", dataset: \"t1\" }\nSELECT 1 AS id"}, argv: [test, P]}
+      fail: {extra_files: {"definitions/t1_test.sqlx": "config { type: \"test\", dataset: \"t1\" }\nSELECT 2 AS id"}, argv: [test, P]}
+    env: {NO_COLOR: "1"}
+  expect:
+    output:
+      pass_exit_code: 0
+      pass_stdout_lines_1_to_6: ["Compiling...", "", "Compiled successfully.", "", "Running 1 unit tests...", ""]
+      pass_stdout_line_7: "<the test's name as `compile --json` prints it under tests[].name>: passed"
+      fail_exit_code: 1
+      fail_stdout_line_7: "<the test's name>: failed"
+    effects: []
+    errors: [UNIT_TESTS_FAILED]
+    leaks: none
+T-083.3:
+  ac: AC-083.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/test_command.testCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/t1_test.sqlx": "config { type: \"test\", dataset: \"t1\" }\nSELECT 1 AS id"}
+    argv: [test, P, "--json"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json_array_of_length: 1
+      stdout_line_2_starts_with: '    {'
+      stdout_json_0_successful: true
+      stdout_contains_no: "Compiling..."
+    effects: []
+    errors: []
+    leaks: none
+T-083.4:
+  ac: AC-083.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/test_command.testCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *P1
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" "}
+    env: {NO_COLOR: "1"}
+    argv: [test, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: "  Compilation errors:"
+      stderr_has_line_starting: "  definitions/bad.sqlx: "
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-084.1:
+  ac: AC-084.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/validate_command.runValidate
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/op1.sqlx": "config { type: \"operations\" }\nSELECT 1"}
+    env: {NO_COLOR: "1"}
+    argv: [validate, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines_1_to_6: ["Compiling...", "", "Compiled successfully.", "", "Validating...", ""]
+      stdout_has_line_matching: "^  PASS   .*\\.t1$"
+      stdout_has_line_starting: "  SKIP   "
+      stdout_last_lines: ["", "1 passed, 0 failed, 0 blocked, 1 skipped"]
+    effects: []
+    errors: []
+    leaks: none
+T-084.2:
+  ac: AC-084.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/validate_command.runValidate
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    extra_files: {"definitions/bad.sqlx": "config { type: \"table\" }\nSELECT * FROM no_such_relation_084", "definitions/after.sqlx": "config { type: \"table\" }\nSELECT * FROM ${ref(\"bad\")}"}
+    env: {NO_COLOR: "1"}
+    argv: [validate, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_has_line_matching: ["^  FAIL   .*\\.bad$", "^  BLOCK  .*\\.after — blocked by an upstream failure$"]
+      stderr_has_line_starting: "           "
+      stdout_last_line: "1 passed, 1 failed, 1 blocked"
+    effects: []
+    errors: [VALIDATION_FAILED]
+    leaks: none
+T-084.3:
+  ac: AC-084.3
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/validate_command.runValidate
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    argv: [validate, P, "--json"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_is_json_array_of_length: 1
+      stdout_line_2_starts_with: '    {'
+      stdout_json_0_status: PASS
+      stdout_contains_no: ["Compiling...", "Validating..."]
+    effects: []
+    errors: []
+    leaks: none
+T-084.4:
+  ac: AC-084.4
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/validate_command.runValidate
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PPG
+    runs:
+      dropped: {argv: [validate, P, "--schema-suffix", pr1]}
+      kept: {argv: [validate, P, "--schema-suffix", pr1, "--keep-shadow"]}
+  expect:
+    output:
+      exit_code_each: 0
+    effects: ["neither run creates <schema>_pr1.t1 or any table in <schema> or <schema>_pr1", "after the dropped run no schema named <schema>_pr1_<anything> is left", "after the kept run one schema whose name starts <schema>_pr1_ exists and holds t1"]
+    errors: []
+    leaks: none
+T-084.5:
+  ac: AC-084.5
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/validate_command.runValidate
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-076.3, with `defaultLocation: EU` in workflow_settings.yaml and `location: US` in P/.df-credentials.json"
+    argv: [validate, P, "--keep-shadow"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["the shadow dataset, whose name starts with the case's defaultDataset, exists and its location is EU"]
+    errors: []
+    leaks: none
+T-085.1:
+  ac: AC-085.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_command.initCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env: {NO_COLOR: "1"}
+    argv: [init, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines_1_to_2: ["Writing project files...", ""]
+      stdout_contains: ["Directories successfully created:", "Files successfully written:"]
+    effects: ["P/workflow_settings.yaml holds the line `warehouse: supabase`"]
+    errors: []
+    leaks: none
+T-085.2:
+  ac: AC-085.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_command.initCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    argv: [init, P, "--warehouse", oracle]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: ['Given: "oracle"', '"bigquery", "postgres", "supabase", "mysql"']
+    effects: ["P gains no new file or directory"]
+    errors: [INIT_WAREHOUSE_INVALID]
+    leaks: none
+T-085.3:
+  ac: AC-085.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_command.initCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    argv: [init, P, "--warehouse", bigquery]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: 'The default-database positional argument is required for BigQuery projects. Use "sqlanvil help init" for more info.'
+    effects: ["P gains no new file or directory"]
+    errors: [INIT_BIGQUERY_DATABASE_REQUIRED]
+    leaks: none
+T-085.4:
+  ac: AC-085.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_command.initCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    runs:
+      bq: {dir: "P, a new empty directory", argv: [init, P, my-gcp-project, europe-west2, "--warehouse", bigquery]}
+      pg: {dir: "P2, a new empty directory", argv: [init, P2, my-gcp-project, europe-west2, "--warehouse", postgres]}
+  expect:
+    output:
+      exit_code_each: 0
+    effects: ["P/workflow_settings.yaml holds the lines `defaultProject: my-gcp-project` and `defaultLocation: europe-west2`", "P2/workflow_settings.yaml holds neither `my-gcp-project` nor `europe-west2`"]
+    errors: []
+    leaks: none
+T-085.5:
+  ac: AC-085.5
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_command.initCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    runs:
+      bare: {dir: "P, a new empty directory", argv: [init, P, "--warehouse", postgres, "--bare"]}
+      sample: {dir: "P2, a new empty directory", argv: [init, P2, "--warehouse", postgres]}
+  expect:
+    output:
+      exit_code_each: 0
+    effects: ["no file under P/definitions has the extension .sqlx", "P2/definitions holds at least one .sqlx file at some depth"]
+    errors: []
+    leaks: none
+T-086.1:
+  ac: AC-086.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/util.promptForIcebergConfig
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Enter the default Iceberg bucket name:":"my-bucket","Enter the default Iceberg table folder root:":"root1","Enter the default Iceberg table folder subpath:":"sub/path1","Enter the default connection:":"DEFAULT"}'
+    argv: [init, P, my-gcp-project, "--warehouse", bigquery, "--iceberg"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["--- Iceberg Configuration ---", "Enter the default Iceberg bucket name: my-bucket", "Iceberg configuration collected."]
+    effects: ["P/workflow_settings.yaml holds defaultIcebergConfig with bucketName my-bucket, tableFolderRoot root1, tableFolderSubpath sub/path1 and connection DEFAULT"]
+    errors: []
+    leaks: none
+T-086.2:
+  ac: AC-086.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/util.promptForIcebergConfig
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env:
+      DATAFORM_CLI_TEST_INPUTS: '{"Enter the default Iceberg bucket name:":"","Enter the default Iceberg table folder root:":"","Enter the default Iceberg table folder subpath:":"","Enter the default connection:":""}'
+    argv: [init, P, my-gcp-project, "--warehouse", bigquery, "--iceberg"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["P/workflow_settings.yaml holds no defaultIcebergConfig"]
+    errors: []
+    leaks: none
+T-086.3:
+  ac: AC-086.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/util.promptForIcebergConfig
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    terminal: "the CLI runs under a pseudo-terminal (testing.md Harness, Lifecycle), DATAFORM_CLI_TEST_INPUTS unset"
+    typed_answers: ["ab", "my-bucket", "", "", ""]
+    env: {NO_COLOR: "1"}
+    argv: [init, P, my-gcp-project, "--warehouse", bigquery, "--iceberg"]
+  expect:
+    output:
+      exit_code: 0
+      terminal_output_contains: ["Validation Error: Bucket name must be between 3 and 63 characters long.", "Please try again."]
+      bucket_question_asked_times: 2
+    effects: ["P/workflow_settings.yaml holds defaultIcebergConfig with bucketName my-bucket and no other field"]
+    errors: [ICEBERG_VALUE_INVALID]
+    leaks: none
+T-086.4:
+  ac: AC-086.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/util.promptForIcebergConfig
+  known-failing: E-041
+  symptom: 'init is still asking for the bucket name after the 20th invalid answer and has to be stopped'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Enter the default Iceberg bucket name:":"ab"}'
+    argv: [init, P, my-gcp-project, "--warehouse", bigquery, "--iceberg"]
+    wait: "at most 10 s; then the test stops the CLI and the case fails"
+  expect:
+    output:
+      exit_code: 1
+      stderr_line_count_of: {"Validation Error: Bucket name must be between 3 and 63 characters long.": 20}
+      stderr_contains: "No valid answer provided for: Enter the default Iceberg bucket name:"
+    effects: ["P holds no workflow_settings.yaml"]
+    errors: [ICEBERG_VALUE_INVALID, INTERACTIVE_NO_VALID_ANSWER]
+    leaks: none
+T-087.1:
+  ac: AC-087.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.interactiveQuestion
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"fresh","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"postgres","Project directory? [D]":"","Default schema for models? [public]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"y","Host? [localhost]":"","Port? [5432]":"","Database? [postgres]":"","User? [postgres]":"","Password? (leave empty to fill in later)":"","SSL mode? (disable/require) [disable]":""}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line_also: ["Which warehouse? (supabase/postgres/bigquery/mysql) [supabase] postgres", "Password? (leave empty to fill in later) ********"]
+    effects: []
+    errors: []
+    leaks: none
+T-087.2:
+  ac: AC-087.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.interactiveQuestion
+  known-failing: E-033
+  symptom: 'the missing-answer error starts with `Failed to parse DATAFORM_CLI_TEST_INPUTS: `'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env: {DATAFORM_CLI_TEST_INPUTS: "{}", NO_COLOR: "1"}
+    argv: [init, P, "--interactive"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains_no: "Failed to parse"
+      stderr_line_1: 'sqlanvil encountered an error: [MISSING TEST_INPUT for "Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]"]'
+    effects: ["P gains no new file or directory"]
+    errors: [TEST_INPUT_MISSING]
+    leaks: none
+T-087.3:
+  ac: AC-087.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.interactivePasswordQuestion
+  known-failing: E-032
+  symptom: 'stdout holds the password answer in a `[TEST_INPUT for "Password? …"]` line'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"fresh","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"postgres","Project directory? [D]":"","Default schema for models? [public]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"y","Host? [localhost]":"","Port? [5432]":"","Database? [postgres]":"","User? [postgres]":"","Password? (leave empty to fill in later)":"pw-087-3","SSL mode? (disable/require) [disable]":""}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: "Password? (leave empty to fill in later) ********"
+      stdout_contains_no: "pw-087-3"
+      stderr_contains_no: "pw-087-3"
+    effects: []
+    errors: []
+    leaks: none
+T-087.4:
+  ac: AC-087.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.interactiveQuestion
+  known-failing: E-033
+  symptom: 'for the input `[]`, the error''s first line holds `Failed to parse DATAFORM_CLI_TEST_INPUTS` twice'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    runs:
+      array: {argv: [init, P, "--interactive"], env: {NO_COLOR: "1", DATAFORM_CLI_TEST_INPUTS: "[]"}}
+      not_json: {argv: [init, P, "--interactive"], env: {NO_COLOR: "1", DATAFORM_CLI_TEST_INPUTS: "not json"}}
+  expect:
+    output:
+      exit_code_each: 1
+      stderr_line_1_each_starts_with: "sqlanvil encountered an error: Failed to parse DATAFORM_CLI_TEST_INPUTS: "
+      stderr_line_1_each_count_of: {"Failed to parse DATAFORM_CLI_TEST_INPUTS": 1}
+    effects: ["P gains no new file or directory"]
+    errors: [TEST_INPUT_INVALID]
+    leaks: none
+T-088.1:
+  ac: AC-088.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env_without: [DATAFORM_CLI_TEST_INPUTS]
+    env: {NO_COLOR: "1"}
+    argv: [init, P, "--interactive"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line: 'init --interactive needs an interactive terminal (stdin is not a TTY). Use the non-interactive form instead: sqlanvil init [project-dir] --warehouse=... (see "sqlanvil help init").'
+    effects: ["P gains no new file or directory"]
+    errors: [INIT_INTERACTIVE_NO_TTY]
+    leaks: none
+T-089.1:
+  ac: AC-089.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"","Project directory? [D]":"","Default schema for models? [analytics]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"","Include the cross-warehouse BigQuery sample source (Google public ZIP data)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"n"}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["D/workflow_settings.yaml holds the lines `warehouse: supabase` and `defaultDataset: analytics`"]
+    errors: []
+    leaks: none
+T-089.2:
+  ac: AC-089.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"","Project directory? [D]":"","Default schema for models? [analytics]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"","Host? [aws-1-<region>.pooler.supabase.com]":"db.abc.supabase.co","Port? [5432]":"","Database? [postgres]":"","User? [postgres.<your-project-ref>]":"","Password? (leave empty to fill in later)":"","SSL mode? (disable/require) [require]":""}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: "Use the SESSION POOLER connection (Supabase Dashboard -> Connect -> Session pooler)"
+      stderr_contains: "Warning: that is the DIRECT Supabase host, which is IPv6-only"
+    effects: ["D/.df-credentials.json holds exactly the JSON text of {\"host\":\"db.abc.supabase.co\",\"port\":5432,\"database\":\"postgres\",\"user\":\"postgres.<your-project-ref>\",\"password\":\"\",\"sslMode\":\"require\",\"defaultSchema\":\"public\"} indented two spaces, followed by a newline"]
+    errors: []
+    leaks: none
+T-089.3:
+  ac: AC-089.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"maybe"}'
+    argv: [init, P, "--interactive"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line_count_of: {"Please answer one of: fresh, convert.": 20}
+      stderr_contains: "No valid answer provided for: Start a fresh project, or convert an existing Dataform project? (fresh/convert)"
+    effects: ["P gains no new file or directory"]
+    errors: [INTERACTIVE_NO_VALID_ANSWER]
+    leaks: none
+T-089.4:
+  ac: AC-089.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"postgres","Project directory? [D]":"","Default schema for models? [public]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"n"}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_last_lines: ["", "Next steps:", "  1. Edit .df-credentials.json (gitignored) with your warehouse credentials.", "  2. sqlanvil compile D", "  3. sqlanvil validate D  (checks every model against the warehouse without executing)"]
+    effects: []
+    errors: []
+    leaks: none
+T-089.5:
+  ac: AC-089.5
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"bigquery","Project directory? [D]":"","Google Cloud project ID (the default project models build in)?":"my-gcp-project","Default BigQuery location (e.g. US, us-central1; Enter to leave unset)?":"EU","Default schema for models? [sqlanvil]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","How should local runs authenticate to BigQuery? (adc = gcloud Application Default Credentials, like Dataform local runs; key = service-account key file; later) [adc]":"later"}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["D/.df-credentials.json holds exactly the text of {\"projectId\":\"my-gcp-project\",\"location\":\"EU\"} as JSON indented two spaces, followed by a newline"]
+    errors: []
+    leaks: none
+T-089.6:
+  ac: AC-089.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  known-failing: E-039
+  symptom: 'the port answer `5432x` is accepted and init exits 0'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dir: "P, a new empty directory; D = P/proj"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"fresh","Which warehouse? (supabase/postgres/bigquery/mysql) [supabase]":"postgres","Project directory? [D]":"","Default schema for models? [public]":"","Include the sample project (sources -> staging views -> outputs -> assertion)? [y]":"n","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"y","Host? [localhost]":"","Port? [5432]":"5432x","Database? [postgres]":"","User? [postgres]":"","Password? (leave empty to fill in later)":"","SSL mode? (disable/require) [disable]":""}'
+    argv: [init, D, "--interactive"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_line_count_of: {"Entered value must be an integer.": 20}
+      stderr_contains: "No valid answer provided for: Port?"
+    effects: []
+    errors: [INTERACTIVE_NO_VALID_ANSWER]
+    leaks: none
+T-090.1:
+  ac: AC-090.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dirs: &DFP "S, a Dataform project: S/workflow_settings.yaml with `defaultProject: my-gcp-project` and `defaultDataset: dataform`, and S/definitions/a.sqlx with `config { type: \"table\" }` and `SELECT 1 AS id`; O = a path under the case's temporary directory that does not exist"
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"convert","Path to the Dataform project to convert (read-only, never modified)?":"S","Directory for the converted sqlanvil project (created; must be empty)?":"O","Target warehouse? (bigquery = keep running on BigQuery, tooling swap only; supabase/postgres = move off BigQuery) [bigquery]":"","How should local runs authenticate to BigQuery? (adc = gcloud Application Default Credentials, like Dataform local runs; key = service-account key file; later) [adc]":"later","Where should test runs land before you touch production? (suffix = same project, `<dataset>_test` datasets; project = a separate GCP project; none = no test environment) [suffix]":"none"}'
+    argv: [init, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["Converting...", "Report: O/migration-report.md"]
+      stdout_has_line_starting: "Converted "
+    effects: ["the files under S are unchanged", "O/workflow_settings.yaml exists"]
+    errors: []
+    leaks: none
+T-090.2:
+  ac: AC-090.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dirs: *DFP
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: "as in T-090.1"
+    argv: [init, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_last_lines: ["Next steps:", "  1. sqlanvil compile O", "  2. sqlanvil validate O  (read-only dry-run of every model; all-PASS = swap complete)", "  3. sqlanvil run O"]
+    effects: []
+    errors: []
+    leaks: none
+T-090.3:
+  ac: AC-090.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dirs: *DFP
+    env:
+      NO_COLOR: "1"
+      DATAFORM_CLI_TEST_INPUTS: '{"Start a fresh project, or convert an existing Dataform project? (fresh/convert) [fresh]":"convert","Path to the Dataform project to convert (read-only, never modified)?":"S","Directory for the converted sqlanvil project (created; must be empty)?":"O","Target warehouse? (bigquery = keep running on BigQuery, tooling swap only; supabase/postgres = move off BigQuery) [bigquery]":"postgres","Configure warehouse credentials now (written to the gitignored .df-credentials.json)? [y]":"n"}'
+    argv: [init, "--interactive"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_last_lines: ["Next steps:", "  1. sqlanvil compile O", "  2. Review O/migration-report.md — BigQuery source connections need columnTypes (the introspect commands are in the report).", "  3. sqlanvil validate O  (PASS/FAILURE/BLOCKED per model = the migration to-do list)"]
+    effects: []
+    errors: []
+    leaks: none
+T-091.1:
+  ac: AC-091.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    same_as: T-089.5
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Skipped. Before `sqlanvil validate` / `run`: `gcloud auth application-default login`, or add a service-account key as the `credentials` field of .df-credentials.json."
+    effects: []
+    errors: []
+    leaks: none
+T-091.2:
+  ac: AC-091.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    same_as: "T-089.5, with the authentication answer `adc` and the added key \"No Application Default Credentials found. Run `gcloud auth application-default login` now? [y]\": \"n\""
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Run `gcloud auth application-default login` before `sqlanvil validate` / `run` — no other credential setup is needed."
+    effects: ["gcloud is not run (a stub gcloud first on PATH records no call)"]
+    errors: []
+    leaks: none
+T-091.3:
+  ac: AC-091.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    same_as: "T-089.5, with the authentication answer `key` and the added key \"Path to the service-account key JSON file?\": \"K\""
+    files: {"K": '{"type":"service_account","client_email":"sa@example.com","private_key":"pk-091-3-synthetic"}'}
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Runs authenticate as sa@example.com (key embedded in the gitignored .df-credentials.json)."
+    effects: ["D/.df-credentials.json parses to {projectId: my-gcp-project, location: EU, credentials: <K's text>}", "D/.gitignore holds a line containing `.df-credentials`"]
+    errors: []
+    leaks: none
+T-091.4:
+  ac: AC-091.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/interactive_init.runInteractiveInit
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    same_as: "T-090.1, with the test-environment answer `suffix` and the added key \"Dataset suffix for the test environment? [test]\": \"\""
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Test runs write to `<dataset>_test` datasets (sqlanvil run . --environment test)."
+      stdout_contains: ["  3. sqlanvil run O --environment test  (first real run — production untouched)", "  4. sqlanvil run O  (once the test run is verified)"]
+    effects: ["O/workflow_settings.yaml has environments.test.schemaSuffix equal to test"]
+    errors: []
+    leaks: none
+T-092.1:
+  ac: AC-092.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/credentials.getBigQueryCredentials
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    terminal: "the CLI runs under a pseudo-terminal (testing.md Harness, Lifecycle)"
+    prompts:
+      note: "a menu prompt takes one key, with no Enter; a text prompt is its line, then a line starting `> `, and takes text and Enter"
+      location: "Enter the location of your datasets [1...4]: "
+      region: "Enter the location's region name (e.g. 'asia-south1'):"
+      credentials_kind: "Do you wish to use Application Default Credentials or JSON Key [1/2]: "
+      project: "Enter your billing project ID:"
+      key_file: "Enter the path to your Google Cloud private key file:"
+      impersonate: "Enter a service account to impersonate (optional, press Enter to skip):"
+    keys_typed: ["1 (US)", "1 (ADC)", "p1 then Enter", "Enter"]
+    env: {NO_COLOR: "1"}
+    argv: [init-creds, P, "--no-test-connection"]
+  expect:
+    output:
+      exit_code: 0
+      terminal_output_holds_in_this_order: ["Enter the location of your datasets [1...4]: ", "Do you wish to use Application Default Credentials or JSON Key [1/2]: ", "Enter your billing project ID:", "Enter a service account to impersonate (optional, press Enter to skip):"]
+    effects: []
+    errors: []
+    leaks: none
+T-092.2:
+  ac: AC-092.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_creds_command.initCredsCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    terminal: "a pseudo-terminal, with the prompts of T-092.1"
+    runs:
+      adc: {keys_typed: ["1", "1", "p1 then Enter", "sa@example.com then Enter"]}
+      key: {keys_typed: ["4 (auto)", "2 (JSON Key)", "K then Enter", "Enter"], files: {"K": '{"type":"service_account","project_id":"kp1","client_email":"key@example.com","private_key":"pk-092-2-synthetic"}'}}
+    env: {NO_COLOR: "1"}
+    argv: [init-creds, P, "--no-test-connection"]
+  expect:
+    output:
+      exit_code_each: 0
+      output_contains_each: ["Credentials test query was not run.", "Credentials file successfully written:", "  P/.df-credentials.json", "To change connection settings, edit this file directly."]
+    effects: ["after adc, P/.df-credentials.json holds exactly the text of {\"projectId\":\"p1\",\"location\":\"US\",\"impersonateServiceAccount\":\"sa@example.com\"} as JSON indented four spaces plus a newline", "after key, P/.df-credentials.json parses to {projectId: kp1, credentials: <K's text>} with no location key"]
+    errors: []
+    leaks: "the private_key of K does not appear in the terminal output"
+T-092.3:
+  ac: AC-092.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/credentials.getBigQueryCredentials
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    terminal: "a pseudo-terminal, with the prompts of T-092.1"
+    keys_typed: ["3 (other)", "Enter (empty region)", "1", "p1 then Enter", "Enter"]
+    env: {NO_COLOR: "1"}
+    argv: [init-creds, P, "--no-test-connection"]
+  expect:
+    output:
+      exit_code: 0
+      stderr_or_terminal_contains: "Note: no region name given; leaving the location unset (auto)."
+    effects: ["P/.df-credentials.json parses to {projectId: p1} with no location key"]
+    errors: []
+    leaks: none
+T-092.4:
+  ac: AC-092.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/credentials.getBigQueryCredentials
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    terminal: "a pseudo-terminal, with the prompts of T-092.1"
+    keys_typed: ["1", "2", "P/missing-key.json then Enter"]
+    argv: [init-creds, P, "--no-test-connection"]
+  expect:
+    output:
+      exit_code: 1
+      terminal_output_contains: 'Google Cloud private key file "P/missing-key.json" does not exist!'
+    effects: ["P/.df-credentials.json does not exist"]
+    errors: [INIT_CREDS_KEY_NOT_FOUND]
+    leaks: none
+T-092.5:
+  ac: AC-092.5
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/init_creds_command.initCredsCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    terminal: "a pseudo-terminal, with the prompts of T-092.1"
+    runs:
+      ok: {keys_typed: ["1", "2", "<path of the key held in test_credentials/bigquery.json, written to T/key.json> then Enter", "Enter"]}
+      bad: {fresh_project: true, keys_typed: ["1", "1", "no-such-project-092 then Enter", "Enter"], env: {GOOGLE_APPLICATION_CREDENTIALS: "T/key.json"}}
+    argv: [init-creds, P]
+  expect:
+    output:
+      ok_exit_code: 0
+      ok_output_contains: ["Running connection test...", "Credentials test query completed successfully."]
+      bad_exit_code: 1
+      bad_output_contains: "Credentials test query failed: "
+    effects: ["after ok, P/.df-credentials.json exists", "after bad, P/.df-credentials.json does not exist"]
+    errors: [INIT_CREDS_TEST_FAILED]
+    leaks: "the private_key of the test key does not appear in the terminal output"
+T-093.1:
+  ac: AC-093.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/install_command.installCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, holding workflow_settings.yaml with `warehouse: postgres` and `defaultDataset: analytics` and package.json `{\"dependencies\":{}}`"
+    env: {NO_COLOR: "1"}
+    argv: [install, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Installing NPM dependencies...", "", "Project dependencies successfully installed."]
+    effects: []
+    errors: []
+    leaks: none
+T-093.2:
+  ac: AC-093.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/install_command.installCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, holding workflow_settings.yaml with `warehouse: postgres`, `defaultDataset: analytics` and `sqlanvilCoreVersion: <SQLANVIL_VERSION>`"
+    env: {NO_COLOR: "1"}
+    argv: [install, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_lines: ["Installing NPM dependencies...", ""]
+      stderr_contains: "No installation is needed when using workflow_settings.yaml, as packages are installed at runtime."
+    effects: ["P/node_modules does not exist"]
+    errors: [INSTALL_NOT_NEEDED]
+    leaks: none
+T-094.1:
+  ac: AC-094.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PFMT "P, as in T-046.1, plus definitions/unformatted.sqlx holding the lines ``, `config {   type:  \"table\"   }`, `SELECT  1  as   test`, includes/u.js holding `var   x =  1` and other/out.sqlx holding the same text as unformatted.sqlx"
+    runs:
+      all: {argv: [format, P]}
+      sqlx_only: {argv: [format, P, "--ignore-js-files"], fresh_project: true}
+  expect:
+    output:
+      exit_code_each: 0
+    effects: ["after all, definitions/unformatted.sqlx and includes/u.js have changed and other/out.sqlx is unchanged", "after sqlx_only, definitions/unformatted.sqlx has changed and includes/u.js and other/out.sqlx are unchanged"]
+    errors: []
+    leaks: none
+T-094.2:
+  ac: AC-094.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PFMT
+    argv: [format, P, "--actions", "other/*.sqlx"]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["other/out.sqlx has changed", "definitions/unformatted.sqlx and includes/u.js are unchanged"]
+    errors: []
+    leaks: none
+T-094.3:
+  ac: AC-094.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printFormatFilesResult
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PFMT
+    env: {NO_COLOR: "1"}
+    argv: [format, P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_lines: ["Successfully formatted:", "  definitions/unformatted.sqlx", "  includes/u.js"]
+    effects: []
+    errors: []
+    leaks: none
+T-094.4:
+  ac: AC-094.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printFormatFilesResult
+  known-failing: E-037
+  symptom: 'the line `  definitions/dangling.sqlx: ENOENT…` is on stdout, not on stderr'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-046.1, plus definitions/dangling.sqlx, a symbolic link to P/../missing-target.sqlx, which does not exist"
+    env: {NO_COLOR: "1"}
+    argv: [format, P]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: ["Errors encountered during formatting:", "1 file(s) failed to format."]
+      stderr_has_line_starting: "  definitions/dangling.sqlx: ENOENT"
+    effects: ["P/../missing-target.sqlx does not exist"]
+    errors: [FORMAT_FAILED]
+    leaks: none
+T-095.1:
+  ac: AC-095.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PFMT
+    env: {NO_COLOR: "1"}
+    argv: [format, P, "--check"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: ["Files that need formatting:", "  definitions/unformatted.sqlx", "file(s) would be reformatted. Run the format command without --check to update."]
+    effects: ["the files under P are unchanged"]
+    errors: [FORMAT_CHECK_FAILED]
+    leaks: none
+T-095.2:
+  ac: AC-095.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-046.1, plus definitions/formatted.sqlx holding exactly the lines `config {`, `  type: \"table\"`, `}`, ``, `SELECT`, `  1 AS test`, each ended by `\\r\\n`"
+    env: {NO_COLOR: "1"}
+    argv: [format, P, "--check"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: "All files are formatted correctly!"
+    effects: ["the files under P are unchanged"]
+    errors: []
+    leaks: none
+T-095.3:
+  ac: AC-095.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/console.printFormatFilesResult
+  known-failing: E-042
+  symptom: 'stdout lists the unchanged file under `Successfully formatted:`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-095.2"
+    env: {NO_COLOR: "1"}
+    argv: [format, P, "--check"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line_also: ["Already formatted:", "  definitions/formatted.sqlx"]
+      stdout_contains_no: "Successfully formatted:"
+    effects: ["the files under P are unchanged"]
+    errors: []
+    leaks: none
+T-096.1:
+  ac: AC-096.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  known-failing: E-037
+  symptom: 'the `Refusing to format file outside project directory` line is on stdout, not on stderr'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-046.1, plus definitions/linked.sqlx, a symbolic link to Q/external.sqlx, Q being a second new directory, holding `config {   type:  \"table\" }` and `select   1`"
+    env: {NO_COLOR: "1"}
+    runs:
+      write: {argv: [format, P]}
+      check: {argv: [format, P, "--check"]}
+  expect:
+    output:
+      exit_code_each: 1
+      stderr_each_contains: 'Refusing to format file outside project directory: "definitions/linked.sqlx"'
+    effects: ["Q/external.sqlx is unchanged byte for byte"]
+    errors: [FORMAT_OUTSIDE_PROJECT, FORMAT_FAILED]
+    leaks: none
+T-096.2:
+  ac: AC-096.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/format_command.formatCommand
+  known-failing: E-037
+  symptom: 'the `Refusing to format file outside project directory` line is on stdout, not on stderr'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-046.1; Q, a new directory beside P holding q.js with `var   y =  2`"
+    env: {NO_COLOR: "1"}
+    argv: [format, P, "--actions", "../<name of Q>/q.js"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "Refusing to format file outside project directory"
+    effects: ["Q/q.js is unchanged byte for byte"]
+    errors: [FORMAT_OUTSIDE_PROJECT]
+    leaks: none
+T-097.1:
+  ac: AC-097.1
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/introspect_command.introspectCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-071.1, with these lines added to its files, and a table sa_prd_cli_src.people(id integer, name text) created in the fixture's database"
+    settings_added: "`connections:` holding `src:` with `platform: postgres`, `host`, `port` and `database` of the warehouse fixture"
+    credentials_added: "the top-level key `connections`, holding `{\"src\": {\"user\": <user>, \"password\": <password>}}` of the warehouse fixture"
+    argv: [introspect, src, "sa_prd_cli_src.people", P]
+  expect:
+    output:
+      exit_code: 0
+      stdout_contains: ["people", "columnTypes"]
+    effects: ["P gains no new file"]
+    errors: []
+    leaks: none
+T-097.2:
+  ac: AC-097.2
+  level: warehouse
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/introspect_command.introspectCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-097.1"
+    cwd: "Q, a new directory"
+    env: {NO_COLOR: "1"}
+    argv: [introspect, src, "sa_prd_cli_src.people", P, "--output", "people.sqlx"]
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "Wrote declaration to people.sqlx"
+    effects: ["Q/people.sqlx exists and holds what T-097.1 printed, less the one newline that printing adds at the end (stdout is exactly the file's text followed by one newline)", "P/people.sqlx does not exist"]
+    errors: []
+    leaks: none
+T-098.1:
+  ac: AC-098.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/migrate_dataform_command.migrateDataformCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dirs: *DFP
+    env: {NO_COLOR: "1"}
+    argv: [migrate-dataform, S, O, "--target-warehouse", bigquery]
+  expect:
+    output:
+      exit_code: 0
+      stdout_has_line_starting: "Converted "
+      stdout_last_lines: ["Report: O/migration-report.md", "Next: sqlanvil compile O"]
+    effects: ["the files under S are unchanged", "O/migration-report.md exists"]
+    errors: []
+    leaks: none
+T-098.2:
+  ac: AC-098.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/migrate_dataform_command.migrateDataformCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    dirs: *DFP
+    argv: [migrate-dataform, S, O, "--target-warehouse", mysql]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: 'Given: "mysql"'
+    effects: ["O does not exist"]
+    errors: []
+    leaks: none
+T-099.1:
+  ac: AC-099.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/migrate_fix_command.migrateFixCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PF
+    env: {NO_COLOR: "1"}
+    runs:
+      dry: {argv: [migrate-fix, P, "--dry-run"]}
+      write: {argv: [migrate-fix, P]}
+  expect:
+    output:
+      exit_code_each: 0
+      dry_stdout_line: "would rewrite 0 star-except site(s) and 0 GROUP BY ALL clause(s) across 0 file(s)."
+      write_stdout_line: "rewrote 0 star-except site(s) and 0 GROUP BY ALL clause(s) across 0 file(s)."
+    effects: ["the files under P are unchanged"]
+    errors: []
+    leaks: none
+T-099.2:
+  ac: AC-099.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/commands/migrate_fix_command.migrateFixCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as in T-046.1, plus definitions/m.sqlx holding `config { type: \"table\" }` and `SELECT * EXCEPT (id) FROM ${ref(\"no_such_declaration\")}`"
+    env: {NO_COLOR: "1"}
+    argv: [migrate-fix, P, "--dry-run"]
+  expect:
+    output:
+      exit_code: 1
+      stderr_has_line_matching: ["^\\d+ site\\(s\\) need a look:$", "^  definitions/m\\.sqlx:\\d+ — .+"]
+    effects: ["the files under P are unchanged"]
+    errors: [MIGRATE_FIX_UNRESOLVED]
+    leaks: none
+T-100.1:
+  ac: AC-100.1
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/update_readme
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    binary: "//cli:update_readme, the runfile cli/update_readme_/update_readme, run from the runfiles root"
+    env_without: [BUILD_WORKSPACE_DIRECTORY]
+  expect:
+    output:
+      exit_code: 1
+      stderr_contains: "This script must be run with: bazel run //cli:update_readme"
+    effects: []
+    errors: [README_NOT_BAZEL_RUN]
+    leaks: none
+T-100.2:
+  ac: AC-100.2
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/update_readme
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    binary: "as in T-100.1"
+    tree: "T/w/cli/README.md, a copy of the workspace root's cli/README.md with the line after `<!-- BEGIN GENERATED: options run -->` replaced by `stale`"
+    env: {BUILD_WORKSPACE_DIRECTORY: "T/w", NO_COLOR: "1"}
+    runs:
+      first: {}
+      second: {shares_state_with: first}
+  expect:
+    output:
+      exit_code_each: 0
+      first_stdout_line: "Updated T/w/cli/README.md: options run"
+      second_stdout_line: "T/w/cli/README.md is already up to date."
+    effects: ["after first, T/w/cli/README.md equals the workspace root's cli/README.md byte for byte"]
+    errors: []
+    leaks: none
+T-100.3:
+  ac: AC-100.3
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/readme_generator.replaceMirrorBody
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    binary: "as in T-100.1"
+    runs:
+      mirror: {tree: "T/w/cli/README.md, a copy of the workspace root's; T/sqlanvil-com/src/content/docs/docs/reference/cli.md holding the lines `---`, `title: CLI`, `---`, `<!-- mirror header -->` and `old body`", env: {BUILD_WORKSPACE_DIRECTORY: "T/w"}}
+      none: {tree: "T2/w/cli/README.md, a copy of the workspace root's, and no T2/sqlanvil-com", env: {BUILD_WORKSPACE_DIRECTORY: "T2/w"}}
+  expect:
+    output:
+      exit_code_each: 0
+      none_stderr_contains: "T2/sqlanvil-com/src/content/docs/docs/reference/cli.md not found; the sqlanvil.com mirror of cli/README.md was not updated. Copy the README body into sqlanvil-com src/content/docs/docs/reference/cli.md by hand."
+    effects: ["after mirror, the mirror's lines are `---`, `title: CLI`, `---`, `<!-- mirror header -->` followed by every line of cli/README.md after the line that closes its first HTML comment"]
+    errors: [README_MIRROR_MISSING]
+    leaks: none
+T-100.4:
+  ac: AC-100.4
+  level: integration
+  refs: ["testing.md#Harness"]
+  target: code:sa/cli/update_readme
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    binary: "as in T-100.1"
+    tree: "T/w/cli/README.md, an unchanged copy of the workspace root's cli/README.md"
+    env: {BUILD_WORKSPACE_DIRECTORY: "T/w", NO_COLOR: "1"}
+  expect:
+    output:
+      exit_code: 0
+      stdout_line: "T/w/cli/README.md is already up to date."
+    effects: ["T/w/cli/README.md is unchanged byte for byte"]
+    errors: []
+    leaks: none

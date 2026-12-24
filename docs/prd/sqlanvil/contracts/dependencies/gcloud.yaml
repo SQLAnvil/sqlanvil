@@ -1,0 +1,6 @@
+sends: "gcloud auth application-default print-access-token (ADC detection, 15 s timeout, output ignored); gcloud auth application-default login (stdio inherited)"
+expects: "exit 0 when Application Default Credentials exist"
+auth: {secret: "the user's own gcloud ADC; never read or stored by sqlanvil"}
+limits: "detection is skipped (taken as absent) when DATAFORM_CLI_TEST_INPUTS is set"
+mock: "DATAFORM_CLI_TEST_INPUTS set, so gcloud is never run; or a stub gcloud first on PATH"
+failures: {timeout: ADC_NOT_FOUND, 4xx: ADC_NOT_FOUND, 5xx: ADC_NOT_FOUND, outage: ADC_NOT_FOUND}

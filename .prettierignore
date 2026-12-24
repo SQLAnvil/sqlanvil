@@ -18,3 +18,4 @@ tests/integration/postgres_options_project/
 
 # Characterization suites written by prd-tester from the PRD (docs/prd/sqlanvil, section 5; E-010)
 tests/prd/
+tests/warehouse/
