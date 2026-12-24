@@ -45,6 +45,10 @@ message RunConfig {
 message ExecutionTask {
   string type = 1;
   string statement = 2;
+
+  // Consecutive tasks of an action with this set run in one transaction: if one of them fails or
+  // is cancelled, none of them takes effect. Only the Postgres and Supabase generators set it.
+  bool in_transaction = 3;
 }
 
 // Carried on an ExecutionAction of type "export" so the runner-side DuckDB

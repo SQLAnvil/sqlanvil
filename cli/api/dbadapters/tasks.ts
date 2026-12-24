@@ -49,6 +49,12 @@ export class Task {
     return this;
   }
 
+  /** Runs the task in one transaction with the tasks next to it that are marked too. */
+  public inTransaction() {
+    this.proto.inTransaction = true;
+    return this;
+  }
+
   public getStatement() {
     return this.proto.statement;
   }

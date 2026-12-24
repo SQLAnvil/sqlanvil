@@ -528,14 +528,14 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     query: "select 1 as id, 'a' as field1",
   };
 
-  test("generates drop and create table", () => {
+  test("builds a table under a temporary name and swaps it in", () => {
     const tasks = executionSql.publishTasks(baseTable, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
-    expect(statements).to.have.lengthOf(2);
-    expect(statements[0]).to.equal('drop table if exists "my_db"."public"."my_table" cascade');
-    expect(statements[1]).to.equal(
-      'create table "my_db"."public"."my_table" as select 1 as id, \'a\' as field1',
-    );
+    expect(statements).to.eql([
+      'create table "my_db"."public"."my_table__sa_new" as select 1 as id, \'a\' as field1',
+      'drop table if exists "my_db"."public"."my_table" cascade',
+      'alter table "my_db"."public"."my_table__sa_new" rename to "my_table"',
+    ]);
   });
 
   test("generates drop and create view", () => {
@@ -603,8 +603,8 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     };
     const tasks = executionSql.publishTasks(table, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
-    expect(statements[1]).to.equal(
-      'create unlogged table "my_db"."public"."my_table" with (fillfactor=70) tablespace "fast_ssd" as select 1 as id, \'a\' as field1',
+    expect(statements[0]).to.equal(
+      'create unlogged table "my_db"."public"."my_table__sa_new" with (fillfactor=70) tablespace "fast_ssd" as select 1 as id, \'a\' as field1',
     );
   });
 
@@ -631,13 +631,17 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     };
     const tasks = executionSql.publishTasks(table, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
-    expect(statements).to.have.lengthOf(4);
+    expect(statements).to.have.lengthOf(7);
+    expect(statements[1]).to.equal(
+      'create index "ix_my_table_id__sa_new" on "my_db"."public"."my_table__sa_new" using btree ("id")',
+    );
     expect(statements[2]).to.equal(
-      'create index "ix_my_table_id" on "my_db"."public"."my_table" using btree ("id")',
+      'create unique index "ix_my_table_field1__sa_new" on "my_db"."public"."my_table__sa_new" using gin ("field1") include ("id") where (field1 is not null)',
     );
-    expect(statements[3]).to.equal(
-      'create unique index "ix_my_table_field1" on "my_db"."public"."my_table" using gin ("field1") include ("id") where (field1 is not null)',
-    );
+    expect(statements.slice(5)).to.eql([
+      'alter index "my_db"."public"."ix_my_table_id__sa_new" rename to "ix_my_table_id"',
+      'alter index "my_db"."public"."ix_my_table_field1__sa_new" rename to "ix_my_table_field1"',
+    ]);
   });
 
   test("create index without a name derives one (no zero-length identifier)", () => {
@@ -652,15 +656,17 @@ suite("ExecutionSql with Postgres/Supabase", () => {
       .build()
       .map((t) => t.statement);
     // Names are derived as <table>_<cols>_idx (or _key for unique) -- never "".
-    expect(statements).to.not.include.members([
-      'create index "" on "my_db"."public"."my_table" using btree ("id")',
-    ]);
+    expect(statements.join("\n")).to.not.include('""');
+    expect(statements[1]).to.equal(
+      'create index "my_table_id_idx__sa_new" on "my_db"."public"."my_table__sa_new" using btree ("id")',
+    );
     expect(statements[2]).to.equal(
-      'create index "my_table_id_idx" on "my_db"."public"."my_table" using btree ("id")',
+      'create unique index "my_table_field1_id_key__sa_new" on "my_db"."public"."my_table__sa_new" using btree ("field1", "id")',
     );
-    expect(statements[3]).to.equal(
-      'create unique index "my_table_field1_id_key" on "my_db"."public"."my_table" using btree ("field1", "id")',
-    );
+    expect(statements.slice(5)).to.eql([
+      'alter index "my_db"."public"."my_table_id_idx__sa_new" rename to "my_table_id_idx"',
+      'alter index "my_db"."public"."my_table_field1_id_key__sa_new" rename to "my_table_field1_id_key"',
+    ]);
   });
 
   test("incremental fresh-create emits postgres indexes", () => {
@@ -678,7 +684,7 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     const tasks = executionSql.publishTasks(incTable, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
     expect(statements).to.include(
-      'create index "ix_inc" on "my_db"."public"."my_table" using brin ("id")',
+      'create index "ix_inc__sa_new" on "my_db"."public"."my_table__sa_new" using brin ("id")',
     );
   });
 
@@ -691,13 +697,11 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     };
     const tasks = executionSql.publishTasks(mvTable, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
-    expect(statements).to.have.lengthOf(2);
-    expect(statements[0]).to.equal(
+    expect(statements).to.eql([
+      'create materialized view "my_db"."public"."my_table__sa_new" as select 1 as id, \'a\' as field1',
       'drop materialized view if exists "my_db"."public"."my_table" cascade',
-    );
-    expect(statements[1]).to.equal(
-      'create materialized view "my_db"."public"."my_table" as select 1 as id, \'a\' as field1',
-    );
+      'alter materialized view "my_db"."public"."my_table__sa_new" rename to "my_table"',
+    ]);
   });
 
   test("create index applies a per-column operator class", () => {
@@ -716,8 +720,8 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     };
     const tasks = executionSql.publishTasks(table, { fullRefresh: false });
     const statements = tasks.build().map((t) => t.statement);
-    expect(statements[2]).to.equal(
-      'create index "ix_doc_trgm" on "my_db"."public"."my_table" using gin ("field1" gin_trgm_ops)',
+    expect(statements[1]).to.equal(
+      'create index "ix_doc_trgm__sa_new" on "my_db"."public"."my_table__sa_new" using gin ("field1" gin_trgm_ops)',
     );
   });
 
@@ -738,12 +742,15 @@ suite("ExecutionSql with Postgres/Supabase", () => {
     expect(statements).to.eql([
       'drop table if exists "my_db"."public"."my_table__sa_stage" cascade',
       'create unlogged table "my_db"."public"."my_table__sa_stage" as select 1 as id, \'a\' as field1 with no data',
-      'drop table if exists "my_db"."public"."my_table" cascade',
-      'create table "my_db"."public"."my_table" (like "my_db"."public"."my_table__sa_stage" including defaults) partition by range ("id")',
-      'create table "my_db"."public"."my_table__p0" partition of "my_db"."public"."my_table" for values FROM (0) TO (100)',
-      'create table "my_db"."public"."my_table__default" partition of "my_db"."public"."my_table" default',
-      'insert into "my_db"."public"."my_table" select * from (select 1 as id, \'a\' as field1) as q',
+      'create table "my_db"."public"."my_table__sa_new" (like "my_db"."public"."my_table__sa_stage" including defaults) partition by range ("id")',
+      'create table "my_db"."public"."my_table__p0__sa_new" partition of "my_db"."public"."my_table__sa_new" for values FROM (0) TO (100)',
+      'create table "my_db"."public"."my_table__default__sa_new" partition of "my_db"."public"."my_table__sa_new" default',
+      'insert into "my_db"."public"."my_table__sa_new" select * from (select 1 as id, \'a\' as field1) as q',
       'drop table if exists "my_db"."public"."my_table__sa_stage" cascade',
+      'drop table if exists "my_db"."public"."my_table" cascade',
+      'alter table "my_db"."public"."my_table__sa_new" rename to "my_table"',
+      'alter table "my_db"."public"."my_table__p0__sa_new" rename to "my_table__p0"',
+      'alter table "my_db"."public"."my_table__default__sa_new" rename to "my_table__default"',
     ]);
   });
 
@@ -764,7 +771,7 @@ suite("ExecutionSql with Postgres/Supabase", () => {
       .build()
       .map((t) => t.statement);
     expect(statements).to.include(
-      'create table "my_db"."public"."my_table" (like "my_db"."public"."my_table__sa_stage" including defaults) partition by range ("id") tablespace "fast_ssd"',
+      'create table "my_db"."public"."my_table__sa_new" (like "my_db"."public"."my_table__sa_stage" including defaults) partition by range ("id") tablespace "fast_ssd"',
     );
   });
 
@@ -794,10 +801,10 @@ suite("ExecutionSql with Postgres/Supabase", () => {
       .build()
       .map((t) => t.statement);
     expect(statements).to.include(
-      'create table "my_db"."public"."my_table__p0" partition of "my_db"."public"."my_table" for values FROM (0) TO (100) partition by list ("field1")',
+      'create table "my_db"."public"."my_table__p0__sa_new" partition of "my_db"."public"."my_table__sa_new" for values FROM (0) TO (100) partition by list ("field1")',
     );
     expect(statements).to.include(
-      'create table "my_db"."public"."my_table__p0__us" partition of "my_db"."public"."my_table__p0" for values IN (\'a\')',
+      'create table "my_db"."public"."my_table__p0__us__sa_new" partition of "my_db"."public"."my_table__p0__sa_new" for values IN (\'a\')',
     );
   });
 
@@ -813,8 +820,8 @@ suite("ExecutionSql with Postgres/Supabase", () => {
       .publishTasks(mvTable, { fullRefresh: false })
       .build()
       .map((t) => t.statement);
-    expect(statements[1]).to.equal(
-      'create materialized view "my_db"."public"."my_table" as select 1 as id, \'a\' as field1 with no data',
+    expect(statements[0]).to.equal(
+      'create materialized view "my_db"."public"."my_table__sa_new" as select 1 as id, \'a\' as field1 with no data',
     );
   });
 
@@ -905,6 +912,8 @@ suite("ExecutionSql with the Supabase table block", () => {
     "2.0.0",
   );
   const target = '"my_db"."public"."documents"';
+  const temporary = '"my_db"."public"."documents__sa_new"';
+  const extension = "create extension if not exists vector cascade";
   const IndexType = sqlanvil.SupabaseOptions.VectorConfig.IndexType;
 
   const baseTable: sqlanvil.ITable = {
@@ -923,8 +932,6 @@ suite("ExecutionSql with the Supabase table block", () => {
   const supabaseStatements = [
     `alter table ${target} owner to "service_role"`,
     `alter table ${target} enable row level security`,
-    "create extension if not exists vector cascade",
-    `create index "documents_embedding_idx" on ${target} using hnsw ("embedding" vector_cosine_ops) with (m = 16)`,
     `alter table ${target} replica identity full`,
     `alter publication supabase_realtime add table ${target}`,
   ];
@@ -935,8 +942,12 @@ suite("ExecutionSql with the Supabase table block", () => {
       .build()
       .map((t) => t.statement);
     expect(statements).deep.equals([
+      extension,
+      `create table ${temporary} as select 1 as id`,
+      `create index "documents_embedding_idx__sa_new" on ${temporary} using hnsw ("embedding" vector_cosine_ops) with (m = 16)`,
       `drop table if exists ${target} cascade`,
-      `create table ${target} as select 1 as id`,
+      `alter table ${temporary} rename to "documents"`,
+      'alter index "my_db"."public"."documents_embedding_idx__sa_new" rename to "documents_embedding_idx"',
       ...supabaseStatements,
       "user post op",
     ]);
@@ -962,10 +973,10 @@ suite("ExecutionSql with the Supabase table block", () => {
       )
       .build()
       .map((t) => t.statement);
-    expect(statements.slice(2)).deep.equals([
-      "create extension if not exists vector cascade",
-      `create index "documents_embedding_idx" on ${target} using ivfflat ("embedding" vector_l2_ops) with (lists = 100)`,
-    ]);
+    expect(statements[0]).equals(extension);
+    expect(statements[2]).equals(
+      `create index "documents_embedding_idx__sa_new" on ${temporary} using ivfflat ("embedding" vector_l2_ops) with (lists = 100)`,
+    );
   });
 
   test("incremental: applies the block on create, not on append", () => {
@@ -994,7 +1005,9 @@ suite("ExecutionSql with the Supabase table block", () => {
       )
       .build()
       .map((t) => t.statement);
-    supabaseStatements.forEach((statement) => expect(appended).not.to.include(statement));
+    [extension, ...supabaseStatements].forEach((statement) =>
+      expect(appended).not.to.include(statement),
+    );
   });
 
   test("nested supabase.postgres options apply when postgres is not set", () => {
@@ -1010,9 +1023,11 @@ suite("ExecutionSql with the Supabase table block", () => {
       .build()
       .map((t) => t.statement);
     expect(statements).deep.equals([
+      `create unlogged table ${temporary} as select 1 as id`,
+      `create index "ix_id__sa_new" on ${temporary} using btree ("id")`,
       `drop table if exists ${target} cascade`,
-      `create unlogged table ${target} as select 1 as id`,
-      `create index "ix_id" on ${target} using btree ("id")`,
+      `alter table ${temporary} rename to "documents"`,
+      'alter index "my_db"."public"."ix_id__sa_new" rename to "ix_id"',
     ]);
   });
 
@@ -1022,8 +1037,9 @@ suite("ExecutionSql with the Supabase table block", () => {
       .build()
       .map((t) => t.statement);
     expect(statements).deep.equals([
+      `create table ${temporary} as select 1 as id`,
       `drop table if exists ${target} cascade`,
-      `create table ${target} as select 1 as id`,
+      `alter table ${temporary} rename to "documents"`,
     ]);
   });
 });
@@ -1765,8 +1781,9 @@ suite("ExecutionSql table types (Postgres/Supabase)", () => {
         sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW,
       ]) {
         expect(append(type)).to.deep.equal([
+          'create table "db"."sch"."my_model__sa_new" as select 1 as id',
           `drop table if exists ${resolved} cascade`,
-          `create table ${resolved} as select 1 as id`,
+          'alter table "db"."sch"."my_model__sa_new" rename to "my_model"',
         ]);
       }
     });

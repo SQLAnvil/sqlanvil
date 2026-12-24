@@ -1,11 +1,51 @@
+import { createHash } from "crypto";
 import * as semver from "semver";
 
 import { IExecutionSql } from "sa/cli/api/dbadapters/execution_sql";
 import { concatenateQueries, Task, Tasks } from "sa/cli/api/dbadapters/tasks";
 import { ErrorWithCause } from "sa/common/errors/errors";
-import { CompilationSql } from "sa/core/compilation_sql";
+import { CompilationSql, quotePostgresIdentifier } from "sa/core/compilation_sql";
 import { tableTypeEnumToString } from "sa/core/utils";
 import { sqlanvil } from "sa/protos/ts";
+
+// Postgres cuts a longer identifier to this many bytes, with only a notice.
+const MAX_IDENTIFIER_BYTES = 63;
+
+/** Returns `name`, or a prefix of it and a hash of all of it if Postgres would cut it. */
+function fitIdentifier(name: string): string {
+  if (Buffer.byteLength(name) <= MAX_IDENTIFIER_BYTES) {
+    return name;
+  }
+  const hash = `_${createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
+  let prefix = "";
+  for (const char of name) {
+    if (Buffer.byteLength(prefix + char + hash) > MAX_IDENTIFIER_BYTES) {
+      break;
+    }
+    prefix += char;
+  }
+  return prefix + hash;
+}
+
+/** The name a relation or an index has until its build is swapped in under `finalName`. */
+function temporaryName(finalName: string): string {
+  return fitIdentifier(`${finalName}__sa_new`);
+}
+
+/** An index of a table that is being built. */
+export interface INamedIndex {
+  /** The index's final name. */
+  name: string;
+  /** The create statement, for a quoted index name and a resolved table. */
+  createSql: (indexName: string, target: string) => string;
+}
+
+/** The statements that create and fill a relation under its temporary name. */
+interface IRelationBuild {
+  statements: string[];
+  /** The final names of the relation's partitions, in the order they are created. */
+  partitionNames: string[];
+}
 
 export class PostgresExecutionSql implements IExecutionSql {
   private readonly CompilationSql: CompilationSql;
@@ -151,21 +191,10 @@ export class PostgresExecutionSql implements IExecutionSql {
     if (table.enumType === sqlanvil.TableType.INCREMENTAL) {
       if (!this.shouldWriteIncrementally(table, runConfig, tableMetadata)) {
         // Full Refresh / Table doesn't exist yet: Create table fresh
-        tasks.add(
-          Task.statement(this.dropIfExists(table.target, sqlanvil.TableMetadata.Type.TABLE)),
-        );
-        tasks.add(Task.statement(this.createTable(table)));
-        if (table.uniqueKey && table.uniqueKey.length > 0) {
-          const indexName = `pk_${table.target.schema}_${table.target.name}`;
-          const columns = table.uniqueKey.map((k) => `"${k}"`).join(", ");
-          tasks.add(
-            Task.statement(
-              `create unique index if not exists "${indexName}" on ${this.resolveTarget(table.target)} (${columns})`,
-            ),
-          );
-        }
-        this.createIndexes(table).forEach((statement) => tasks.add(Task.statement(statement)));
-        this.afterTableCreated(table).forEach((statement) => tasks.add(Task.statement(statement)));
+        this.tableBuildTasks(table, this.createTable(table), [
+          ...this.uniqueKeyIndexes(table),
+          ...this.configuredIndexes(table),
+        ]).forEach((task) => tasks.add(task));
       } else {
         // Incremental Load: execute UPSERT or INSERT
         if (table.uniqueKey && table.uniqueKey.length > 0) {
@@ -191,38 +220,33 @@ export class PostgresExecutionSql implements IExecutionSql {
             Task.statement(`refresh materialized view ${this.resolveTarget(table.target)}`),
           );
         } else {
-          tasks.add(
-            Task.statement(
-              `drop materialized view if exists ${this.resolveTarget(table.target)} cascade`,
-            ),
-          );
-          tasks.add(Task.statement(this.createMaterializedView(table)));
-          this.createIndexes(table).forEach((statement) => tasks.add(Task.statement(statement)));
+          this.buildAndSwap(
+            table.target,
+            "materialized view",
+            this.createMaterializedView(table),
+            this.configuredIndexes(table),
+          ).forEach((statement) => tasks.add(Task.statement(statement).inTransaction()));
         }
       } else {
         // Views in Postgres are dropped and re-created to allow safe column modifications
         tasks.add(
-          Task.statement(this.dropIfExists(table.target, sqlanvil.TableMetadata.Type.VIEW)),
+          Task.statement(
+            this.dropIfExists(table.target, sqlanvil.TableMetadata.Type.VIEW),
+          ).inTransaction(),
         );
-        tasks.add(Task.statement(this.createView(table)));
+        tasks.add(Task.statement(this.createView(table)).inTransaction());
       }
     } else {
       const partition = table.postgres?.partition;
-      if (partition && (partition.columns || []).length > 0) {
-        // Partitioned table: CREATE TABLE AS can't PARTITION BY, so bridge via a
-        // staging table to learn column types, then build the partitioned parent.
-        this.createPartitionedTableTasks(table).forEach((statement) =>
-          tasks.add(Task.statement(statement)),
-        );
-      } else {
-        // Standard Table: Drop if exists and create table fresh
-        tasks.add(
-          Task.statement(this.dropIfExists(table.target, sqlanvil.TableMetadata.Type.TABLE)),
-        );
-        tasks.add(Task.statement(this.createTable(table)));
-      }
-      this.createIndexes(table).forEach((statement) => tasks.add(Task.statement(statement)));
-      this.afterTableCreated(table).forEach((statement) => tasks.add(Task.statement(statement)));
+      const relation =
+        partition && (partition.columns || []).length > 0
+          ? // Partitioned table: CREATE TABLE AS can't PARTITION BY, so bridge via a
+            // staging table to learn column types, then build the partitioned parent.
+            this.createPartitionedTable(table)
+          : this.createTable(table);
+      this.tableBuildTasks(table, relation, this.configuredIndexes(table)).forEach((task) =>
+        tasks.add(task),
+      );
     }
 
     // Run Post-operations
@@ -246,31 +270,99 @@ export class PostgresExecutionSql implements IExecutionSql {
     return tasks;
   }
 
-  // Statements to run once a table has just been (re)created, after its indexes and before
-  // post-ops. Not run on incremental appends: the table, and anything set on it, persists.
+  // Statements to run once a table has just been (re)created, after it has its final name and
+  // before post-ops. Not run on incremental appends: the table, and anything set on it, persists.
   protected afterTableCreated(table: sqlanvil.ITable): string[] {
     return [];
   }
 
-  private createTable(table: sqlanvil.ITable) {
+  // Statements to run before the transaction that builds a table.
+  protected beforeTableBuild(table: sqlanvil.ITable): string[] {
+    return [];
+  }
+
+  // Indexes to create on a new table after the ones of its `postgres.indexes` config.
+  protected vectorIndexes(table: sqlanvil.ITable): INamedIndex[] {
+    return [];
+  }
+
+  // The full build of a table. A failed statement leaves the old table as it was.
+  private tableBuildTasks(
+    table: sqlanvil.ITable,
+    relation: IRelationBuild,
+    indexes: INamedIndex[],
+  ): Task[] {
+    return [
+      ...this.beforeTableBuild(table).map((statement) => Task.statement(statement)),
+      ...[
+        ...this.buildAndSwap(table.target, "table", relation, [
+          ...indexes,
+          ...this.vectorIndexes(table),
+        ]),
+        ...this.afterTableCreated(table),
+      ].map((statement) => Task.statement(statement).inTransaction()),
+    ];
+  }
+
+  // Builds a relation beside the one it replaces and swaps it in at the end. The drop locks out
+  // every reader until the transaction ends, so nothing slow may come after it.
+  private buildAndSwap(
+    target: sqlanvil.ITarget,
+    kind: "table" | "materialized view",
+    relation: IRelationBuild,
+    indexes: INamedIndex[],
+  ): string[] {
+    const temporary = this.resolveTemporary(target, target.name);
+    const rename = (renamedKind: string, finalName: string) =>
+      `alter ${renamedKind} ${this.resolveTemporary(target, finalName)} rename to ${quotePostgresIdentifier(finalName)}`;
+    return [
+      ...relation.statements,
+      ...indexes.map((index) =>
+        index.createSql(quotePostgresIdentifier(temporaryName(index.name)), temporary),
+      ),
+      `drop ${kind} if exists ${this.resolveTarget(target)} cascade`,
+      rename(kind, target.name),
+      ...relation.partitionNames.map((name) => rename("table", name)),
+      ...indexes.map((index) => rename("index", index.name)),
+    ];
+  }
+
+  // The temporary name of the relation or index `finalName`, in the schema of `target`.
+  private resolveTemporary(target: sqlanvil.ITarget, finalName: string): string {
+    return this.resolveTarget({ ...target, name: temporaryName(finalName) });
+  }
+
+  private createTable(table: sqlanvil.ITable): IRelationBuild {
     // Postgres dialect: CREATE [UNLOGGED] TABLE target [WITH (...)] [TABLESPACE ...] AS query
-    const target = this.resolveTarget(table.target);
+    const target = this.resolveTemporary(table.target, table.target.name);
     const opts = table.postgres;
     const unlogged = opts?.unlogged ? "unlogged " : "";
     const withClause = opts?.fillfactor ? ` with (fillfactor=${opts.fillfactor})` : "";
     const tablespace = opts?.tablespace ? ` tablespace "${opts.tablespace}"` : "";
-    return `create ${unlogged}table ${target}${withClause}${tablespace} as ${table.query}`;
+    return {
+      statements: [`create ${unlogged}table ${target}${withClause}${tablespace} as ${table.query}`],
+      partitionNames: [],
+    };
   }
 
-  // Postgres index DDL from the table's `postgres.indexes` config, returned as
-  // separate statements to run after the table is created.
-  private createIndexes(table: sqlanvil.ITable): string[] {
-    const indexes = table.postgres?.indexes;
-    if (!indexes || indexes.length === 0) {
+  // The unique index that an incremental table's `on conflict` appends need.
+  private uniqueKeyIndexes(table: sqlanvil.ITable): INamedIndex[] {
+    if (!table.uniqueKey || table.uniqueKey.length === 0) {
       return [];
     }
-    const target = this.resolveTarget(table.target);
-    return indexes.map((index) => {
+    const columns = table.uniqueKey.map((k) => `"${k}"`).join(", ");
+    return [
+      {
+        name: `pk_${table.target.schema}_${table.target.name}`,
+        createSql: (indexName, target) =>
+          `create unique index ${indexName} on ${target} (${columns})`,
+      },
+    ];
+  }
+
+  // The indexes of the table's `postgres.indexes` config.
+  private configuredIndexes(table: sqlanvil.ITable): INamedIndex[] {
+    return (table.postgres?.indexes || []).map((index) => {
       const unique = index.unique ? "unique " : "";
       const method = this.indexMethodAsSql(index.method);
       const opclass = index.opclass ? ` ${index.opclass}` : "";
@@ -280,9 +372,11 @@ export class PostgresExecutionSql implements IExecutionSql {
           ? ` include (${index.include.map((c) => `"${c}"`).join(", ")})`
           : "";
       const where = index.where ? ` where (${index.where})` : "";
-      const indexName =
-        index.name || this.defaultIndexName(table.target.name, index.columns, !!index.unique);
-      return `create ${unique}index "${indexName}" on ${target} using ${method} (${columns})${include}${where}`;
+      return {
+        name: index.name || this.defaultIndexName(table.target.name, index.columns, !!index.unique),
+        createSql: (indexName, target) =>
+          `create ${unique}index ${indexName} on ${target} using ${method} (${columns})${include}${where}`,
+      };
     });
   }
 
@@ -317,10 +411,15 @@ export class PostgresExecutionSql implements IExecutionSql {
   // PARTITION BY and needs explicit columns, so we stage the query (WITH NO DATA)
   // to learn column types, LIKE it into the partitioned parent, create the child
   // partitions, then INSERT the real query.
-  private createPartitionedTableTasks(table: sqlanvil.ITable): string[] {
+  private createPartitionedTable(table: sqlanvil.ITable): IRelationBuild {
     const partition = table.postgres.partition;
-    const target = this.resolveTarget(table.target);
-    const stage = this.resolveTarget({ ...table.target, name: `${table.target.name}__sa_stage` });
+    const target = this.resolveTemporary(table.target, table.target.name);
+    // Too long a name must be shortened here: Postgres would cut `<name>__sa_stage` to the
+    // table's own name, and dropping the staging table would drop the table.
+    const stage = this.resolveTarget({
+      ...table.target,
+      name: fitIdentifier(`${table.target.name}__sa_stage`),
+    });
     const kind = this.partitionKindAsSql(partition.kind);
     const columns = (partition.columns || []).map((c) => `"${c}"`).join(", ");
     // Tablespace on a partitioned parent sets the default placement inherited by
@@ -329,35 +428,37 @@ export class PostgresExecutionSql implements IExecutionSql {
       ? ` tablespace "${table.postgres.tablespace}"`
       : "";
 
+    // The single INSERT into the parent cascades through every level of the
+    // partition hierarchy, so only leaf partitions need to exist beforehand.
+    const children = this.createChildPartitions(table.target, table.target.name, target, partition);
     const statements = [
       `drop table if exists ${stage} cascade`,
       `create unlogged table ${stage} as ${table.query} with no data`,
-      `drop table if exists ${target} cascade`,
       `create table ${target} (like ${stage} including defaults) partition by ${kind} (${columns})${tablespace}`,
+      ...children.statements,
+      `insert into ${target} select * from (${table.query}) as q`,
+      `drop table if exists ${stage} cascade`,
     ];
-    // The single INSERT into the parent cascades through every level of the
-    // partition hierarchy, so only leaf partitions need to exist beforehand.
-    statements.push(
-      ...this.createChildPartitions(table.target, table.target.name, target, partition),
-    );
-    statements.push(`insert into ${target} select * from (${table.query}) as q`);
-    statements.push(`drop table if exists ${stage} cascade`);
-    return statements;
+    return { statements, partitionNames: children.partitionNames };
   }
 
   // Emits CREATE TABLE statements for each child partition of `parentSql`. A child
   // carrying its own `subPartition` becomes a partitioned table (PARTITION BY ...)
   // and recurses to create its sub-partitions; a leaf child holds rows directly.
+  // `parentName` is the parent's name before any shortening, so that the hash in a
+  // shortened child name covers the whole path.
   private createChildPartitions(
     baseTarget: sqlanvil.ITarget,
     parentName: string,
     parentSql: string,
     partition: sqlanvil.PostgresOptions.IPartition,
-  ): string[] {
+  ): IRelationBuild {
     const statements: string[] = [];
+    const partitionNames: string[] = [];
     for (const bound of partition.partitions || []) {
       const childName = `${parentName}__${bound.name}`;
-      const childSql = this.resolveTarget({ ...baseTarget, name: childName });
+      const childSql = this.resolveTemporary(baseTarget, fitIdentifier(childName));
+      partitionNames.push(fitIdentifier(childName));
       const sub = bound.subPartition;
       if (sub && (sub.columns || []).length > 0) {
         const subKind = this.partitionKindAsSql(sub.kind);
@@ -365,7 +466,9 @@ export class PostgresExecutionSql implements IExecutionSql {
         statements.push(
           `create table ${childSql} partition of ${parentSql} for values ${bound.values} partition by ${subKind} (${subColumns})`,
         );
-        statements.push(...this.createChildPartitions(baseTarget, childName, childSql, sub));
+        const children = this.createChildPartitions(baseTarget, childName, childSql, sub);
+        statements.push(...children.statements);
+        partitionNames.push(...children.partitionNames);
       } else {
         statements.push(
           `create table ${childSql} partition of ${parentSql} for values ${bound.values}`,
@@ -373,10 +476,12 @@ export class PostgresExecutionSql implements IExecutionSql {
       }
     }
     if (partition.includeDefault) {
-      const def = this.resolveTarget({ ...baseTarget, name: `${parentName}__default` });
+      const defaultName = fitIdentifier(`${parentName}__default`);
+      const def = this.resolveTemporary(baseTarget, defaultName);
       statements.push(`create table ${def} partition of ${parentSql} default`);
+      partitionNames.push(defaultName);
     }
-    return statements;
+    return { statements, partitionNames };
   }
 
   private partitionKindAsSql(kind?: sqlanvil.PostgresOptions.Partition.Kind): string {
@@ -397,11 +502,14 @@ export class PostgresExecutionSql implements IExecutionSql {
     return `create view ${target} as ${table.query}`;
   }
 
-  private createMaterializedView(table: sqlanvil.ITable) {
+  private createMaterializedView(table: sqlanvil.ITable): IRelationBuild {
     // Postgres dialect: CREATE MATERIALIZED VIEW target AS query [WITH NO DATA].
-    const target = this.resolveTarget(table.target);
+    const target = this.resolveTemporary(table.target, table.target.name);
     const noData = table.postgres?.noData ? " with no data" : "";
-    return `create materialized view ${target} as ${table.query}${noData}`;
+    return {
+      statements: [`create materialized view ${target} as ${table.query}${noData}`],
+      partitionNames: [],
+    };
   }
 
   private insertInto(table: sqlanvil.ITable, tableMetadata?: sqlanvil.ITableMetadata) {
