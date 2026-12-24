@@ -832,3 +832,18 @@ Explanation: I ran sqlanvil 2.0.0 against a throwaway PostgreSQL 15 with two sma
 Diagnosis: createPartitionedTableTasks and createChildPartitions (cli/api/dbadapters/postgres_execution_sql.ts:323, 360, 376 @cd58a095) append `__sa_stage`, `__<bound name>` and `__default` with no length check. Run: `sqlanvil run <project>` with @sqlanvil/cli 2.0.0, whose cli/api/dbadapters is identical to this commit, on PostgreSQL 15. Expected by AC-119.6: "the table shall hold the query's rows in the matching children and no staging table shall remain." Printed for a 63-byte table name: `relation "probe.aaa…" does not exist` (exit 1), because the first statement, `drop table if exists <name>__sa_stage cascade`, is cut to the table's own name and drops it; the existing table with 1 row was gone afterwards. Printed for a 50-byte table with partitions `region_north_1` and `region_north_2`: `relation "bbb…__region_nort" already exists` (exit 1). AC-119.1 to AC-119.3 give the names and no line of FR-119 covers one longer than 63 bytes; AC-118.5 and AC-123.5 do so for index names only. The transaction of E-057 would keep the old table when the build fails, but the build would still fail.
 Resolution: -
 Recurrence of: -
+
+### E-071 A model that changes type loses the old relation when its new build fails
+Detected: 2026-12-24, probe made while planning the fix of E-057
+Classification: unclassified
+Touches: FR-117
+Evidence: sqlanvil 2.0.0 on PostgreSQL 15. probe.orders is a table that holds 1 row.
+  The project now defines orders as a view: SELECT no_such_column AS id FROM (SELECT 1 AS x) AS q
+  `sqlanvil run <project>` printed:
+    Dataset creation failed: probe.orders [view]
+    Deleted existing table probe.orders to create view.
+    postgres error: Error executing postgres query: column "no_such_column" does not exist
+  Afterwards probe.orders does not exist: the old table and its row are gone.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
