@@ -687,6 +687,7 @@ Recurrence of: -
 ### E-057 Rebuilding a relation is not one transaction, though the docs say it is
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:217 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-24, "Confirm the class (form)"
 Touches: FR-117, FR-119, FR-120, FR-121, FR-123
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-117.4: none of the 6 runs keeps the row 7: S.t is gone (table, incremental, view, matview), empty (partitioned) or holds the new rows 1, 1 (late_failure)
