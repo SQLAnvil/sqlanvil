@@ -74,16 +74,51 @@ function expectSome(actual: string[], holds: (statement: string) => boolean, wha
   }
 }
 
-/** The names of the created indexes, in order, with doubled quotes undone. */
-function indexNames(actual: string[]): string[] {
+const TABLE_CREATED = /^create table "my_db"\."public"\."([^"]*)" as /;
+const STAGING_CREATED = /^create unlogged table "my_db"\."public"\."([^"]*)" as /;
+const PARTITION_CREATED = /^create (?:unlogged )?table "my_db"\."public"\."([^"]*)" partition of /;
+const INDEX_CREATED = /^create (?:unique )?index "([^"]*)" on /;
+const UNIQUE_INDEX_CREATED = /^create unique index "([^"]*)" on /;
+
+/** The name each statement of one form creates, in order. */
+function createdNames(actual: string[], form: RegExp): string[] {
   return actual
-    .map((text) => /^create (?:unique )?index (?:if not exists )?"((?:[^"]|"")*)"/.exec(text))
+    .map((statement) => form.exec(statement))
     .filter((match) => !!match)
-    .map((match) => match[1].replace(/""/g, '"'));
+    .map((match) => match[1]);
+}
+
+/** The final name of each created relation: the one its `alter … rename to` statement gives. */
+function finalNames(actual: string[], kind: "index" | "table", form: RegExp): string[] {
+  return createdNames(actual, form).map((temporary) => {
+    const start = `alter ${kind} "my_db"."public"."${temporary}" rename to "`;
+    const rename = actual.find((statement) => statement.startsWith(start));
+    if (!rename) {
+      throw new Error(`no statement renames the ${kind} ${temporary}`);
+    }
+    return rename.slice(start.length, -1);
+  });
+}
+
+function bytes(name: string): number {
+  return Buffer.byteLength(name, "utf8");
+}
+
+const DROP_OLD = 'drop table if exists "my_db"."public"."t" cascade';
+const RENAME_NEW = 'alter table "my_db"."public"."t__sa_new" rename to "t"';
+
+/** The statement that gives an index its final name; the name is as SQL writes it. */
+function renameIndex(name: string): string {
+  return `alter index "my_db"."public"."${name}__sa_new" rename to "${name}"`;
+}
+
+/** The statement that gives a partition its final name. */
+function renamePartition(name: string): string {
+  return `alter table "my_db"."public"."${name}__sa_new" rename to "${name}"`;
 }
 
 suite("postgres generator", () => {
-  test("@prd T-117.1 a table is dropped and created from its query", () => {
+  test("@prd T-117.1 a table is built beside the old one, which is dropped before the rename", () => {
     const table = {
       enumType: TABLE,
       target: { schema: "public", name: "t" },
@@ -93,8 +128,9 @@ suite("postgres generator", () => {
     expectInOrder(
       tasks.map((task) => normalise(task.statement)),
       [
+        'create table "my_db"."public"."t__sa_new" as select 1 as id',
         'drop table if exists "my_db"."public"."t" cascade',
-        'create table "my_db"."public"."t" as select 1 as id',
+        'alter table "my_db"."public"."t__sa_new" rename to "t"',
       ],
     );
     for (const task of tasks) {
@@ -110,14 +146,14 @@ suite("postgres generator", () => {
         postgres: { unlogged: true, fillfactor: 70, tablespace: "disk2" },
       }),
       [
-        'create unlogged table "my_db"."public"."t" with (fillfactor=70) tablespace "disk2" ' +
-          "as select 1 as id",
+        'create unlogged table "my_db"."public"."t__sa_new" with (fillfactor=70) ' +
+          'tablespace "disk2" as select 1 as id',
       ],
-      "all:",
+      "three_options:",
     );
     expectInOrder(
       statements(G, { ...table, postgres: { fillfactor: 80 } }),
-      ['create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id'],
+      ['create table "my_db"."public"."t__sa_new" with (fillfactor=80) as select 1 as id'],
       "fill_only:",
     );
   });
@@ -140,8 +176,10 @@ suite("postgres generator", () => {
       expectInOrder(
         indexed,
         [
-          'create table "my_db"."public"."t" tablespace "d""k" as select 1 as id',
-          'create index "i""x" on "my_db"."public"."t" using btree ("c""d") include ("e""f")',
+          'create table "my_db"."public"."t__sa_new" tablespace "d""k" as select 1 as id',
+          'create index "i""x__sa_new" on "my_db"."public"."t__sa_new" using btree ("c""d") ' +
+            'include ("e""f")',
+          'alter index "my_db"."public"."i""x__sa_new" rename to "i""x"',
         ],
         "indexed:",
       );
@@ -156,11 +194,15 @@ suite("postgres generator", () => {
           },
         },
       });
-      for (const text of ['partition by range ("c""d")', '"t__p""0"']) {
+      for (const text of [
+        'partition by range ("c""d")',
+        '"t__p""0__sa_new"',
+        'rename to "t__p""0"',
+      ]) {
         expectSome(partitioned, (statement) => statement.includes(text), `holds ${text}`);
       }
       const uniqueKey = ['k"y'];
-      const keyColumns = 'on "my_db"."public"."t" ("k""y")';
+      const keyColumns = 'on "my_db"."public"."t__sa_new" ("k""y")';
       expectSome(
         statements(G, { ...common, enumType: INCREMENTAL, uniqueKey }),
         (statement) => statement.endsWith(keyColumns),
@@ -183,8 +225,10 @@ suite("postgres generator", () => {
           supabase: { ownerRole: 'r"o', vectors: [{ column: 'v"c', indexType: HNSW }] },
         }),
         [
+          'create index "t_v""c_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+            '("v""c" vector_cosine_ops)',
+          'alter index "my_db"."public"."t_v""c_idx__sa_new" rename to "t_v""c_idx"',
           'alter table "my_db"."public"."t" owner to "r""o"',
-          'create index "t_v""c_idx" on "my_db"."public"."t" using hnsw ("v""c" vector_cosine_ops)',
         ],
         "supabase:",
       );
@@ -198,7 +242,82 @@ suite("postgres generator", () => {
     }),
   );
 
-  test("@prd T-118.1 indexes come after the create and before the post-operations", () => {
+  test("@prd T-117.6 a relation, its partitions and its indexes are renamed after the drop", () => {
+    const common = { enumType: TABLE, target: T, query: "select 1 as id" };
+    const indexes = [
+      { name: "ix", columns: ["id"] },
+      { columns: ["id"], unique: true },
+    ];
+    expectInOrder(
+      statements(G, { ...common, postgres: { indexes } }),
+      [
+        'create table "my_db"."public"."t__sa_new" as select 1 as id',
+        'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create unique index "t_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'drop table if exists "my_db"."public"."t" cascade',
+        'alter table "my_db"."public"."t__sa_new" rename to "t"',
+        'alter index "my_db"."public"."ix__sa_new" rename to "ix"',
+        'alter index "my_db"."public"."t_id_key__sa_new" rename to "t_id_key"',
+      ],
+      "plain:",
+    );
+    expectInOrder(
+      statements(G, {
+        ...common,
+        postgres: {
+          indexes,
+          partition: {
+            kind: Kind.RANGE,
+            columns: ["id"],
+            partitions: [{ name: "p0", values: "FROM (0) TO (100)" }],
+            includeDefault: true,
+          },
+        },
+      }),
+      [
+        'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q',
+        'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create unique index "t_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'drop table if exists "my_db"."public"."t" cascade',
+        'alter table "my_db"."public"."t__sa_new" rename to "t"',
+        'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"',
+        'alter table "my_db"."public"."t__default__sa_new" rename to "t__default"',
+        'alter index "my_db"."public"."ix__sa_new" rename to "ix"',
+        'alter index "my_db"."public"."t_id_key__sa_new" rename to "t_id_key"',
+      ],
+      "partitioned:",
+    );
+  });
+
+  test("@prd T-117.7 long temporary names are shortened, stay different and are stable", () => {
+    const tableName = "a".repeat(60);
+    const indexNames = [`${"i".repeat(60)}x`, `${"i".repeat(60)}y`];
+    const table = {
+      enumType: TABLE,
+      target: { schema: "public", name: tableName },
+      query: "select 1 as id",
+      postgres: { indexes: indexNames.map((name) => ({ name, columns: ["id"] })) },
+    };
+    const actual = statements(G, table);
+    const temporaryTables = createdNames(actual, TABLE_CREATED);
+    const temporaryIndexes = createdNames(actual, INDEX_CREATED);
+    expect(temporaryTables.length, "create table statements").equals(1);
+    expect(temporaryIndexes.length, "create index statements").equals(2);
+    const temporary = [...temporaryTables, ...temporaryIndexes];
+    for (const name of temporary) {
+      expect(bytes(name), name).lte(63);
+      expect([tableName, ...indexNames].includes(name), `${name} is a final name`).equals(false);
+    }
+    expect(new Set(temporary).size, "different names").equals(3);
+    expect(actual.filter((statement) => statement.includes(" rename to "))).deep.equals([
+      `alter table "my_db"."public"."${temporary[0]}" rename to "${tableName}"`,
+      `alter index "my_db"."public"."${temporary[1]}" rename to "${indexNames[0]}"`,
+      `alter index "my_db"."public"."${temporary[2]}" rename to "${indexNames[1]}"`,
+    ]);
+    expect(statements(G, table), "the second publish").deep.equals(actual);
+  });
+
+  test("@prd T-118.1 indexes come after the create and before the drop of the old relation", () => {
     const common = {
       target: T,
       query: "select 1 as id, 2 as n",
@@ -210,21 +329,30 @@ suite("postgres generator", () => {
         ],
       },
     };
-    const rest = [
-      'create index "ix_a" on "my_db"."public"."t" using btree ("id")',
-      'create index "ix_b" on "my_db"."public"."t" using btree ("n")',
-      "select 'post'",
+    const indexes = [
+      'create index "ix_a__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+      'create index "ix_b__sa_new" on "my_db"."public"."t__sa_new" using btree ("n")',
     ];
     for (const enumType of [TABLE, INCREMENTAL]) {
       expectInOrder(
         statements(G, { ...common, enumType }),
-        ['create table "my_db"."public"."t" as select 1 as id, 2 as n', ...rest],
+        [
+          'create table "my_db"."public"."t__sa_new" as select 1 as id, 2 as n',
+          ...indexes,
+          'drop table if exists "my_db"."public"."t" cascade',
+          "select 'post'",
+        ],
         `${sqlanvil.TableType[enumType]}:`,
       );
     }
     expectInOrder(
       statements(G, { ...common, enumType: VIEW, materialized: true }),
-      ['create materialized view "my_db"."public"."t" as select 1 as id, 2 as n', ...rest],
+      [
+        'create materialized view "my_db"."public"."t__sa_new" as select 1 as id, 2 as n',
+        ...indexes,
+        'drop materialized view if exists "my_db"."public"."t" cascade',
+        "select 'post'",
+      ],
       "matview:",
     );
   });
@@ -248,12 +376,12 @@ suite("postgres generator", () => {
         },
       }),
       [
-        'create index "i0" on "my_db"."public"."t" using btree ("id")',
-        'create index "i1" on "my_db"."public"."t" using btree ("id")',
-        'create index "i2" on "my_db"."public"."t" using hash ("id")',
-        'create index "i3" on "my_db"."public"."t" using gin ("id")',
-        'create index "i4" on "my_db"."public"."t" using gist ("id")',
-        'create index "i5" on "my_db"."public"."t" using brin ("id")',
+        'create index "i0__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create index "i1__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create index "i2__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")',
+        'create index "i3__sa_new" on "my_db"."public"."t__sa_new" using gin ("id")',
+        'create index "i4__sa_new" on "my_db"."public"."t__sa_new" using gist ("id")',
+        'create index "i5__sa_new" on "my_db"."public"."t__sa_new" using brin ("id")',
       ],
     );
   });
@@ -278,8 +406,9 @@ suite("postgres generator", () => {
         },
       }),
       [
-        'create index "i1" on "my_db"."public"."t" using gin ("x" gin_trgm_ops, "y" gin_trgm_ops)',
-        'create unique index "i2" on "my_db"."public"."t" using btree ("id") ' +
+        'create index "i1__sa_new" on "my_db"."public"."t__sa_new" using gin ' +
+          '("x" gin_trgm_ops, "y" gin_trgm_ops)',
+        'create unique index "i2__sa_new" on "my_db"."public"."t__sa_new" using btree ("id") ' +
           'include ("x", "y") where (x is not null)',
       ],
     );
@@ -294,15 +423,18 @@ suite("postgres generator", () => {
         postgres: { indexes: [{ columns: ["id"] }, { columns: ["n", "id"], unique: true }] },
       }),
       [
-        'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")',
-        'create unique index "t_n_id_key" on "my_db"."public"."t" using btree ("n", "id")',
+        'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create unique index "t_n_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ' +
+          '("n", "id")',
+        renameIndex("t_id_idx"),
+        renameIndex("t_n_id_key"),
       ],
     );
   });
 
   test("@prd T-118.5 known-failing E-051 long derived names are shortened and stay different", () =>
     knownFailing("E-051", () => {
-      const names = indexNames(
+      const names = finalNames(
         statements(G, {
           enumType: TABLE,
           target: { schema: "public", name: "t".repeat(60) },
@@ -311,13 +443,15 @@ suite("postgres generator", () => {
             indexes: [{ columns: ["id"] }, { columns: ["n"] }, { columns: ["n"], unique: true }],
           },
         }),
+        "index",
+        INDEX_CREATED,
       );
       expect(names.length, "create index statements").equals(3);
-      if (Buffer.byteLength(names[0], "utf8") <= 63 && !names[0].endsWith("_idx")) {
+      if (bytes(names[0]) <= 63 && !names[0].endsWith("_idx")) {
         throw new SymptomSeen(`the shortened index name ${names[0]} does not end in _idx`);
       }
       for (const name of names) {
-        expect(Buffer.byteLength(name, "utf8"), name).lte(63);
+        expect(bytes(name), name).lte(63);
         expect(name.startsWith("tttttttttt"), name).equals(true);
       }
       expect(names[0].endsWith("_idx"), names[0]).equals(true);
@@ -335,13 +469,15 @@ suite("postgres generator", () => {
         query: "select 1 as id",
         postgres: { indexes: [{ columns: ["id"] }, { columns: ["id"], method: HASH }] },
       });
-      const names = indexNames(actual);
+      const names = finalNames(actual, "index", INDEX_CREATED);
       if (names.length === 2 && names.every((name) => name === "t_id_idx")) {
         throw new SymptomSeen("both indexes are named t_id_idx");
       }
       expectInOrder(actual, [
-        'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")',
-        'create index "t_id_idx1" on "my_db"."public"."t" using hash ("id")',
+        'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+        'create index "t_id_idx1__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")',
+        renameIndex("t_id_idx"),
+        renameIndex("t_id_idx1"),
       ]);
     }),
   );
@@ -363,13 +499,15 @@ suite("postgres generator", () => {
       [
         'drop table if exists "my_db"."public"."t__sa_stage" cascade',
         'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data',
-        'drop table if exists "my_db"."public"."t" cascade',
-        'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" ' +
+        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
           'including defaults) partition by range ("id")',
-        'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" ' +
+        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
           "for values FROM (0) TO (100)",
-        'insert into "my_db"."public"."t" select * from (select 1 as id) as q',
+        'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q',
         'drop table if exists "my_db"."public"."t__sa_stage" cascade',
+        DROP_OLD,
+        RENAME_NEW,
+        renamePartition("t__p0"),
       ],
     );
   });
@@ -395,10 +533,12 @@ suite("postgres generator", () => {
         },
       }),
       [
-        'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" ' +
+        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
           'for values FROM (0) TO (100) partition by list ("region")',
-        'create table "my_db"."public"."t__p0__us" partition of "my_db"."public"."t__p0" ' +
-          "for values IN ('us')",
+        'create table "my_db"."public"."t__p0__us__sa_new" partition of ' +
+          "\"my_db\".\"public\".\"t__p0__sa_new\" for values IN ('us')",
+        renamePartition("t__p0"),
+        renamePartition("t__p0__us"),
       ],
     );
   });
@@ -412,7 +552,9 @@ suite("postgres generator", () => {
         postgres: { partition: { kind: Kind.RANGE, columns: ["id"], includeDefault } },
       });
     expectInOrder(withDefault(true), [
-      'create table "my_db"."public"."t__default" partition of "my_db"."public"."t" default',
+      'create table "my_db"."public"."t__default__sa_new" partition of ' +
+        '"my_db"."public"."t__sa_new" default',
+      renamePartition("t__default"),
     ]);
     expectNone(withDefault(false), ["__default"]);
   });
@@ -451,7 +593,7 @@ suite("postgres generator", () => {
         postgres: { tablespace: "disk2", partition: { kind: Kind.RANGE, columns: ["id"] } },
       }),
       [
-        'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" ' +
+        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
           'including defaults) partition by range ("id") tablespace "disk2"',
       ],
     );
@@ -477,25 +619,74 @@ suite("postgres generator", () => {
         },
       });
       const logged = actual.find((statement) =>
-        statement.startsWith('create table "my_db"."public"."t__p0__us" '),
+        statement.startsWith('create table "my_db"."public"."t__p0__us__sa_new" '),
       );
       if (logged) {
         throw new SymptomSeen(logged);
       }
       expectInOrder(actual, [
-        'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" ' +
+        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
           'including defaults) partition by range ("id")',
-        'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" ' +
+        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
           'for values FROM (0) TO (100) partition by list ("region")',
-        'create unlogged table "my_db"."public"."t__p0__us" partition of ' +
-          "\"my_db\".\"public\".\"t__p0\" for values IN ('us')",
-        'create unlogged table "my_db"."public"."t__p1" partition of "my_db"."public"."t" ' +
-          "for values FROM (100) TO (200)",
-        'create unlogged table "my_db"."public"."t__default" partition of ' +
-          '"my_db"."public"."t" default',
+        'create unlogged table "my_db"."public"."t__p0__us__sa_new" partition of ' +
+          "\"my_db\".\"public\".\"t__p0__sa_new\" for values IN ('us')",
+        'create unlogged table "my_db"."public"."t__p1__sa_new" partition of ' +
+          '"my_db"."public"."t__sa_new" for values FROM (100) TO (200)',
+        'create unlogged table "my_db"."public"."t__default__sa_new" partition of ' +
+          '"my_db"."public"."t__sa_new" default',
       ]);
     }),
   );
+
+  test("@prd T-119.8 long staging and partition names are shortened and stay different", () => {
+    /** Publishes a table twice and gives its staging name and the final names of its partitions. */
+    const namesOf = (name: string, partition: any) => {
+      const table = {
+        enumType: TABLE,
+        target: { schema: "public", name },
+        query: "select 1 as id, 'eu' as region",
+        postgres: { partition: { kind: Kind.LIST, columns: ["region"], ...partition } },
+      };
+      const actual = statements(G, table);
+      expect(statements(G, table), `${name}: the second publish`).deep.equals(actual);
+      const staging = createdNames(actual, STAGING_CREATED);
+      expect(staging.length, `${name}: create unlogged table statements`).equals(1);
+      const partitions = finalNames(actual, "table", PARTITION_CREATED);
+      for (const each of [...staging, ...partitions]) {
+        expect(bytes(each), each).lte(63);
+      }
+      return { staging: staging[0], partitions };
+    };
+    const eu = { name: "eu", values: "IN ('eu')" };
+
+    const longTable = "a".repeat(63);
+    const long = namesOf(longTable, { partitions: [eu], includeDefault: true });
+    expect(long.partitions.length, "long: partitions").equals(2);
+    const longNames = [long.staging, ...long.partitions];
+    expect(new Set(longNames).size, "long: different names").equals(3);
+    for (const name of longNames) {
+      expect(name, "long: a name").not.equals(longTable);
+      expect(name.startsWith("aaaaaaaaaa"), name).equals(true);
+    }
+
+    const clash = namesOf("b".repeat(50), {
+      partitions: [
+        { name: "region_north_1", values: "IN ('n1')" },
+        { name: "region_north_2", values: "IN ('n2')" },
+      ],
+    });
+    expect(clash.partitions.length, "clash: partitions").equals(2);
+    expect(new Set(clash.partitions).size, "clash: different names").equals(2);
+    for (const name of clash.partitions) {
+      expect(name.startsWith("bbbbbbbbbb"), name).equals(true);
+    }
+
+    expect(namesOf("t", { partitions: [eu] })).deep.equals({
+      staging: "t__sa_stage",
+      partitions: ["t__eu"],
+    });
+  });
 
   test("@prd T-120.1 a view is dropped and created from its query", () => {
     expectInOrder(statements(G, { enumType: VIEW, target: T, query: "select 1 as id" }), [
@@ -513,22 +704,24 @@ suite("postgres generator", () => {
     postgres,
   });
 
-  test("@prd T-121.1 a materialized view is dropped, created and indexed", () => {
+  test("@prd T-121.1 a materialized view is built and indexed beside the old one", () => {
     expectInOrder(
       statements(G, matview({ indexes: [{ name: "ix", columns: ["id"] }] }), NO_REFRESH, {
         type: MetadataType.MATERIALIZED_VIEW,
       }),
       [
+        'create materialized view "my_db"."public"."t__sa_new" as select 1 as id',
+        'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
         'drop materialized view if exists "my_db"."public"."t" cascade',
-        'create materialized view "my_db"."public"."t" as select 1 as id',
-        'create index "ix" on "my_db"."public"."t" using btree ("id")',
+        'alter materialized view "my_db"."public"."t__sa_new" rename to "t"',
+        renameIndex("ix"),
       ],
     );
   });
 
   test("@prd T-121.2 noData ends the create statement with no data", () => {
     expectInOrder(statements(G, matview({ noData: true })), [
-      'create materialized view "my_db"."public"."t" as select 1 as id with no data',
+      'create materialized view "my_db"."public"."t__sa_new" as select 1 as id with no data',
     ]);
   });
 
@@ -570,8 +763,9 @@ suite("postgres generator", () => {
       expectInOrder(
         actual,
         [
+          'create materialized view "my_db"."public"."t__sa_new" as select 1 as id',
           'drop materialized view if exists "my_db"."public"."t" cascade',
-          'create materialized view "my_db"."public"."t" as select 1 as id',
+          'alter materialized view "my_db"."public"."t__sa_new" rename to "t"',
         ],
         `${name}:`,
       );
@@ -597,10 +791,7 @@ suite("postgres generator", () => {
   const expectRebuilt = (actual: string[], what = "") => {
     expectInOrder(
       actual,
-      [
-        'drop table if exists "my_db"."public"."t" cascade',
-        'create table "my_db"."public"."t" as select 1 as id',
-      ],
+      ['create table "my_db"."public"."t__sa_new" as select 1 as id', DROP_OLD, RENAME_NEW],
       what,
     );
     expectNone(actual, ["insert into"], what);
@@ -637,8 +828,9 @@ suite("postgres generator", () => {
   test("@prd T-123.1 the full build uses the full-build query", () => {
     const actual = statements(G, INC);
     expectInOrder(actual, [
-      'drop table if exists "my_db"."public"."t" cascade',
-      'create table "my_db"."public"."t" as select 1 as id',
+      'create table "my_db"."public"."t__sa_new" as select 1 as id',
+      DROP_OLD,
+      RENAME_NEW,
     ]);
     expectNone(actual, ["select 2 as id", "unique index"]);
   });
@@ -653,9 +845,13 @@ suite("postgres generator", () => {
         postgres: { indexes: [{ name: "ix", columns: ["n"] }] },
       }),
       [
-        'create table "my_db"."public"."t" as select 1 as id, 2 as n',
-        'create unique index if not exists "pk_public_t" on "my_db"."public"."t" ("id", "n")',
-        'create index "ix" on "my_db"."public"."t" using btree ("n")',
+        'create table "my_db"."public"."t__sa_new" as select 1 as id, 2 as n',
+        'create unique index "pk_public_t__sa_new" on "my_db"."public"."t__sa_new" ("id", "n")',
+        'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("n")',
+        DROP_OLD,
+        RENAME_NEW,
+        renameIndex("pk_public_t"),
+        renameIndex("ix"),
       ],
     );
   });
@@ -673,35 +869,43 @@ suite("postgres generator", () => {
         },
       });
       const plain = actual.find((statement) =>
-        statement.startsWith('create table "my_db"."public"."t" as'),
+        statement.startsWith('create table "my_db"."public"."t__sa_new" as'),
       );
       if (plain && !actual.some((statement) => statement.includes("partition"))) {
         throw new SymptomSeen(`no partition in the full build: ${plain}`);
       }
       expectInOrder(actual, [
         'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data',
-        'drop table if exists "my_db"."public"."t" cascade',
-        'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" ' +
+        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
           'including defaults) partition by range ("id")',
-        'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" ' +
+        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
           "for values FROM (0) TO (100)",
-        'insert into "my_db"."public"."t" select * from (select 1 as id) as q',
+        'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q',
         'drop table if exists "my_db"."public"."t__sa_stage" cascade',
+        DROP_OLD,
+        RENAME_NEW,
+        renamePartition("t__p0"),
       ]);
-      expectNone(actual, ['create table "my_db"."public"."t" as', "select 2 as id"]);
+      expectNone(actual, [
+        'create table "my_db"."public"."t" as',
+        'create table "my_db"."public"."t__sa_new" as',
+        "select 2 as id",
+      ]);
     }),
   );
 
   test("@prd T-123.5 known-failing E-050 a long unique index name is shortened with a stable hash", () =>
     knownFailing("E-050", () => {
       const uniqueIndexName = (name: string): string => {
-        const names = indexNames(
+        const names = finalNames(
           statements(G, {
             enumType: INCREMENTAL,
             target: { schema: "public", name },
             query: "select 1 as id",
             uniqueKey: ["id"],
-          }).filter((statement) => statement.startsWith("create unique index")),
+          }),
+          "index",
+          UNIQUE_INDEX_CREATED,
         );
         expect(names.length, "unique indexes").equals(1);
         return names[0];
@@ -710,12 +914,11 @@ suite("postgres generator", () => {
       const second = `${"a".repeat(60)}y`;
       const ofFirst = [uniqueIndexName(first), uniqueIndexName(first)];
       const ofSecond = [uniqueIndexName(second), uniqueIndexName(second)];
-      const bytes = Buffer.byteLength(ofFirst[0], "utf8");
-      if (bytes > 63) {
-        throw new SymptomSeen(`the unique index name is ${bytes} bytes long`);
+      if (bytes(ofFirst[0]) > 63) {
+        throw new SymptomSeen(`the unique index name is ${bytes(ofFirst[0])} bytes long`);
       }
       for (const name of [...ofFirst, ...ofSecond]) {
-        expect(Buffer.byteLength(name, "utf8"), name).lte(63);
+        expect(bytes(name), name).lte(63);
         expect(name.startsWith("pk_public_aaaaaaaaaa"), name).equals(true);
       }
       expect(ofFirst[0]).equals(ofFirst[1]);
@@ -978,8 +1181,8 @@ suite("postgres generator", () => {
         supabase: SUPABASE_POSTGRES,
       }),
       [
-        'create table "my_db"."public"."t" with (fillfactor=70) as select 1 as id',
-        'create index "ix" on "my_db"."public"."t" using btree ("id")',
+        'create table "my_db"."public"."t__sa_new" with (fillfactor=70) as select 1 as id',
+        'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
       ],
     );
   });
@@ -993,7 +1196,7 @@ suite("postgres generator", () => {
       supabase: SUPABASE_POSTGRES,
     });
     expectInOrder(actual, [
-      'create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id',
+      'create table "my_db"."public"."t__sa_new" with (fillfactor=80) as select 1 as id',
     ]);
     expectNone(actual, ["fillfactor=70", "create index"]);
   });
@@ -1011,16 +1214,22 @@ suite("postgres generator", () => {
     },
   };
 
-  test("@prd T-131.1 the supabase block is applied after the indexes", () => {
+  test("@prd T-131.1 the supabase block is applied after the renames", () => {
     for (const enumType of [TABLE, INCREMENTAL]) {
       expectInOrder(
         statements(GS, { ...SB, enumType }),
         [
-          'create index "ix" on "my_db"."public"."t" using btree ("id")',
+          "create extension if not exists vector cascade",
+          'create table "my_db"."public"."t__sa_new" as select 1 as id, null::vector(3) as emb',
+          'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+          'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+            '("emb" vector_cosine_ops)',
+          DROP_OLD,
+          RENAME_NEW,
+          renameIndex("ix"),
+          renameIndex("t_emb_idx"),
           'alter table "my_db"."public"."t" owner to "service_role"',
           'alter table "my_db"."public"."t" enable row level security',
-          "create extension if not exists vector cascade",
-          'create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)',
           'alter table "my_db"."public"."t" replica identity full',
           'alter publication supabase_realtime add table "my_db"."public"."t"',
           "select 'post'",
@@ -1049,7 +1258,13 @@ suite("postgres generator", () => {
     ]) {
       expectNone(
         statements(GS, supabase === undefined ? table : { ...table, supabase }),
-        ["alter table", "alter publication", "create extension"],
+        [
+          "owner to",
+          "row level security",
+          "replica identity",
+          "alter publication",
+          "create extension",
+        ],
         `${JSON.stringify(supabase)}:`,
       );
     }
@@ -1063,17 +1278,25 @@ suite("postgres generator", () => {
   });
 
   test("@prd T-132.1 the vector extension is created once, then 1 index per entry", () => {
-    const actual = statements(
-      GS,
-      withVectors([
+    const actual = statements(GS, {
+      ...withVectors([
         { column: "e1", indexType: HNSW },
         { column: "e2", indexType: HNSW },
       ]),
-    );
+      preOps: ["select 'pre'"],
+    });
     expectInOrder(actual, [
+      "select 'pre'",
       "create extension if not exists vector cascade",
-      'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_cosine_ops)',
-      'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)',
+      'create table "my_db"."public"."t__sa_new" as select 1 as id',
+      'create index "t_e1_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+        '("e1" vector_cosine_ops)',
+      'create index "t_e2_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+        '("e2" vector_cosine_ops)',
+      DROP_OLD,
+      RENAME_NEW,
+      renameIndex("t_e1_idx"),
+      renameIndex("t_e2_idx"),
     ]);
     expect(actual.filter((statement) => statement.includes("create extension")).length).equals(1);
   });
@@ -1081,12 +1304,18 @@ suite("postgres generator", () => {
   test("@prd T-132.2 the index type is ivfflat or hnsw", () => {
     expectInOrder(
       statements(GS, withVectors([{ column: "emb", indexType: IVFFLAT }])),
-      ['create index "t_emb_idx" on "my_db"."public"."t" using ivfflat ("emb" vector_cosine_ops)'],
+      [
+        'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using ivfflat ' +
+          '("emb" vector_cosine_ops)',
+      ],
       "ivf:",
     );
     expectInOrder(
       statements(GS, withVectors([{ column: "emb", indexType: HNSW }])),
-      ['create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)'],
+      [
+        'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("emb" vector_cosine_ops)',
+      ],
       "hnsw:",
     );
   });
@@ -1101,8 +1330,10 @@ suite("postgres generator", () => {
         ]),
       ),
       [
-        'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_l2_ops)',
-        'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)',
+        'create index "t_e1_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("e1" vector_l2_ops)',
+        'create index "t_e2_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("e2" vector_cosine_ops)',
       ],
     );
   });
@@ -1120,8 +1351,8 @@ suite("postgres generator", () => {
         ]),
       ),
       [
-        'create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_l2_ops) ' +
-          "with (m = 16, ef_construction = 64)",
+        'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("emb" vector_l2_ops) with (m = 16, ef_construction = 64)',
       ],
     );
   });
@@ -1132,7 +1363,7 @@ suite("postgres generator", () => {
         ...withVectors([{ column: "emb", indexType: HNSW }]),
         postgres: { indexes: [{ columns: ["emb"] }] },
       });
-      const sameColumnNames = indexNames(sameColumn);
+      const sameColumnNames = finalNames(sameColumn, "index", INDEX_CREATED);
       if (
         sameColumnNames.length === 2 &&
         sameColumnNames.every((name) => name === "t_emb_idx")
@@ -1142,19 +1373,24 @@ suite("postgres generator", () => {
       expectInOrder(
         sameColumn,
         [
-          'create index "t_emb_idx" on "my_db"."public"."t" using btree ("emb")',
-          'create index "t_emb_idx1" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)',
+          'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("emb")',
+          'create index "t_emb_idx1__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+            '("emb" vector_cosine_ops)',
+          renameIndex("t_emb_idx"),
+          renameIndex("t_emb_idx1"),
         ],
         "same_column:",
       );
-      const names = indexNames(
+      const names = finalNames(
         statements(GS, {
           ...withVectors([{ column: "emb", indexType: HNSW }]),
           target: { schema: "public", name: "t".repeat(60) },
         }),
+        "index",
+        INDEX_CREATED,
       );
       expect(names.length, "long_name: indexes").equals(1);
-      expect(Buffer.byteLength(names[0], "utf8"), names[0]).lte(63);
+      expect(bytes(names[0]), names[0]).lte(63);
       expect(names[0].endsWith("_idx"), names[0]).equals(true);
     }),
   );
