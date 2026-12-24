@@ -538,3 +538,276 @@ Evidence: run by hand, 2026-12-23, `sqlanvil format <project> --check` @c41031e8
 Diagnosis: read from the code, and shown by the run above: printFormatFilesResult prints one heading, "Successfully formatted:", for every file that neither failed nor needs formatting (cli/console.ts:560), and does not know that --check wrote nothing.
 Resolution: open, intended: with --check, files that are already formatted are listed under "Already formatted:" (owner, 2026-12-23)
 Recurrence of: -
+
+### E-043 A double quote in a name breaks out of the quoted identifier
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:296 @a3f9f10a)
+Classification: unclassified
+Touches: FR-112, FR-115, FR-116, FR-117, FR-118, FR-119, FR-123, FR-124, FR-125, FR-129, FR-131, FR-132
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a and the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-112.4: createSchema is rejected with `syntax error at or near "q"`
+  T-115.4: deleteTable is rejected with `syntax error at or near "b"`
+  T-116.7: setMetadata is rejected with `syntax error at or near "b"`
+  T-117.3: the statement of the indexed table holds `tablespace "d"k"`
+Diagnosis: read from the code, and shown by the suite: names are put between double quotes without doubling an embedded `"` in deleteTable (postgres.ts:296), createSchema (311), setMetadata (336, 352), createSchemaSql and dropSchemaCascadeSql (postgres_execution_sql.ts:67, 71), the unique index and key columns (159-163), tablespace (261, 329), index names and columns (277-285), partition columns (325, 364), insert and upsert columns (410, 424-434), and the Supabase owner role and vector column (supabase_execution_sql.ts:37, 59). The same files escape targets through resolveTarget, which doubles the quote since commit 5923d271, whose message says a name that ends the quoted identifier early is the defect it fixes "wherever they are written into SQL".
+Resolution: open, intended: every `"` inside a name is doubled wherever the name is written into SQL (owner, 2026-12-24)
+Recurrence of: -
+
+### E-044 A bigint above 2^53 loses its last digits
+Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:14 @a3f9f10a)
+Classification: unclassified
+Touches: FR-110
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-110.2: hi is the number 9007199254740992
+Diagnosis: read from the code, and shown by the suite: every int8 value is parsed with `Number`, so a value outside ±9007199254740991 is rounded without an error. The `TODO` on line 13 says this truncates large values and that the parser should change to Long.
+Resolution: open, intended: a bigint outside the safe range is returned as a string with its exact digits; inside it, still a number (owner, 2026-12-24)
+Recurrence of: -
+
+### E-045 The type map spells timestamptz as TIMESTAMPZ
+Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:204 @a3f9f10a)
+Classification: unclassified
+Touches: FR-113
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-113.6: the three calls return 0, 0 and 8, not 8, 8 and 8
+Diagnosis: read from the code, and shown by the suite: convertFieldType maps `TIMESTAMPZ`, which is no Postgres type name; `timestamptz` falls to UNKNOWN. The list holds the short aliases of the other types (FLOAT8, INT4, BOOL, BPCHAR), so a missing T is the likely cause. Both catalog queries of the adapter return the long name `timestamp with time zone`, which is mapped, so no caller shows the fault today.
+Resolution: open, intended: `timestamptz` maps the same as `timestamp with time zone` (owner, 2026-12-24)
+Recurrence of: -
+
+### E-046 verifyServiceRolePermissions is true for any user
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/supabase.ts:48 @a3f9f10a)
+Classification: unclassified
+Touches: FR-133
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-133.1: the value is `function`
+Diagnosis: read from the code, and shown by the suite: the method returns true whenever `select current_user` returns a name, so every login passes. Its name says it verifies service-role permissions. Nothing in the repository calls it, so no requirement was written for it.
+Resolution: open, intended: the method is removed; nothing calls it (owner, 2026-12-24)
+Recurrence of: -
+
+### E-047 postgres.partition is ignored on an incremental table
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:157 @a3f9f10a)
+Classification: unclassified
+Touches: FR-123
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-123.3: the full build is a plain `create table "my_db"."public"."t" as` with no partition
+  T-123.4: compile with a uniqueKey that lacks the partition column exits 0
+Diagnosis: read from the code, and shown by the suite: the full build of an incremental table calls createTable, which never reads `postgres.partition`; only the plain-table branch does (210-216). The table is created unpartitioned with no message. IncrementalTableConfig accepts the block (protos/configs.proto), AGENTS.md:64-65 says storage, indexes and partitioning go in `postgres: {}` on table and incremental, and the deprecation note in core/actions/incremental_table.ts:420-423 points incremental users there for partitioning.
+Resolution: open, intended: `postgres.partition` applies in an incremental table's full build; a `uniqueKey` that lacks a partition column is a compile error, because Postgres can't enforce that key (owner, 2026-12-24)
+Recurrence of: -
+
+### E-048 unlogged is ignored on a partitioned table
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:336 @a3f9f10a)
+Classification: unclassified
+Touches: FR-119
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-119.7: the leaf partition t__p0__us is made with `create table` and not `create unlogged table`
+Diagnosis: read from the code, and shown by the suite: the partitioned build emits plain `create table` for the parent and every child, so `unlogged: true` has no effect and no message says so. protos/configs.proto documents the option as CREATE UNLOGGED TABLE, with no exception. CLAUDE.md names only fillfactor as not applicable to a partitioned parent. The child tables hold the rows and could be unlogged.
+Resolution: open, intended: the partitions that hold rows are created as unlogged (owner, 2026-12-24)
+Recurrence of: -
+
+### E-049 A query that ends in a line comment swallows the SQL after it
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:415 @a3f9f10a)
+Classification: unclassified
+Touches: FR-119, FR-121, FR-124, FR-125, FR-129
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-124.5: the append holds more SQL on the same line after `-- note`
+Diagnosis: read from the code, and shown by the suite: text is appended on the query's last line. After a trailing `-- comment`, `) as insertions` (413, 415, 428, 442) and `) as q` (343) are commented out, which gives a syntax error; ` with no data` (63, 334, 404) is commented out silently, so the validate stub, the staging table or a `noData` view is filled with rows, against the comment on line 62 ("materializes no rows"). The sibling code guards this case: bigquery_execution_sql.ts:655 and 659 close on a new line, and so does core/compilation_sql/index.ts:166-170 (upstream #2424).
+Resolution: open, intended: a new line follows the query before any SQL is added (owner, 2026-12-24)
+Recurrence of: -
+
+### E-050 Two long table names can share one pk_ index name
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:159 @a3f9f10a)
+Classification: unclassified
+Touches: FR-123, FR-125
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-123.5: the unique index name is 71 bytes long
+Diagnosis: read from the code, and shown by the suite: the unique index is named `pk_<schema>_<table>` with no length cap and created with `if not exists`. Postgres cuts names to 63 bytes, so 2 tables of one schema whose names agree in the kept part get the same index name; the second create is skipped with a notice, and that table's next upsert fails because no unique index matches its `on conflict` columns. defaultIndexName (297) and the MySQL sibling (mysql_execution_sql.ts:114) handle the 63-character limit explicitly, though a plain cut would not prevent the clash either.
+Resolution: open, intended: `pk_<schema>_<table>` stays when it fits in 63 bytes; otherwise it is shortened and gets a hash of the full name (owner, 2026-12-24)
+Recurrence of: -
+
+### E-051 Derived index names lose their suffix and can clash
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:297 @a3f9f10a)
+Classification: unclassified
+Touches: FR-118, FR-132
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-118.5: the shortened index name does not end in `_idx`
+  T-118.6: both indexes are named `t_id_idx`
+  T-132.5: the vector index is named `t_emb_idx`, as the first index is
+Diagnosis: read from the code, and shown by the suite: the whole name is cut to 63 characters, so a long table name drops the columns and the `_idx` or `_key` suffix, and 2 unnamed indexes on that table get one name. Two unnamed indexes on the same columns (for example btree and gin), or a vector index and an unnamed index on its column, clash at any length. The second `create index` then fails with "already exists". The comment on lines 289-291 says the name mirrors Postgres's own default, which shortens the parts, keeps the suffix and adds a number on a clash.
+Resolution: open, intended: the table and column parts are shortened, the `_idx` or `_key` suffix is kept, and a clash gets a number (owner, 2026-12-24)
+Recurrence of: -
+
+### E-052 sslMode allow, prefer and verify-ca do not mean what libpq says
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:43 @a3f9f10a)
+Classification: unclassified
+Touches: FR-102
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-102.5: under verify-ca the message holds `Hostname/IP does not match certificate's altnames`
+Diagnosis: read from the code, and shown by the suite: `allow` and `prefer` always require TLS and fail on a server without it, and `verify-ca` sets the same `rejectUnauthorized: true` as `verify-full`, under which Node also checks the host name. protos/configs.proto (PostgresConnection.ssl_mode) lists the 6 modes and links the libpq page for their meaning: `allow` and `prefer` may use plaintext, and `verify-ca` does not check the host name. Against this being a bug: the message of commit 4463a858 states the mapping of allow, prefer and an empty value to unverified TLS as chosen. It does not mention the host-name check.
+Resolution: open, intended: verify-ca checks the authority but not the host name; allow and prefer keep requiring TLS, and the docs say so (owner, 2026-12-24)
+Recurrence of: -
+
+### E-053 executeRaw on the adapter cannot take the named params its interface declares
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:99 @a3f9f10a)
+Classification: unclassified
+Touches: FR-108
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-108.4: executeRaw is rejected with `values.map is not a function`
+Diagnosis: read from the code, and shown by the suite: the adapter's executeRaw passes `params` on unchanged, and the driver calls `values.map` on it (pg-cursor index.js), so an object fails with a TypeError. IDbClient.executeRaw (cli/api/dbadapters/index.ts:37-51) declares `params` as a named object, IDbAdapter extends it, and the client inside withClientLock converts the object to positions (postgres.ts:130-131). The one caller, cli/api/commands/jit/rpc.ts:40, passes an object. mysql.ts:76-85 has the same shape.
+Resolution: open, intended: the adapter's executeRaw accepts named params, as the locked client does (owner, 2026-12-24)
+Recurrence of: -
+
+### E-054 The connection error shows port 0 when no port is set
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:69 @a3f9f10a)
+Classification: unclassified
+Touches: FR-101
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-101.4: the message names `no-such-host.invalid:undefined`
+Diagnosis: read from the code, and shown by the suite: credentials without a port pass the check (credentials.ts:55-60 requires only host), and the driver then uses PGPORT or 5432, but the message prints the raw field: 0 from the decoded message, or undefined from a plain object. supabase.ts:36 does the same. The MySQL sibling prints the port it uses (mysql.ts:39, 53), and the public guide gives 5432 as the default (sqlanvil-com guides/postgres.mdx:197).
+Resolution: open, intended: the message shows the port actually used, 5432 by default (owner, 2026-12-24)
+Recurrence of: -
+
+### E-055 Cancelling a statement does not stop it on the server
+Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:116 @a3f9f10a)
+Classification: unclassified
+Touches: FR-107
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-107.2: the call was rejected 19518 ms after the cancel
+  probe on PostgreSQL 15, 2026-12-24, with the same driver calls as cli/api/utils/postgres.ts: `create table … as select 1 as id from pg_sleep(4)`, cancelled after 500 ms, was rejected after 4011 ms, and the table existed after 8 s (T-107.3)
+Diagnosis: read from the code, and shown by the suite: the cancel handler destroys the query stream. The stream closes its cursor, which queues a close and a sync message and waits for the server to be ready again (pg-query-stream `_destroy`, pg-cursor `close`; read at pg-cursor 2.22.1 in another checkout). No cancel request is sent and the connection is not closed first. So the call rejects only after the running statement has finished, and a `create table as` or an insert still commits, though the error says "Query cancelled.". The BigQuery sibling rejects at once when cancelled (bigquery.ts:569-572).
+Resolution: open, intended: a cancel request goes to the server and the call rejects promptly; the statement does not commit after a successful cancel (owner, 2026-12-24)
+Recurrence of: -
+
+### E-056 The columns of a table are read without an order
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:213 @a3f9f10a)
+Classification: unclassified
+Touches: FR-113, FR-124, FR-125
+Diagnosis: read from the code, not reproduced: the information_schema.columns query selects ordinal_position but has no `order by`, so Postgres does not promise the field order. The sibling query for materialized views in the same method orders by attnum (239), and the MySQL adapter orders by ordinal_position (mysql.ts:192). The insert names its columns, so data stays correct; the generated SQL and the reported fields can change order.
+Resolution: open, intended: columns are returned in ordinal_position order (owner, 2026-12-24)
+Recurrence of: -
+
+### E-057 Rebuilding a relation is not one transaction, though the docs say it is
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:217 @a3f9f10a)
+Classification: unclassified
+Touches: FR-117, FR-119, FR-120, FR-121, FR-123
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-117.4: none of the 6 runs keeps the row 7: S.t is gone (table, incremental, view, matview), empty (partitioned) or holds the new rows 1, 1 (late_failure)
+Diagnosis: read from the code, and shown by the suite: drop, create, index and insert are separate tasks, and neither the generator nor the runner opens a transaction (no `begin` for Postgres in cli/api). If the create fails, the old table is already gone, and readers see no table while the query runs. The public guide says tables are created "using a transactional drop-and-recreate pattern" and shows BEGIN and COMMIT (sqlanvil-com guides/postgres.mdx:41-63); docs/postgres_first_class_design.md:146-147 (SQLAnvil/docs) says the same.
+Resolution: open, intended: drop, create, indexes, insert and the `supabase` block run in one transaction, with pre- and post-operations outside it; if a step fails, the old relation stays (owner, 2026-12-24)
+Recurrence of: -
+
+### E-058 defaultSchema in the credentials has no effect
+Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:44 @a3f9f10a)
+Classification: unclassified
+Touches: FR-101
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-101.5: `select n from t` fails with `relation "t" does not exist`
+Diagnosis: read from the code, and shown by the suite: neither adapter's `create` reads `credentials.defaultSchema`, and no code sets `search_path`. The public guide describes the field as "Connection search-path schema" (sqlanvil-com guides/postgres.mdx:202), and init writes it into every credentials file (cli/api/commands/init.ts:53). An unqualified name in an operation resolves in the login role's own search path.
+Resolution: open, intended: defaultSchema goes first in the search path and the rest of the role's path is kept, since replacing the whole path could hide Supabase's `extensions` schema (owner, 2026-12-24)
+Recurrence of: -
+
+### E-059 An unknown sslMode is accepted without a word
+Detected: 2026-12-24, confirmation of FR-102 (open question Q-27)
+Classification: unclassified
+Touches: FR-102
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-102.7: the message does not list the valid sslMode values
+Diagnosis: read from the code, and shown by the suite: any text but `disable`, `verify-ca` and `verify-full` gives TLS without a certificate check (cli/api/dbadapters/postgres.ts:42-55, supabase.ts:13), so the misspelling `verify_full` turns the check off and nothing says so.
+Resolution: open, intended: an unknown sslMode is rejected before connecting, with a message that lists the valid values (owner, 2026-12-24)
+Recurrence of: -
+
+### E-060 Missing credentials fall back to the PG* environment variables
+Detected: 2026-12-24, confirmation of FR-101 (open question Q-29)
+Classification: unclassified
+Touches: FR-101
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-101.6: the message of the no_user run starts with `Could not connect to Postgres at 127.0.0.1` and does not name the user field
+Diagnosis: read from the code, and shown by the suite: the adapter passes undefined fields on (cli/api/dbadapters/postgres.ts:45-50), and the driver then takes `PGUSER`, `PGDATABASE`, `PGHOST` and `PGPORT` or its own defaults, so a run can reach a database the project does not name. The public guide marks `user` and `database` as required.
+Resolution: open, intended: `user` and `database` are required; only the `PGPASSWORD` fallback stays (owner, 2026-12-24)
+Recurrence of: -
+
+### E-061 Opening a connection has no time limit
+Detected: 2026-12-24, confirmation of FR-101 (open question Q-31)
+Classification: unclassified
+Touches: FR-101, FR-104
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-101.8: create has not settled after 45 s
+Diagnosis: read from the code, and shown by the suite: the pool gets no `connectionTimeoutMillis` (cli/api/utils/postgres.ts:23-26), so a server that accepts the connection and never answers holds `create` for as long as the network allows.
+Resolution: open, intended: 30 seconds to open a connection, not counting the wait for a free one; no statement timeout (owner, 2026-12-24)
+Recurrence of: -
+
+### E-062 Port 6543 on Supabase gives no warning
+Detected: 2026-12-24, confirmation of FR-101 (open question Q-32)
+Classification: unclassified
+Touches: FR-101
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-101.10: stderr does not hold 6543
+Diagnosis: read from the code, and shown by the suite: `SupabaseDbAdapter.create` does not look at the port (cli/api/dbadapters/supabase.ts:13-41). Memory note project_sqlanvil_supabase_connection.md (2026-06-27) says the transaction pooler on 6543 breaks `validate`.
+Resolution: open, intended: a Supabase project that uses port 6543 gets a warning (owner, 2026-12-24)
+Recurrence of: -
+
+### E-063 A Supabase table in public without row-level security gives no warning
+Detected: 2026-12-24, confirmation of FR-131 (open question Q-33)
+Classification: unclassified
+Touches: FR-131
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-131.4: no line of stderr holds both the name of the open table and enableRls
+Diagnosis: read from the code, and shown by the suite: the generator emits `enable row level security` only for `enableRls` (cli/api/dbadapters/supabase_execution_sql.ts:29-41), and nothing warns when it is absent. Memory note project_sqlanvil_supabase_public_schema_risk.md (2026-10-12) says the anonymous API role can then read and change a table in `public`.
+Resolution: open, intended: a warning names each table built in `public` without `enableRls` (owner, 2026-12-24)
+Recurrence of: -
+
+### E-064 A row limit stops an operation part-way
+Detected: 2026-12-24, confirmation of FR-104 (open question Q-37)
+Classification: unclassified
+Touches: FR-104
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-104.8: S.log holds 100 rows
+Diagnosis: read from the code, and shown by the suite: the runner passes `rowLimit: 1` for every task (cli/api/commands/run.ts:1041), and the executor closes the cursor once the limit is reached (cli/api/utils/postgres.ts:125-129), so `select my_function(id) from t` handles only the first batch of rows it fetched, and the run reports success.
+Resolution: open, intended: an operation's statement runs to completion; only the rows returned are limited (owner, 2026-12-24)
+Recurrence of: -
+
+### E-065 tables stops at 10000 relations
+Detected: 2026-12-24, confirmation of FR-114 (open question Q-39)
+Classification: unclassified
+Touches: FR-114
+Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
+  T-114.3: tables gives 10000 relations
+Diagnosis: read from the code, and shown by the suite: the catalog query runs with `rowLimit: 10000` (cli/api/dbadapters/postgres.ts:195) and nothing says that relations were left out.
+Resolution: open, intended: every relation is listed, with no silent limit (owner, 2026-12-24)
+Recurrence of: -
+
+### E-066 An unknown refreshPolicy is ignored
+Detected: 2026-12-24, confirmation of FR-121 (open question Q-42)
+Classification: unclassified
+Touches: FR-121
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-121.5: compile with the unknown refreshPolicy exits 0
+Diagnosis: read from the code, and shown by the suite: the generator compares the text with `on_dependency_change` (cli/api/dbadapters/postgres_execution_sql.ts:187) and takes everything else as unset; the compiler does not check it either (core/utils.ts:625-640), though it rejects an unknown index method or partition kind.
+Resolution: open, intended: an unknown refreshPolicy is a compile error; changed indexes still need a full refresh (owner, 2026-12-24)
+Recurrence of: -
+
+### E-067 Three functions of the area have no caller
+Detected: 2026-12-24, confirmation of FR-133 (open question Q-43)
+Classification: unclassified
+Touches: FR-133
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-133.2: all 5 functions of the case still exist
+Diagnosis: read from the code, and shown by the suite: nothing in the repository calls `validatePublicationState` (cli/api/dbadapters/supabase.ts:58), or `baseTableType` and `tableTypeAsSql` of the Postgres generator (cli/api/dbadapters/postgres_execution_sql.ts:22, 34). The fourth unused function is in E-046.
+Resolution: open, intended: all four unused functions are removed (owner, 2026-12-24)
+Recurrence of: -
+
+### E-068 The version gate on incremental operations can no longer apply
+Detected: 2026-12-24, confirmation of FR-126 (open question Q-45)
+Classification: unclassified
+Touches: FR-126
+Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
+  T-126.3: the statements hold `select 'pre'` and not `select 'inc pre'`
+Diagnosis: read from the code, and shown by the suite: the generator emits the full-build operations on an append for version 1.4.8 and lower (cli/api/dbadapters/postgres_execution_sql.ts:108, 124). Its callers pass the Dataform base version, 3.3.0 today (cli/api/commands/build.ts:45, cli/commands/validate_command.ts:137), so no project reaches that branch.
+Resolution: open, intended: the check is removed and an append always uses the incremental operations (owner, 2026-12-24)
+Recurrence of: -
+
+### E-069 introspect uses no TLS when sslMode is absent
+Detected: 2026-12-24, confirmation of FR-102 (open question Q-26)
+Classification: unclassified
+Touches: -
+Diagnosis: read from the code, not reproduced: `readPostgresSchema` turns TLS on only when `sslMode` is set and is not `disable` (cli/api/commands/introspect.ts:241), so with `sslMode` absent it sends the login in plain text, while the Postgres and Supabase adapters use TLS (cli/api/dbadapters/postgres.ts:43). The file belongs to the sources area, which is not adopted.
+Resolution: open, intended: introspect matches the adapters: TLS without a certificate check when sslMode is absent (owner, 2026-12-24)
+Recurrence of: -

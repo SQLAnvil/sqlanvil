@@ -1,0 +1,6 @@
+sends: "SQL over the PostgreSQL wire protocol, 1 statement per call, through the pg pool; one `select 1` when the adapter is created; TLS unless sslMode is disable"
+expects: "a PostgreSQL server, version 15 or newer, with information_schema, pg_catalog and pg_matviews; tests run PostgreSQL 15 with pgvector 0.8.7"
+auth: {secret: "password in .df-credentials.json (df_credentials, contracts/data-classification.yaml)"}
+limits: "concurrencyLimit connections per adapter when the caller sets it, else 10; 1000 rows and 1048576 bytes per statement unless the caller sets limits; 30 seconds to open a connection; no statement timeout"
+mock: "a loopback TCP stub at the integration level; the PostgresFixture Docker container at the warehouse level"
+failures: {timeout: POSTGRES_CONNECTION_FAILED, 4xx: POSTGRES_QUERY_FAILED, 5xx: POSTGRES_CONNECTION_LOST, outage: POSTGRES_CONNECTION_FAILED}
