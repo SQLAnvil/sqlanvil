@@ -2576,8 +2576,6 @@ T-087.2:
   level: integration
   refs: ["testing.md#Harness"]
   target: code:sa/cli/console.interactiveQuestion
-  known-failing: E-033
-  symptom: 'the missing-answer error starts with `Failed to parse DATAFORM_CLI_TEST_INPUTS: `'
   environment: local
   identity: none
   preconditions: []
@@ -2621,8 +2619,6 @@ T-087.4:
   level: integration
   refs: ["testing.md#Harness"]
   target: code:sa/cli/console.interactiveQuestion
-  known-failing: E-033
-  symptom: 'for the input `[]`, the error''s first line holds `Failed to parse DATAFORM_CLI_TEST_INPUTS` twice'
   environment: local
   identity: none
   preconditions: []
