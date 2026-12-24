@@ -811,3 +811,20 @@ Touches: -
 Diagnosis: read from the code, not reproduced: `readPostgresSchema` turns TLS on only when `sslMode` is set and is not `disable` (cli/api/commands/introspect.ts:241), so with `sslMode` absent it sends the login in plain text, while the Postgres and Supabase adapters use TLS (cli/api/dbadapters/postgres.ts:43). The file belongs to the sources area, which is not adopted.
 Resolution: open, intended: introspect matches the adapters: TLS without a certificate check when sslMode is absent (owner, 2026-12-24)
 Recurrence of: -
+
+### E-070 A partitioned table with a long name collides with its own staging table or partitions, and an existing table can be lost
+Detected: 2026-12-24, reading done for /prd-toolkit:prd-practices postgres
+Classification: unclassified
+Touches: FR-119
+Evidence: PostgreSQL 15, hand-written SQL of the shape the generator emits.
+  Table with a 63-byte name <T>, after: drop table if exists "<T>__sa_stage" cascade;
+    NOTICE: identifier "<T>__sa_stage" will be truncated to "<T>"
+    rows left in pg_class for <T>: 0
+    then: ERROR: relation "<T>" does not exist
+  50-byte table <P>, list partitions <P>__region_north_1 and <P>__region_north_2:
+    NOTICE: identifier "<P>__region_north_1" will be truncated to "<P>__region_nort"
+    NOTICE: identifier "<P>__region_north_2" will be truncated to "<P>__region_nort"
+    ERROR: relation "<P>__region_nort" already exists
+Diagnosis: -
+Resolution: -
+Recurrence of: -
