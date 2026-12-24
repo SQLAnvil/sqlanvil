@@ -811,3 +811,22 @@ Touches: -
 Diagnosis: read from the code, not reproduced: `readPostgresSchema` turns TLS on only when `sslMode` is set and is not `disable` (cli/api/commands/introspect.ts:241), so with `sslMode` absent it sends the login in plain text, while the Postgres and Supabase adapters use TLS (cli/api/dbadapters/postgres.ts:43). The file belongs to the sources area, which is not adopted.
 Resolution: open, intended: introspect matches the adapters: TLS without a certificate check when sslMode is absent (owner, 2026-12-24)
 Recurrence of: -
+
+### E-070 A partitioned table with a long name collides with its own staging table or partitions, and an existing table can be lost
+Detected: 2026-12-24, reading done for /prd-toolkit:prd-practices postgres
+Classification: spec gap
+Confirmed: 2026-12-24, "Confirm the class (form)"
+Touches: FR-119
+Evidence: PostgreSQL 15, hand-written SQL of the shape the generator emits.
+  Table with a 63-byte name <T>, after: drop table if exists "<T>__sa_stage" cascade;
+    NOTICE: identifier "<T>__sa_stage" will be truncated to "<T>"
+    rows left in pg_class for <T>: 0
+    then: ERROR: relation "<T>" does not exist
+  50-byte table <P>, list partitions <P>__region_north_1 and <P>__region_north_2:
+    NOTICE: identifier "<P>__region_north_1" will be truncated to "<P>__region_nort"
+    NOTICE: identifier "<P>__region_north_2" will be truncated to "<P>__region_nort"
+    ERROR: relation "<P>__region_nort" already exists
+Explanation: I ran sqlanvil 2.0.0 against a throwaway PostgreSQL 15 with two small projects. In the first, a partitioned table with a 63-byte name already existed and held 1 row: the run failed with `relation ... does not exist`, and the old table and its row were gone. In the second, two partitions of one table had names that differ only at the end: the run failed with `relation ... already exists`. The PRD says the staging table is called `<name>__sa_stage` and a partition `<parent>__<bound name>`, and that afterwards the table holds the rows of the query. PostgreSQL cuts every name to 63 bytes, so both cannot be true for a long name. This is a spec gap and not a code bug because the code uses exactly the names the PRD gives, and the PRD never says what to do when such a name is longer than 63 bytes. It does say so for index names, where you chose to shorten the name and keep it unique. The same rule would fit here.
+Diagnosis: createPartitionedTableTasks and createChildPartitions (cli/api/dbadapters/postgres_execution_sql.ts:323, 360, 376 @cd58a095) append `__sa_stage`, `__<bound name>` and `__default` with no length check. Run: `sqlanvil run <project>` with @sqlanvil/cli 2.0.0, whose cli/api/dbadapters is identical to this commit, on PostgreSQL 15. Expected by AC-119.6: "the table shall hold the query's rows in the matching children and no staging table shall remain." Printed for a 63-byte table name: `relation "probe.aaa…" does not exist` (exit 1), because the first statement, `drop table if exists <name>__sa_stage cascade`, is cut to the table's own name and drops it; the existing table with 1 row was gone afterwards. Printed for a 50-byte table with partitions `region_north_1` and `region_north_2`: `relation "bbb…__region_nort" already exists` (exit 1). AC-119.1 to AC-119.3 give the names and no line of FR-119 covers one longer than 63 bytes; AC-118.5 and AC-123.5 do so for index names only. The transaction of E-057 would keep the old table when the build fails, but the build would still fail.
+Resolution: -
+Recurrence of: -
