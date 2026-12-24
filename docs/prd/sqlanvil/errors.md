@@ -423,6 +423,7 @@ Recurrence of: -
 ### E-032 The test-input echo prints password answers unmasked
 Detected: 2026-12-22, adoption extract of cli (cli/console.ts:99 @c41031e8)
 Classification: code bug
+Confirmed: 2026-12-24, "Confirm the class (form)"
 Touches: FR-087, FR-089
 Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
   T-087.3: stdout holds the synthetic password answer
