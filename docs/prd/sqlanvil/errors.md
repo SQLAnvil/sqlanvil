@@ -371,3 +371,166 @@ Explanation: What was run: the release-area characterization test for the publis
 Diagnosis: Runs: `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` (17 of 18 targets pass) and `scripts/bazel-ci test //tests/prd/release:tarballs.spec --test_tag_filters=integration --build_tests_only --test_output=all --nocache_test_results`, on main after 593021c0: expected 25 keys, printed `release tarballs > @prd T-027.2 the CLI manifest's dependencies are the 25 externals at the root ranges FAILED` with `AssertionError: expected [ '@duckdb/node-api', …(23) ] to deeply equal [ '@duckdb/node-api', …(24) ]`; T-027.1, T-027.3 and T-027.4 pass. Root cause: commit 593021c0 (upstream 3.3.0, #2579) removed `"typeid-js"` from `externals` in packages/@sqlanvil/cli/BUILD (the pkg_json that writes the manifest), removed it from the root package.json, and changed sqlx/format.ts generatePlaceholderId to `randomUUID()`; its commit message said `Refs: none (no behaviour change)`, which was wrong for an adopted area. AC-027.2 quoted: `The CLI manifest shall have dependencies with exactly the keys … tmp, typeid-js, untildify and yargs, each with the version range that the repository's root package.json gives it under dependencies.` AC-027.4 (passes): `The CLI manifest's dependency names shall be exactly the external packages that bundle.js and worker_bundle.js load by a literal require(...)`. packages/@sqlanvil/cli/BUILD is under the release Boundary `packages/**`.
 Resolution: T-027.2 [integration], PRD 4.0.0, fixed in 1ab628d86011c1bc39496d8efce636ea57bfda58
 Recurrence of: -
+
+### E-027 The README's "Selecting actions" table omits --filter
+Detected: 2026-12-22, adoption extract of cli (cli/common_options.ts:133 @c41031e8)
+Classification: unclassified
+Touches: FR-053, FR-064
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-053.2: the section "## Selecting actions" of cli/README.md does not contain --filter
+Diagnosis: read from the code, and shown by the suite: the hand-written "Selecting actions" section of cli/README.md says run, validate and compile share four selection flags and that --include-deps and --include-dependents need --actions or --tags. The code has a fifth flag, --filter, on all three commands (cli/common_options.ts:87), and requireSelection accepts --filter too (cli/common_options.ts:133); the flags' own help text says "Requires --actions, --tags or --filter.". Commit 66c58c28, which added --filter, regenerated only the README's generated blocks.
+Resolution: open, intended: the README documents the --filter flag (owner, 2026-12-23)
+Recurrence of: -
+
+### E-028 An explicit --credentials .df-credentials.json loses to the environment's credentials file
+Detected: 2026-12-22, adoption extract of cli (cli/common_options.ts:237 @c41031e8)
+Classification: unclassified
+Touches: FR-057
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-057.4: "Missing credentials JSON file; not found at path '…/creds/missing.json'." where the file named by --credentials exists
+Diagnosis: read from the code, and shown by the suite: credentialsPathWithEnvironment passes the --credentials value, which defaults to `.df-credentials.json`, to resolveCredentials, which treats a value equal to the default as "not given" (cli/api/commands/environments.ts:61). So `--environment prod --credentials .df-credentials.json` reads the environment's file. The flag's help (cli/common_options.ts:169) and the README's "Other shared flags" table both say an explicit --credentials beats the environment's credentials:.
+Resolution: open, intended: any --credentials given on the command line beats the environment's file, even when its value is .df-credentials.json (owner, 2026-12-23)
+Recurrence of: -
+
+### E-029 Credentials are read from the project directory, where an owner note says the current directory
+Detected: 2026-12-22, adoption extract of cli (cli/common_options.ts:211 @c41031e8)
+Classification: not a defect
+Touches: FR-057
+Diagnosis: read from the code, not reproduced: getCredentialsPath resolves the credentials path against the project directory (cli/common_options.ts:211), so `sqlanvil run some/dir` reads some/dir/.df-credentials.json. The --credentials help and the README say the same. memory note project_sqlanvil_mailing_list_bq_secondary.md (2026-10-12) says SQLAnvil takes the file from the current working directory. The two agree only when the project directory is the current one.
+Resolution: not a defect: credentials paths are resolved against the project directory, as the --credentials help and the README say; the memory note is out of date (confirmed by Ivan Histand, 2026-12-23)
+Recurrence of: -
+
+### E-030 The "Could not find NPM dependencies" hint can no longer appear
+Detected: 2026-12-22, adoption extract of cli (cli/index.ts:22 @c41031e8)
+Classification: unclassified
+Touches: FR-047
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-047.2: stderr holds "Compilation errors:" and "Cannot find module 'sqlanvil-no-such-package'", not the hint
+Diagnosis: read from the code, and shown by the suite: the fail handler prints "Could not find NPM dependencies. Have you run 'sqlanvil install'?" only for an error named VMError whose message contains "Cannot find module" (cli/index.ts:22). That name came from vm2. Since commit e979a574 the project compiles in node:vm, and its resolver throws a plain Error with code MODULE_NOT_FOUND (common/vm/module_resolver.ts:258), so the branch can't be reached. A missing package now prints the generic "sqlanvil encountered an error: Cannot find module …". cli/README.md's install section still says to run install "If compilation fails with `Could not find NPM dependencies`".
+Resolution: open, intended: when project code needs an npm package that isn't installed, print "Could not find NPM dependencies. Have you run 'sqlanvil install'?"; a missing relative file keeps the generic error (owner, 2026-12-23)
+Recurrence of: -
+
+### E-031 Quiet compile errors never fall back to the error's stack
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:298 @c41031e8)
+Classification: unclassified
+Touches: FR-059, FR-065
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-059.4: stderr holds "  definitions/boom.js: boom 059 " and "  definitions/empty.js:  ", with no stack
+Diagnosis: read from the code, and shown by the suite: in quiet mode the error text is `compileError.message + " " + formatStackTraceForQuietCompilation(compileError) || compileError.stack`. The `+` binds tighter than `||`, and the left side always holds at least " ", so the `|| compileError.stack` fallback never runs. An error with no message prints "undefined " and no stack, and any error other than "Unexpected identifier" prints its message with a trailing space and no location. The non-quiet branch beside it (`compileError.stack || compileError.message`) shows a fallback was meant.
+Resolution: open, intended: with --quiet, an error prints its message with no trailing space, or its stack when it has no message; "Unexpected identifier" errors keep their first three stack lines (owner, 2026-12-23)
+Recurrence of: -
+
+### E-032 The test-input echo prints password answers unmasked
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:99 @c41031e8)
+Classification: unclassified
+Touches: FR-087, FR-089
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-087.3: stdout holds the synthetic password answer
+Diagnosis: read from the code, and shown by the suite: interactivePasswordQuestion calls getTestInput (cli/console.ts:128), and getTestInput always prints `[TEST_INPUT for "<question>"]: "<answer>"` to stdout (cli/console.ts:99) before the masked `<question> ********` line. The function's comment (cli/console.ts:123) says the test input is "echoed masked", and the second line masks it, so the password answer leaks into stdout under DATAFORM_CLI_TEST_INPUTS. The testing.md Leak checks scan CLI output for passwords.
+Resolution: open, intended: a password answer is never printed; every echo of it shows ******** (owner, 2026-12-23)
+Recurrence of: -
+
+### E-033 getTestInput reports its own errors as JSON parse failures
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:109 @c41031e8)
+Classification: unclassified
+Touches: FR-087
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-087.2: the missing-answer error holds "Failed to parse"
+  T-087.4: for the input [], line 1 of stderr holds "Failed to parse DATAFORM_CLI_TEST_INPUTS" twice
+Diagnosis: read from the code, and shown by the suite: the try block in getTestInput throws "[MISSING TEST_INPUT for …]" and "Failed to parse DATAFORM_CLI_TEST_INPUTS: Expected a JSON object, …". Its own catch (cli/console.ts:109) then wraps both as `Failed to parse DATAFORM_CLI_TEST_INPUTS: <message>`. A missing key is reported as a parse failure, and the non-object error gets the prefix twice. The catch is meant for JSON.parse failures; the code it wraps distinguishes the cases.
+Resolution: open, intended: a missing answer prints only `[MISSING TEST_INPUT for "<prompt>"]`; the "Failed to parse" prefix appears once, and only when the value isn't a JSON object (owner, 2026-12-23)
+Recurrence of: -
+
+### E-034 run --build-only fails on a project with an export, import, extract or script
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:332 @c41031e8)
+Classification: unclassified
+Touches: FR-077
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/integration/... //tests/api/... //tests/warehouse/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH` @c41031e8
+  T-077.4: exit code 1, stderr "sqlanvil encountered an error: Unrecognized action type: export"
+Diagnosis: read from the code, and shown by the suite: without --json, printExecutionGraph throws `Unrecognized action type: <type>` for any action that is not a table, assertion or operation (cli/console.ts:332). build() puts exports, imports, extracts and scripts into the same action list (cli/api/commands/build.ts:71), so --build-only ends with that error and exit code 1 as soon as one is selected. --build-only is documented as showing what would run, and with --json the same graph prints.
+Resolution: open, intended: --build-only lists every selected action, exports, imports, extracts and scripts included, each type under its own count line, and exits 0 (owner, 2026-12-23)
+Recurrence of: -
+
+### E-035 run prints no result line for exports, imports, extracts and scripts
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:395 @c41031e8)
+Classification: unclassified
+Touches: FR-071
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/integration/... //tests/api/... //tests/warehouse/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH` @c41031e8
+  T-071.5 (rerun by hand with the output directory present): exit code 0, and no line names the export, the import or the script
+  T-071.6: stderr holds "postgres import error: …" and "script error: Script exited with code 3.", and no line names either action
+  T-071.7: nothing is printed for the skipped export
+  T-071.8: nothing is printed for the disabled export
+Diagnosis: read from the code, and shown by the suite: printExecutedAction has a line for tables, assertions and operations only (cli/console.ts:395). A successful export, import, extract or script matches no inner case, falls through into the FAILED branch and prints nothing; a failed one prints its SQL and error message with no line naming the action; a skipped or disabled one prints nothing. The function comment says it prints each finished action once (cli/commands/run_command.ts:200).
+Resolution: open, intended: exports, imports, extracts and scripts each print a result line naming the action when they succeed, fail, are skipped or are disabled, worded like operations (owner, 2026-12-23)
+Recurrence of: -
+
+### E-036 compile --json writes the "Artifacts skipped" warning into its JSON output
+Detected: 2026-12-22, adoption extract of cli (cli/commands/compile_command.ts:221 @c41031e8)
+Classification: unclassified
+Touches: FR-060, FR-061, FR-062, FR-066
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-066.4: with --json, stdout ends "Artifacts skipped: ENOTDIR: not a directory, mkdir …" after the JSON, and stderr is empty
+Diagnosis: read from the code, and shown by the suite: compile always passes print as the warn callback (cli/commands/compile_command.ts:221), so when the catalog cannot be written, "Artifacts skipped: ..." follows the JSON, dot or Mermaid document on stdout and the output no longer parses. run sends the same warning to stderr when --json is set (cli/commands/run_command.ts:596) to keep stdout one JSON document.
+Resolution: open, intended: with --json, --dot or --mermaid, the "Artifacts skipped" warning goes to stderr, so stdout holds only the document (owner, 2026-12-23)
+Recurrence of: -
+
+### E-037 format prints the per-file errors on stdout under a header on stderr
+Detected: 2026-12-22, adoption extract of cli (cli/console.ts:572 @c41031e8)
+Classification: unclassified
+Touches: FR-094, FR-096, FR-049
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-094.4: stdout holds "  definitions/dangling.sqlx: ENOENT: no such file or directory, …"
+  T-096.1, T-096.2: stdout holds "Refusing to format file outside project directory: …"
+Diagnosis: read from the code, and shown by the suite: printFormatFilesResult prints "Errors encountered during formatting:" on stderr but each `<file>: <message>` line with writeStdOut (cli/console.ts:572). The branch above it, for files that need formatting, writes both its header and its file lines to stderr.
+Resolution: open, intended: the per-file error lines go to stderr, with their header (owner, 2026-12-23)
+Recurrence of: -
+
+### E-038 --execution-timeout does not count compilation time
+Detected: 2026-12-22, adoption extract of cli (cli/commands/run_command.ts:234 @c41031e8)
+Classification: unclassified
+Touches: FR-081
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/integration/... //tests/api/... //tests/warehouse/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH` @c41031e8
+  T-081.3: with a 6 s compile and --execution-timeout 3s, exit code 0 and "Table created:  <schema>.t1 [table]"
+Diagnosis: read from the code, and shown by the suite: the flag help says it is a deadline for the entire run, "compilation plus every action" (cli/commands/run_command.ts:236). The value is only passed to build() after compile has finished (cli/commands/run_command.ts:447), and the timer starts when the runner starts executing (cli/api/commands/run.ts:288). Time spent compiling, reading the warehouse state and running --run-tests is not counted.
+Resolution: open, intended: the deadline starts when the command starts, and counts compilation, reading warehouse state, --run-tests and every action, as the 1.32.0 release notes promise (owner, 2026-12-23)
+Recurrence of: -
+
+### E-039 Number prompts accept text after the digits
+Detected: 2026-12-22, adoption extract of cli (cli/interactive_init.ts:122 @c41031e8)
+Classification: unclassified
+Touches: FR-089
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-089.6: the port answer "5432x" is accepted and init exits 0
+Diagnosis: read from the code, and shown by the suite: askInt uses parseInt and rejects only NaN (cli/interactive_init.ts:122), so an answer such as "5432x" is taken as 5432, although the message for a rejected answer says "Entered value must be an integer.".
+Resolution: open, intended: a number prompt accepts only a whole number; "5432x" is rejected and asked again (owner, 2026-12-23)
+Recurrence of: -
+
+### E-040 compile does not count or list exports, imports, extracts and scripts
+Detected: 2026-12-23, characterization suite of cli (T-058.3)
+Classification: unclassified
+Touches: FR-058
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-058.3: "Compiled 1 action(s)." and only "1 dataset(s):" for a project with a table, an export, an import and a script
+Diagnosis: read from the code, and shown by the suite: printCompiledGraph adds up tables, assertions and operations only (cli/console.ts:229), and prints a list for those three kinds alone. sqlanvil run also executes exports, imports, extracts and scripts, so the summary leaves out actions that will run.
+Resolution: open, intended: compile counts and lists every action run would execute, exports, imports, extracts and scripts included, and not declarations (owner, 2026-12-23)
+Recurrence of: -
+
+### E-041 init --iceberg asks forever when no answer is valid
+Detected: 2026-12-23, characterization suite of cli (T-086.4)
+Classification: unclassified
+Touches: FR-086
+Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
+  T-086.4: init was still asking for the bucket name when the test stopped it after 10 s; no exit code
+Diagnosis: read from the code, and shown by the suite: each of the four questions of promptForIcebergConfig sits in a `while (true)` loop (cli/util.ts:74, 90, 106, 122) that ends only on a valid answer. With DATAFORM_CLI_TEST_INPUTS the same invalid answer comes back every time, so init never ends.
+Resolution: open, intended: after 20 invalid answers to one Iceberg question, init fails with `No valid answer provided for: <prompt>` and exits 1 (owner, 2026-12-23)
+Recurrence of: -
+
+### E-042 format --check says "Successfully formatted" for files it did not touch
+Detected: 2026-12-23, characterization suite of cli (T-095.3)
+Classification: unclassified
+Touches: FR-095
+Evidence: run by hand, 2026-12-23, `sqlanvil format <project> --check` @c41031e8, on a project with two files already formatted and two not
+  stdout: "Successfully formatted:" followed by the two files already formatted; no file was changed
+Diagnosis: read from the code, and shown by the run above: printFormatFilesResult prints one heading, "Successfully formatted:", for every file that neither failed nor needs formatting (cli/console.ts:560), and does not know that --check wrote nothing.
+Resolution: open, intended: with --check, files that are already formatted are listed under "Already formatted:" (owner, 2026-12-23)
+Recurrence of: -

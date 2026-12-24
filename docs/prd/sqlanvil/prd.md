@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 5.0.1
+version: 5.1.0
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-22
+updated: 2026-12-24
 language: en
 sql-dialect: duckdb
 ---
@@ -97,7 +97,7 @@ flowchart LR
 | Object (glob) | Linter command | Rules live in | Applies to | Decision |
 |---|---|---|---|---|
 | `**/*.ts` | `scripts/bazel-ci run //:eslint -- '**/*.ts'` (run by `scripts/lint`, which first installs node_modules and builds the generated sources, locally and in the repository's own `lint` GitHub Actions workflow, added in the 3.1.6–3.1.8 upstream sync; not a prd-toolkit CI job, E-009) | `eslint.config.js`, `eslint-rules/` | code | declined |
-| `**/*.ts` | `scripts/bazel-ci run //:prettier -- --ignore-path .prettierignore --check` (every tracked .ts file in CI; `scripts/lint` checks every .ts file too, since the 3.1.6–3.1.8 upstream sync; `.prettierignore` leaves out the generated characterization suites under `tests/prd/`, E-010) | `.prettierrc`, `.prettierignore` | code | enforced |
+| `**/*.ts` | `scripts/bazel-ci run //:prettier -- --ignore-path .prettierignore --check` (every tracked .ts file in CI; `scripts/lint` checks every .ts file too, since the 3.1.6–3.1.8 upstream sync; `.prettierignore` leaves out the generated characterization suites under `tests/prd/` and `tests/warehouse/`, E-010) | `.prettierrc`, `.prettierignore` | code | enforced |
 | `cli/README.md` | `scripts/bazel-ci test //cli:readme_generated_test` (a unit-level target, so the unit level already runs it; not a separate CI job, E-011) | `cli/` command and option definitions | code | declined |
 
 ## 6. Skills registry
@@ -130,7 +130,7 @@ See adoption.md.
 
 - Version scheme: `SQLANVIL_VERSION` in `version.bzl` is sqlanvil's own SemVer line and the published `@sqlanvil/*` version; `DF_VERSION` is the upstream Dataform release the fork is synced to, shown as metadata (`sqlanvil --version`) only.
 - Upstream citations: behaviour inherited unchanged from Dataform OSS is recorded as requirements whose `Source:` cites the upstream file in `dataform-co/dataform` at the tag named by `DF_VERSION` (today `3.3.0`), the release the fork is synced to; an upstream sync moves the cited tag with it (decided on SQLAnvil/sqlanvil#63, tag chosen by the owner 2026-11-22; moved from `3.1.5` to `3.1.8` by the sync on SQLAnvil/sqlanvil#67, to `3.1.9` by the sync on SQLAnvil/sqlanvil#72, to `3.2.0` by the sync on SQLAnvil/sqlanvil#73, and to `3.2.1` by the sync on SQLAnvil/sqlanvil#76).
-- Compatibility: the CLI requires a `@sqlanvil/core` with the same major version and at least the CLI's `major.minor.0`.
+- Compatibility: the CLI accepts any `@sqlanvil/core` from 1.0.0 up to, but not including, the CLI's next major version (owner, 2026-12-23).
 - Breaking for the CLI: a removed or renamed command or flag, a changed exit code, or a changed field in `--json` output. Human-readable text output may change in a minor release (owner, 2026-11-22).
 - Breaking for projects: a `workflow_settings.yaml` key, an action config key or an `actions.yaml` key that is removed or changes meaning, so a project that compiled before fails or behaves differently. A new optional key is not breaking (owner, 2026-11-22).
 - Breaking for compiled SQL: a change that leaves different tables, columns or rows in the warehouse for the same project and data. A rewrite with the same results (formatting, an equivalent statement) is not breaking (owner, 2026-11-22).
@@ -189,6 +189,63 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-041 | Regenerate the reference pages into sqlanvil-com | live | features/release.md | 3.0.2 |
 | FR-042 | Ship no script that bumps DF_VERSION | live | features/release.md | 3.0.2 |
 | FR-043 | Refuse to run the CLI on Node.js below 24.15.0 | live | features/release.md | 5.0.1 |
+| FR-044 | Print the CLI version | live | features/cli.md | 5.1.0 |
+| FR-045 | Show help for the CLI and for one command | live | features/cli.md | 5.1.0 |
+| FR-046 | Reject unknown arguments and suggest a command | live | features/cli.md | 5.1.0 |
+| FR-047 | Report a failed command on stderr and exit 1 | approved | features/cli.md |  |
+| FR-048 | Flush output before exiting with the command's exit code | live | features/cli.md | 5.1.0 |
+| FR-049 | Colour messages unless NO_COLOR is set, and send errors and warnings to stderr | approved | features/cli.md |  |
+| FR-050 | Resolve the project directory and require a sqlanvil project | live | features/cli.md | 5.1.0 |
+| FR-051 | Accept list selection flags as space- or comma-separated values | live | features/cli.md | 5.1.0 |
+| FR-052 | Check the --filter flag before compiling | live | features/cli.md | 5.1.0 |
+| FR-053 | Require a selection for --include-deps and --include-dependents | approved | features/cli.md |  |
+| FR-054 | Bound compilation time with --timeout | live | features/cli.md | 5.1.0 |
+| FR-055 | Override workflow_settings.yaml with the project-config flags | live | features/cli.md | 5.1.0 |
+| FR-056 | Layer a named environment under the flags | live | features/cli.md | 5.1.0 |
+| FR-057 | Choose the credentials file | approved | features/cli.md |  |
+| FR-058 | Print the compile summary | approved | features/cli.md |  |
+| FR-059 | Shorten the compile output with --quiet | approved | features/cli.md |  |
+| FR-060 | Print the compiled graph as JSON | approved | features/cli.md |  |
+| FR-061 | Print the dependency graph in Graphviz dot format | approved | features/cli.md |  |
+| FR-062 | Print the dependency graph as a Mermaid flowchart | approved | features/cli.md |  |
+| FR-063 | Allow one graph output format at a time | live | features/cli.md | 5.1.0 |
+| FR-064 | Filter the printed graph with the selection flags | approved | features/cli.md |  |
+| FR-065 | Report compilation errors from compile | approved | features/cli.md |  |
+| FR-066 | Write the catalog after a clean compile | approved | features/cli.md |  |
+| FR-067 | Recompile on change with --watch | live | features/cli.md | 5.1.0 |
+| FR-068 | Refuse to compile without an installed @sqlanvil/core | live | features/cli.md | 5.1.0 |
+| FR-069 | Check the installed @sqlanvil/core version | live | features/cli.md | 5.1.0 |
+| FR-070 | Serve compile and JiT requests in the worker process | live | features/cli.md | 5.1.0 |
+| FR-071 | Print each action's result during a run | approved | features/cli.md |  |
+| FR-072 | Print the run result as JSON | live | features/cli.md | 5.1.0 |
+| FR-073 | Report a run that selects no actions | live | features/cli.md | 5.1.0 |
+| FR-074 | Run a stored compiled graph with --graph | live | features/cli.md | 5.1.0 |
+| FR-075 | Stop a run on compilation errors | live | features/cli.md | 5.1.0 |
+| FR-076 | Validate instead of dry-running on Postgres, Supabase and MySQL | live | features/cli.md | 5.1.0 |
+| FR-077 | Build the execution graph only with --build-only | approved | features/cli.md |  |
+| FR-078 | Rebuild protected incremental tables only with --full-refresh | live | features/cli.md | 5.1.0 |
+| FR-079 | Run the unit tests before a run with --run-tests | live | features/cli.md | 5.1.0 |
+| FR-080 | Pass BigQuery job options and warn about BigQuery locations | live | features/cli.md | 5.1.0 |
+| FR-081 | Report a timed-out or cancelled run | approved | features/cli.md |  |
+| FR-082 | Write the artifacts after a run | live | features/cli.md | 5.1.0 |
+| FR-083 | Run the project's unit tests with the test command | live | features/cli.md | 5.1.0 |
+| FR-084 | Validate the project with the validate command | live | features/cli.md | 5.1.0 |
+| FR-085 | Create a project with init | live | features/cli.md | 5.1.0 |
+| FR-086 | Prompt for an Iceberg configuration with init --iceberg | approved | features/cli.md |  |
+| FR-087 | Answer prompts from DATAFORM_CLI_TEST_INPUTS | approved | features/cli.md |  |
+| FR-088 | Refuse interactive init without a terminal | live | features/cli.md | 5.1.0 |
+| FR-089 | Start a fresh project with init --interactive | approved | features/cli.md |  |
+| FR-090 | Convert a Dataform project with init --interactive | live | features/cli.md | 5.1.0 |
+| FR-091 | Set up BigQuery authentication and a test environment in interactive init | live | features/cli.md | 5.1.0 |
+| FR-092 | Write BigQuery credentials with init-creds | live | features/cli.md | 5.1.0 |
+| FR-093 | Install a project's npm dependencies | live | features/cli.md | 5.1.0 |
+| FR-094 | Format a project's files | approved | features/cli.md |  |
+| FR-095 | Check formatting with format --check | approved | features/cli.md |  |
+| FR-096 | Refuse to format files outside the project | approved | features/cli.md |  |
+| FR-097 | Write a declaration from a source table with introspect | live | features/cli.md | 5.1.0 |
+| FR-098 | Convert a Dataform project with migrate-dataform | live | features/cli.md | 5.1.0 |
+| FR-099 | Finish a migration with migrate-fix | live | features/cli.md | 5.1.0 |
+| FR-100 | Regenerate the CLI README from the command definitions | live | features/cli.md | 5.1.0 |
 
 ## 12. Assumptions index
 
@@ -232,3 +289,4 @@ None.
 | 4.0.0 | 2026-12-21 | the CLI manifest drops typeid-js (upstream #2579 replaced it with crypto.randomUUID), for E-026: AC-027.2 and T-027.2 name 24 dependency keys; dry run T-027.2, 0 open questions, 0 dismissed by quote | FR-027, AC-027.2, T-027.2 |
 | 5.0.0 | 2026-12-22 | upstream 3.3.0 sync (#78): FR-043 CLI refuses Node.js below 24.15.0 and AC-027.1 engines >=24.15.0 (upstream #2617); stack moves to TypeScript 7.0.2, Node.js 26.15.0 and pnpm 12.23.0 (upstream #2598, #2590, #2604), the runner tools in testing.md with it, and the upstream citation tag to 3.3.0; dry run T-027.1, T-043.1, T-043.2, T-043.3, 0 open questions, 0 dismissed by quote | FR-027, FR-043, AC-027.1, AC-043.1, AC-043.3, T-027.1, T-043.1, T-043.2, T-043.3 |
 | 5.0.1 | 2026-12-22 | upstream 3.3.0 sync (#78): wording only; testing.md Runner setup names pnpm 12.23.0 from the packageManager field, the line 5.0.0 missed (upstream #2604); no dry run (wording only) | - |
+| 5.1.0 | 2026-12-24 | cli area adopted; suite T-044.1 to T-100.4, 170 cases: 149 pass, 21 known-failing (T-047.2 E-030; T-053.2 E-027; T-057.4 E-028; T-058.3 E-040; T-059.4 E-031; T-066.4 E-036; T-071.5, T-071.6, T-071.7, T-071.8 E-035; T-077.4 E-034; T-081.3 E-038; T-086.4 E-041; T-087.2, T-087.4 E-033; T-087.3 E-032; T-089.6 E-039; T-094.4, T-096.1, T-096.2 E-037; T-095.3 E-042); dry run T-092.1, T-074.5, T-084.2, T-095.2, T-063.1, 0 open questions, 0 dismissed by quote | FR-044, FR-045, FR-046, FR-047, FR-048, FR-049, FR-050, FR-051, FR-052, FR-053, FR-054, FR-055, FR-056, FR-057, FR-058, FR-059, FR-060, FR-061, FR-062, FR-063, FR-064, FR-065, FR-066, FR-067, FR-068, FR-069, FR-070, FR-071, FR-072, FR-073, FR-074, FR-075, FR-076, FR-077, FR-078, FR-079, FR-080, FR-081, FR-082, FR-083, FR-084, FR-085, FR-086, FR-087, FR-088, FR-089, FR-090, FR-091, FR-092, FR-093, FR-094, FR-095, FR-096, FR-097, FR-098, FR-099, FR-100, AC-044.1, AC-045.1, AC-045.2, AC-045.3, AC-045.4, AC-046.1, AC-046.2, AC-047.1, AC-047.2, AC-048.1, AC-049.1, AC-049.2, AC-049.3, AC-050.1, AC-050.2, AC-050.3, AC-050.4, AC-051.1, AC-052.1, AC-052.2, AC-052.3, AC-053.1, AC-053.2, AC-054.1, AC-055.1, AC-055.2, AC-055.3, AC-056.1, AC-056.2, AC-057.1, AC-057.2, AC-057.3, AC-058.1, AC-059.1, AC-059.2, AC-059.3, AC-059.4, AC-060.1, AC-060.2, AC-061.1, AC-061.2, AC-062.1, AC-062.2, AC-062.3, AC-062.4, AC-063.1, AC-063.2, AC-064.1, AC-064.2, AC-064.3, AC-065.1, AC-066.1, AC-066.2, AC-066.3, AC-066.4, AC-067.1, AC-067.2, AC-067.3, AC-068.1, AC-069.1, AC-069.2, AC-070.1, AC-070.2, AC-070.3, AC-070.4, AC-070.5, AC-071.1, AC-071.2, AC-071.3, AC-071.4, AC-071.5, AC-071.6, AC-071.7, AC-071.8, AC-072.1, AC-073.1, AC-073.2, AC-074.1, AC-074.2, AC-074.3, AC-074.4, AC-074.5, AC-075.1, AC-076.1, AC-076.2, AC-076.3, AC-077.1, AC-077.2, AC-077.3, AC-078.1, AC-078.2, AC-079.1, AC-079.2, AC-080.1, AC-080.2, AC-080.3, AC-081.1, AC-081.2, AC-081.3, AC-082.1, AC-082.2, AC-083.1, AC-083.2, AC-083.3, AC-083.4, AC-084.1, AC-084.2, AC-084.3, AC-084.4, AC-084.5, AC-085.1, AC-085.2, AC-085.3, AC-085.4, AC-085.5, AC-086.1, AC-086.2, AC-086.3, AC-086.4, AC-087.1, AC-087.2, AC-087.3, AC-088.1, AC-089.1, AC-089.2, AC-089.3, AC-089.4, AC-089.5, AC-090.1, AC-090.2, AC-090.3, AC-091.1, AC-091.2, AC-091.3, AC-091.4, AC-092.1, AC-092.2, AC-092.3, AC-092.4, AC-092.5, AC-093.1, AC-093.2, AC-094.1, AC-094.2, AC-094.3, AC-094.4, AC-095.1, AC-095.2, AC-095.3, AC-096.1, AC-097.1, AC-097.2, AC-098.1, AC-098.2, AC-099.1, AC-099.2, AC-100.1, AC-100.2, AC-100.3, AC-100.4, T-044.1, T-045.1, T-045.2, T-045.3, T-045.4, T-046.1, T-046.2, T-047.1, T-047.2, T-048.1, T-049.1, T-049.2, T-049.3, T-050.1, T-050.2, T-050.3, T-050.4, T-050.5, T-051.1, T-052.1, T-052.2, T-052.3, T-053.1, T-053.2, T-054.1, T-055.1, T-055.2, T-055.3, T-056.1, T-056.2, T-057.1, T-057.2, T-057.3, T-057.4, T-058.1, T-058.2, T-058.3, T-059.1, T-059.2, T-059.3, T-059.4, T-060.1, T-060.2, T-061.1, T-061.2, T-062.1, T-062.2, T-062.3, T-062.4, T-063.1, T-063.2, T-064.1, T-064.2, T-064.3, T-064.4, T-065.1, T-066.1, T-066.2, T-066.3, T-066.4, T-067.1, T-067.2, T-067.3, T-068.1, T-069.1, T-069.2, T-069.3, T-070.1, T-070.2, T-070.3, T-070.4, T-070.5, T-071.1, T-071.2, T-071.3, T-071.4, T-071.5, T-071.6, T-071.7, T-071.8, T-072.1, T-073.1, T-073.2, T-074.1, T-074.2, T-074.3, T-074.4, T-074.5, T-075.1, T-076.1, T-076.2, T-076.3, T-077.1, T-077.2, T-077.3, T-077.4, T-078.1, T-078.2, T-079.1, T-079.2, T-080.1, T-080.2, T-080.3, T-081.1, T-081.2, T-081.3, T-082.1, T-082.2, T-083.1, T-083.2, T-083.3, T-083.4, T-084.1, T-084.2, T-084.3, T-084.4, T-084.5, T-085.1, T-085.2, T-085.3, T-085.4, T-085.5, T-086.1, T-086.2, T-086.3, T-086.4, T-087.1, T-087.2, T-087.3, T-087.4, T-088.1, T-089.1, T-089.2, T-089.3, T-089.4, T-089.5, T-089.6, T-090.1, T-090.2, T-090.3, T-091.1, T-091.2, T-091.3, T-091.4, T-092.1, T-092.2, T-092.3, T-092.4, T-092.5, T-093.1, T-093.2, T-094.1, T-094.2, T-094.3, T-094.4, T-095.1, T-095.2, T-095.3, T-096.1, T-096.2, T-097.1, T-097.2, T-098.1, T-098.2, T-099.1, T-099.2, T-100.1, T-100.2, T-100.3, T-100.4 |

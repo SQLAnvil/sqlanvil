@@ -6,7 +6,7 @@
 | compiler | not started | `core/*`, `core/compilation_sql/**` |
 | actions | not started | `core/actions/**` |
 | configs | not started | `protos/**` |
-| cli | not started | `cli/*`, `cli/vm/**`, `cli/commands/compile_command.ts`, `cli/commands/format_command.ts`, `cli/commands/help_command.ts`, `cli/commands/index.ts`, `cli/commands/init_command.ts`, `cli/commands/init_creds_command.ts`, `cli/commands/install_command.ts`, `cli/commands/introspect_command.ts`, `cli/commands/migrate_dataform_command.ts`, `cli/commands/migrate_fix_command.ts`, `cli/commands/run_command.ts`, `cli/commands/test_command.ts`, `cli/commands/validate_command.ts` |
+| cli | adopted | `cli/*`, `cli/vm/**`, `cli/commands/compile_command.ts`, `cli/commands/format_command.ts`, `cli/commands/help_command.ts`, `cli/commands/index.ts`, `cli/commands/init_command.ts`, `cli/commands/init_creds_command.ts`, `cli/commands/install_command.ts`, `cli/commands/introspect_command.ts`, `cli/commands/migrate_dataform_command.ts`, `cli/commands/migrate_fix_command.ts`, `cli/commands/run_command.ts`, `cli/commands/test_command.ts`, `cli/commands/validate_command.ts` |
 | execution | not started | `cli/api/*`, `cli/api/goldens/**`, `cli/api/utils/**`, `cli/api/commands/base_worker.ts`, `cli/api/commands/build*`, `cli/api/commands/compile.ts`, `cli/api/commands/compile_copy_filter*`, `cli/api/commands/environments*`, `cli/api/commands/jit/**`, `cli/api/commands/prune*`, `cli/api/commands/run.ts`, `cli/api/commands/run_*`, `cli/api/commands/state.ts`, `cli/api/commands/test.ts`, `cli/api/commands/test_test.ts`, `cli/api/dbadapters/execution_sql.ts`, `cli/api/dbadapters/index.ts`, `cli/api/dbadapters/tasks.ts` |
 | bigquery | not started | `cli/api/dbadapters/bigquery.ts`, `cli/api/dbadapters/bigquery_execution_sql.ts`, `cli/api/dbadapters/bigquery_test.ts`, `cli/api/commands/bigquery_residue*` |
 | postgres | not started | `cli/api/dbadapters/postgres*`, `cli/api/dbadapters/supabase*` |
@@ -44,4 +44,25 @@
 - compiler: `core/utils.ts` nativeRequire loads `@duckdb/node-api` through a non-literal require, which the rollup config relies on (AC-031.4).
 - docs tooling: `tools/typedoc/`, `tools/protoc-gen-doc/` and `typedoc.json` were removed with `scripts/regenerate_docs` (upstream #2534, 2026-12-03); their replacement, `tools/docs/`, is in the release area.
 - process (no area): the release steps around the scripts live in SQLAnvil/docs `npm_publishing.md` (core alone first, then cli, then release_github, then the section 3.6 sync).
+-->
+
+<!-- Seen while extracting cli (c41031e8), for the areas they belong to:
+- execution: compile API (cli/api/commands/compile.ts:42) throws MISSING_CORE_VERSION_ERROR "sqlanvilCoreVersion must be specified either in workflow_settings.yaml or via a package.json" when neither is present, and when sqlanvilCoreVersion is pinned it rejects an existing node_modules, package.json or package-lock.json (`'<path>' unexpected; remove it and try again`) and does the stateless npm install. So the npm-registry dependency of the pinned install belongs to execution, not to cli/vm as the release extract guessed.
+- execution: cli/api/commands/base_worker.ts:38 owns the compile timeout message, and :70-77 "Worker exited with code …" / "Worker exited without sending a response message".
+- execution: cli/api/commands/jit/compiler.ts:52 sends {type: "jit_compile", request, projectDir} and answers rpc_request with rpc_response.
+- execution: resolveEnvironment, mergeProjectConfigOverride and resolveCredentials (cli/api/commands/environments.ts:56-65) hold the flag > environment > file precedence and the "default value means not given" rule (E-028).
+- execution: prettyJsonStringify (cli/api/utils.ts:9) is JSON.stringify with 4-space indent plus "\n"; the CLI's writeStdOut adds a second "\n".
+- execution: the run status and action statuses in `run —json` are numbers because Runner.result() returns a plain IRunResult object (cli/api/commands/run.ts:246, :325).
+- no area: cli/api/commands/filter.ts (parseFilter, AIP-160 subset) is in no adopted boundary; FR-052 only calls it.
+- no area: common/vm/vm_runner.ts and common/vm/module_resolver.ts make process.env empty inside the VM and confine module resolution to the project; node:vm is not a security boundary (commit e979a574 message).
+- project-setup: init scaffolding, defaultSchemaFor (analytics for supabase, public for postgres, sqlanvil for bigquery and mysql, cli/api/commands/init.ts:83), the credentials templates and sqlanvilCoreVersion written by init (cli/api/commands/init.ts:118).
+- project-setup: credentials.read/readConnections/readStorageCredentials/writeFile (mode 0600, temp-file rename; commit 2fd125eb) in cli/api/commands/credentials*.
+- project-setup: install (`npm i —ignore-scripts`, cli/api/commands/install.ts:29), migrateDataform and migrateFix report contents.
+- sources: introspectToSqlx and assertConnectionCredentialsAvailable (cli/api/commands/introspect*, connection_credentials*).
+- validate: the validate orchestration, shadow suffix format, orphan sweep and PASS/FAILURE/BLOCKED/SKIPPED classification (cli/api/commands/validate*).
+- sqlx: formatFile (sqlx/format.ts) decides what formatted text is.
+- bigquery: job ID format `sqlanvil-<prefix>-<uuid>` and labels on jobs; the init-creds SELECT 1 test with impersonation goes through BigQueryDbAdapter.
+- execution: setsDatasetId (cli/api/utils/query_transforms.ts) and buildDryRunValidationQueries (cli/api/utils/dry_run_validation.ts) feed FR-080 and FR-076.
+- target_type: shortTypeLabel / isReplaceableTableType (cli/api/commands/target_type.ts) shape the —build-only state labels (cli/util.ts:285).
+- docs: the CLI README body is mirrored into sqlanvil-com src/content/docs/docs/reference/cli.md by //cli:update_readme (FR-100); the release runbook should name it beside update_reference.
 -->
