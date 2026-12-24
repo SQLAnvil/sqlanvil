@@ -73,7 +73,7 @@ The Postgres adapter is **not** a BigQuery adapter with translated SQL. It gener
 Two adapter variants ship:
 
 - **`postgres`** — standard Postgres. Idiomatic DDL, `INSERT ... ON CONFLICT` for upserts, native `CREATE INDEX`, tablespaces, fillfactor, partitioning via `PARTITION BY RANGE/LIST/HASH`.
-- **`supabase`** — extends `postgres` with Supabase-specific surface area: RLS policies in actions, `auth.users` references, Realtime publications, `pgvector` indexes, `pg_cron` scheduling, Supabase Wrappers (FDW) declarations.
+- **`supabase`** — extends `postgres` with Supabase-specific surface area: RLS policies in actions, Realtime publications, `pgvector` indexes, Supabase Wrappers (FDW) declarations. `pg_cron` jobs and `auth.users` references have no options of their own and none are planned: a project writes them as operations.
 
 Implications for the Antigravity reintegration doc: Phase 3 ("Interface Alignment") is **under-scoped**. It frames the work as making the restored adapter implement BigQuery's `IDbAdapter` interface. Real work also includes:
 
@@ -178,7 +178,7 @@ The same pattern runs `:supabase.spec` / `:supabase_rls.spec` with `SUPABASE_*` 
 <!-- prd-toolkit:start -->
 ## Product requirements (by prd_block.py; do not edit)
 
-The PRD at `docs/prd/sqlanvil` (version 5.1.0) is the authority.
+The PRD at `docs/prd/sqlanvil` (version 5.2.0) is the authority.
 
 - To learn what an area does, run `/prd-toolkit:prd-context <area>` and work from its pack; read
   whole PRD files only to edit them. Build an approved change with
@@ -202,5 +202,5 @@ Required skills:
 - `superpowers:test-driven-development` for writing code
 - `superpowers:systematic-debugging` for diagnosing a failure
 
-Adopted areas: cli, artifacts, release
+Adopted areas: cli, postgres, artifacts, release
 <!-- prd-toolkit:end -->

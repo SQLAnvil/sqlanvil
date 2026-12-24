@@ -543,3 +543,83 @@ ADC_NOT_FOUND:
   log_level: info
   retryable: true
   metric: none
+POSTGRES_CONNECTION_FAILED:
+  meaning: The first connection to the Postgres warehouse failed
+  when: PostgresDbAdapter.create cannot connect, log in or run its probe (cli/api/dbadapters/postgres.ts:66)
+  status: 1
+  message: 'Could not connect to Postgres at <host>:<port> as "<user>": <the driver''s message>'
+  log_level: error
+  retryable: true
+  metric: none
+SUPABASE_CONNECTION_FAILED:
+  meaning: The first connection to the Supabase database failed
+  when: SupabaseDbAdapter.create cannot connect, log in or run its probe (cli/api/dbadapters/supabase.ts:33)
+  status: 1
+  message: 'Could not connect to Supabase Postgres at <host>:<port> as "<user>": <the driver''s message>'
+  log_level: error
+  retryable: true
+  metric: none
+POSTGRES_QUERY_FAILED:
+  meaning: Postgres rejected a statement
+  when: 'a statement sent through execute fails (cli/api/dbadapters/postgres.ts:119); with includeQueryInError the message is: Error encountered while running "<statement>": <the database''s message>'
+  status: 1
+  message: "Error executing postgres query: <the database's message>"
+  log_level: error
+  retryable: false
+  metric: none
+POSTGRES_AMBIGUOUS_COLUMN:
+  meaning: A result has 2 columns of one name
+  when: the first row of such a result arrives (cli/api/utils/postgres.ts:162)
+  status: 1
+  message: "Error executing postgres query: Ambiguous column name: <name>"
+  log_level: error
+  retryable: false
+  metric: none
+POSTGRES_QUERY_CANCELLED:
+  meaning: The caller cancelled a running statement
+  when: the handler given to onCancel is called (cli/api/utils/postgres.ts:116)
+  status: 1
+  message: "Error executing postgres query: Query cancelled."
+  log_level: error
+  retryable: true
+  metric: none
+POSTGRES_DROP_REFUSED:
+  meaning: deleteTable was asked to drop a foreign table
+  when: the relation's type has no drop kind (cli/api/dbadapters/postgres.ts:290)
+  status: 1
+  message: 'Not dropping "<schema>"."<name>": SQLAnvil does not drop objects of this type.'
+  log_level: error
+  retryable: false
+  metric: none
+POSTGRES_CONNECTION_LOST:
+  meaning: The server closed a pooled connection while no statement ran on it
+  when: the connection is idle in the pool (cli/api/utils/postgres.ts:34) or held by withClientLock (cli/api/utils/postgres.ts:92); the adapter keeps working
+  status: 0
+  message: "pg.Pool idle client error <message> <stack>, or pg.Client client error <message> <stack>"
+  log_level: error
+  retryable: true
+  metric: none
+POSTGRES_CREDENTIALS_INVALID:
+  meaning: The credentials cannot be used for a Postgres or Supabase connection
+  when: create gets credentials with no user, no database or an unknown sslMode, before it opens a connection (FR-101, FR-102)
+  status: 1
+  message: names the missing field, or lists the valid sslMode values
+  log_level: error
+  retryable: false
+  metric: none
+SUPABASE_TRANSACTION_POOLER:
+  meaning: A Supabase project connects through the transaction pooler
+  when: the Supabase adapter is created with port 6543 (FR-101)
+  status: 0
+  message: names port 6543 and tells the user to use the Session pooler on port 5432
+  log_level: warn
+  retryable: false
+  metric: none
+SUPABASE_PUBLIC_WITHOUT_RLS:
+  meaning: A run builds a Supabase table that the public API role can read and change
+  when: a table of a Supabase project is built in the schema public without enableRls (FR-131)
+  status: 0
+  message: names the table and enableRls, and says that the public API role can read and change the table
+  log_level: warn
+  retryable: false
+  metric: none

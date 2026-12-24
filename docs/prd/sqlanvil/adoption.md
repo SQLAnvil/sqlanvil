@@ -7,9 +7,9 @@
 | actions | not started | `core/actions/**` |
 | configs | not started | `protos/**` |
 | cli | adopted | `cli/*`, `cli/vm/**`, `cli/commands/compile_command.ts`, `cli/commands/format_command.ts`, `cli/commands/help_command.ts`, `cli/commands/index.ts`, `cli/commands/init_command.ts`, `cli/commands/init_creds_command.ts`, `cli/commands/install_command.ts`, `cli/commands/introspect_command.ts`, `cli/commands/migrate_dataform_command.ts`, `cli/commands/migrate_fix_command.ts`, `cli/commands/run_command.ts`, `cli/commands/test_command.ts`, `cli/commands/validate_command.ts` |
-| execution | not started | `cli/api/*`, `cli/api/goldens/**`, `cli/api/utils/**`, `cli/api/commands/base_worker.ts`, `cli/api/commands/build*`, `cli/api/commands/compile.ts`, `cli/api/commands/compile_copy_filter*`, `cli/api/commands/environments*`, `cli/api/commands/jit/**`, `cli/api/commands/prune*`, `cli/api/commands/run.ts`, `cli/api/commands/run_*`, `cli/api/commands/state.ts`, `cli/api/commands/test.ts`, `cli/api/commands/test_test.ts`, `cli/api/dbadapters/execution_sql.ts`, `cli/api/dbadapters/index.ts`, `cli/api/dbadapters/tasks.ts` |
+| execution | not started | `cli/api/*`, `cli/api/goldens/**`, `cli/api/utils/BUILD`, `cli/api/utils/cancellable_promise.ts`, `cli/api/utils/constants.ts`, `cli/api/utils/dry_run_validation*`, `cli/api/utils/error_parsing*`, `cli/api/utils/graphs.ts`, `cli/api/utils/mysql.ts`, `cli/api/utils/query_transforms*`, `cli/api/utils/results.ts`, `cli/api/utils/timer.ts`, `cli/api/commands/base_worker.ts`, `cli/api/commands/build*`, `cli/api/commands/compile.ts`, `cli/api/commands/compile_copy_filter*`, `cli/api/commands/environments*`, `cli/api/commands/jit/**`, `cli/api/commands/prune*`, `cli/api/commands/run.ts`, `cli/api/commands/run_*`, `cli/api/commands/state.ts`, `cli/api/commands/test.ts`, `cli/api/commands/test_test.ts`, `cli/api/dbadapters/execution_sql.ts`, `cli/api/dbadapters/index.ts`, `cli/api/dbadapters/tasks.ts` |
 | bigquery | not started | `cli/api/dbadapters/bigquery.ts`, `cli/api/dbadapters/bigquery_execution_sql.ts`, `cli/api/dbadapters/bigquery_test.ts`, `cli/api/commands/bigquery_residue*` |
-| postgres | not started | `cli/api/dbadapters/postgres*`, `cli/api/dbadapters/supabase*` |
+| postgres | adopted | `cli/api/dbadapters/postgres*`, `cli/api/dbadapters/supabase*`, `cli/api/utils/postgres.ts` |
 | mysql | not started | `cli/api/dbadapters/mysql.ts`, `cli/api/dbadapters/mysql_execution_sql.ts` |
 | sources | not started | `cli/api/dbadapters/bigquery_extract*`, `cli/api/dbadapters/mysql_extract.ts`, `cli/api/dbadapters/extract_load*`, `cli/api/commands/connection_credentials*`, `cli/api/commands/introspect*` |
 | files | not started | `cli/api/dbadapters/duckdb_export*`, `cli/api/dbadapters/duckdb_import*`, `cli/api/dbadapters/export_*`, `cli/api/dbadapters/import_*` |
@@ -65,4 +65,27 @@
 - execution: setsDatasetId (cli/api/utils/query_transforms.ts) and buildDryRunValidationQueries (cli/api/utils/dry_run_validation.ts) feed FR-080 and FR-076.
 - target_type: shortTypeLabel / isReplaceableTableType (cli/api/commands/target_type.ts) shape the —build-only state labels (cli/util.ts:285).
 - docs: the CLI README body is mirrored into sqlanvil-com src/content/docs/docs/reference/cli.md by //cli:update_readme (FR-100); the release runbook should name it beside update_reference.
+-->
+
+<!-- Seen while extracting postgres (a3f9f10a), for the areas they belong to:
+- execution: run.ts creates all schemas before a run on Postgres and Supabase (prepareAllSchemas); lazy creation is BigQuery only.
+- execution: run.ts and target_type.ts look up each target's live type first, drop a conflicting table or view as a `delete_table` step, and fail the action on a foreign table.
+- execution: run.ts runs each task with rowLimit 1 and turns an assertion's row count into `Assertion failed: query returned <n> row(s).`.
+- execution: run.ts calls setMetadata only for actions of type table, unless disabled, and reports its failure on the last task.
+- execution: ExecutionSql picks the generator by warehouse and returns no tasks for a disabled action; collectEvaluationQueries lists the queries evaluate runs.
+- compiler: CompilationSql.resolveTarget quotes targets and fills in the default database and schema; it also builds the assertion queries.
+- compiler: normalizePostgresOptions and normalizeSupabaseOptions turn enum names into values, default a vector index to HNSW, and reject `supabase: {}` on another warehouse.
+- compiler: validateQueryString rejects a query that ends in a semicolon.
+- cli (validate): pre- and post-operations are not checked on Postgres, operations are SKIPPED, a failed stub is ignored, and shadow schemas older than 1 hour are dropped.
+- cli (credentials): only `host` is required for postgres and supabase.
+- files: the DuckDB runner does the export and import that this area only marks as tasks.
+- sources: extract_load.ts reads a Postgres source through PostgresDbAdapter with 1 connection.
+- actions: rlsPolicy, realtimePublication, vectorIndex and wrapper generate their own SQL in core/actions.
+- mysql: mysql.ts and mysql_execution_sql.ts share the shape of E-043 and E-053; to be checked when that area is adopted.
+- docs: AGENTS.md:61-62 and examples/postgres_shop/README.md:42-43 give the direct Supabase host and port 6543, while cli/README.md and the public guide say to use the Session pooler.
+- docs: sqlanvil-com guides/postgres.mdx:137 documents a `with_data` option; the option in protos/configs.proto is `no_data`.
+- docs, decided by the owner on 2026-12-24 and still to be written in sqlanvil-com guides/postgres.mdx and guides/supabase.md: `allow` and `prefer` always require TLS (E-052); `NODE_EXTRA_CA_CERTS` for a private CA, not tried with sqlanvil yet (FR-102); adding `uniqueKey` needs a full refresh (FR-125); a rebuild drops with cascade and loses grants, which belong in post-operations (FR-117); PostgreSQL 15 and newer.
+- sources: introspect uses no TLS when `sslMode` is absent (E-069).
+- process (no area): a second warehouse run on PostgreSQL 17, the version Supabase also runs, is still to be added.
+- postgres, with the fix of E-063: T-131.4 does not yet check the warning's text that the public API role can read and change the table (AC-131.4); the fix's change fixes the wording and adds the check.
 -->

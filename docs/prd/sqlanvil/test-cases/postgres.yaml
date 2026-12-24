@@ -1,0 +1,2727 @@
+# Format: references/prd-format.md, "Test cases". One entry per T-id.
+# test-cases/postgres.yaml
+# Conventions of this file:
+# - Enum names in an input (TABLE, GIN, HNSW, ...) stand for the enum member in sa/protos/ts.
+# - `statements_in_order`: each string equals the whole statement of one task, and they appear in this
+#   order. Any other statement of the list is not asserted. `no_statement_containing`: no task has it.
+# - `sql` runs before the call, on the same database; `check` runs after it.
+# - S is a new schema unique to the case, whose name starts with `sa_prd_postgres_` (testing.md
+#   Harness, Clean state), created before the case and dropped after it.
+# - A generated statement is compared after every run of white space in it, line breaks included,
+#   is replaced by 1 space, white space before a `)` is removed, and white space at its start and
+#   end is removed. T-124.5 compares the raw text.
+# - `statements_equal`: the case's list is the whole list of statements, in order, with nothing else;
+#   `all_statements_in_order` means the same. `all_statements: resolve`: the test runs every statement
+#   in order and each one resolves.
+# - `throws` is the whole message of the error the call rejects with. `rejects: true` and
+#   `create: rejects` give no message; where one is asserted, a `message_...` key beside them says it.
+# - A key that ends in `_contains`, `_starts_with` or `_ends_with` holds 1 text or a list; every text
+#   of the list has to be found, in any order. A prefix `each_` or a suffix `_each` means that it holds
+#   for every table, call or run the input lists; another prefix (`hnsw_`, `no_user_`, ...) names the
+#   one it is about.
+# - An `errors:` list names the catalogue entries a failure belongs to; the test checks only the
+#   output and effects the case lists.
+T-101.1:
+  ac: AC-101.1
+  level: warehouse
+  refs: &H ["testing.md#Harness"]
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: &A 'a = await PostgresDbAdapter.create(C); C holds host, port, user, password and database from the warehouse fixture (testing.md Harness, Lifecycle) and sslMode "disable"'
+  expect:
+    output: {create: resolves}
+    effects: []
+    errors: []
+    leaks: none
+T-101.2:
+  ac: AC-101.2
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: &AUTHSTUB 'a TCP stub on 127.0.0.1, port p chosen by the system, that counts connections, reads the StartupMessage and answers with an ErrorResponse: severity FATAL, code 28P01, message "password authentication failed for user \"u\"", then closes'
+    credentials: &STUBCRED {host: "127.0.0.1", port: "p", database: d, user: u, password: wrong-pw-101, sslMode: disable}
+  expect:
+    output:
+      throws: 'Could not connect to Postgres at 127.0.0.1:<p> as "u": password authentication failed for user "u"'
+      message_does_not_contain: wrong-pw-101
+      stub_connections: 1
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED]
+    leaks: none
+T-101.3:
+  ac: AC-101.3
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/supabase.SupabaseDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: *AUTHSTUB
+    credentials: *STUBCRED
+  expect:
+    output:
+      throws: 'Could not connect to Supabase Postgres at 127.0.0.1:<p> as "u": password authentication failed for user "u"'
+      message_does_not_contain: wrong-pw-101
+      stub_connections: 1
+    effects: []
+    errors: [SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-101.4:
+  ac: AC-101.4
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-054
+  symptom: 'the message names `no-such-host.invalid:undefined`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    credentials: {host: no-such-host.invalid, port: absent, database: d, user: u, password: wrong-pw-101, sslMode: disable}
+  expect:
+    output:
+      create: rejects
+      message_starts_with: {PostgresDbAdapter: 'Could not connect to Postgres at no-such-host.invalid:5432 as "u": ', SupabaseDbAdapter: 'Could not connect to Supabase Postgres at no-such-host.invalid:5432 as "u": '}
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-101.5:
+  ac: AC-101.5
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-058
+  symptom: '`select n from t` fails with `relation "t" does not exist`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 5 as n"]
+    second_adapter: "b, made as a is, with defaultSchema S in its credentials"
+    statements: ["b: select n from t", "a: show search_path", "b: show search_path"]
+  expect:
+    output:
+      first_rows: [{n: 5}]
+      b_search_path: "S (with or without double quotes), a comma, and then a's search path unchanged"
+    effects: []
+    errors: []
+    leaks: none
+T-101.6:
+  ac: AC-101.6
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-060
+  symptom: 'the message of the no_user run starts with `Could not connect to Postgres at 127.0.0.1` and does not name the user field'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1, port p chosen by the system, that counts connections and closes each one'
+    env: {PGUSER: envuser, PGDATABASE: envdb, PGHOST: 127.0.0.1, PGPORT: "<p>"}
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    credentials_each:
+      no_user: {host: 127.0.0.1, port: "<p>", database: d, password: pw, sslMode: disable}
+      no_database: {host: 127.0.0.1, port: "<p>", user: u, password: pw, sslMode: disable}
+  expect:
+    output:
+      create: rejects
+      no_user_message_contains: user
+      no_database_message_contains: database
+      stub_connections: 0
+    effects: []
+    errors: [POSTGRES_CREDENTIALS_INVALID]
+    leaks: none
+T-101.7:
+  ac: AC-101.7
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1, port p chosen by the system, that reads the StartupMessage, answers AuthenticationCleartextPassword, records the PasswordMessage it gets and then closes the connection'
+    env: {PGPASSWORD: env-pw-101}
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    credentials: {host: 127.0.0.1, port: "<p>", database: d, user: u, password: absent, sslMode: disable}
+  expect:
+    output:
+      create: rejects, message not asserted
+      password_received: env-pw-101
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-101.8:
+  ac: AC-101.8
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-061
+  symptom: 'create has not settled after 45 s'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1, port p chosen by the system, that accepts connections and never answers'
+    credentials: {host: 127.0.0.1, port: "<p>", database: d, user: u, password: pw, sslMode: disable}
+    wait: at most 45 s for create to settle
+  expect:
+    output:
+      create: rejects
+      message_starts_with: "Could not connect to Postgres at 127.0.0.1:<p>"
+      settles_after_seconds: {at_least: 25, at_most: 40}
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED]
+    leaks: none
+T-101.9:
+  ac: AC-101.9
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    at_once: ["select pg_sleep(35) as s", "select 1 as n"]
+  expect:
+    output:
+      both: resolve
+      second_rows: [{n: 1}]
+    effects: []
+    errors: []
+    leaks: none
+T-101.10:
+  ac: AC-101.10
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/supabase.SupabaseDbAdapter.create
+  known-failing: E-062
+  symptom: 'stderr does not hold 6543'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    credentials: {host: no-such-host.invalid, port: 6543, database: d, user: u, password: pw, sslMode: disable}
+    capture: everything the call writes to stderr
+  expect:
+    output:
+      create: rejects, message not asserted
+      stderr_contains: ["6543", "Session pooler", "5432"]
+    effects: []
+    errors: [SUPABASE_TRANSACTION_POOLER, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.1:
+  ac: AC-102.1
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1 that records the first message and closes the connection'
+    adapters: &BOTH [PostgresDbAdapter, SupabaseDbAdapter]
+    sslMode_each: [disable, DISABLE]
+  expect:
+    output:
+      create: rejects, message not asserted
+      first_message_code: 196608   # bytes 5-8, big-endian: StartupMessage, protocol 3.0
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.2:
+  ac: AC-102.2
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: &TLSSTUB 'a TCP stub on 127.0.0.1 that records the first message, answers the byte "S", completes a TLS handshake with a self-signed certificate held in the test, records what arrives over TLS, and closes'
+    adapters: *BOTH
+    sslMode_each: [absent, allow, prefer, require, REQUIRE]
+  expect:
+    output:
+      create: rejects, message not asserted
+      first_message_code: 80877103   # SSLRequest
+      message_received_over_tls_code: 196608
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.3:
+  ac: AC-102.3
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: *TLSSTUB
+    adapters: *BOTH
+    sslMode_each: [verify-ca, verify-full, Verify-Full]
+  expect:
+    output:
+      create: rejects
+      message_starts_with: {PostgresDbAdapter: "Could not connect to Postgres at ", SupabaseDbAdapter: "Could not connect to Supabase Postgres at "}
+      first_message_code: 80877103
+      messages_received_over_tls: 0
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.4:
+  ac: AC-102.4
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1 that records every message and answers the first one with the byte "N"'
+    adapters: *BOTH
+    sslMode_each: [allow, prefer, require]
+  expect:
+    output:
+      create: rejects
+      message_starts_with: {PostgresDbAdapter: "Could not connect to Postgres at ", SupabaseDbAdapter: "Could not connect to Supabase Postgres at "}
+      messages_received_after_the_ssl_request: 0
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.5:
+  ac: AC-102.5
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-052
+  symptom: 'under verify-ca the message holds `Hostname/IP does not match certificate''s altnames`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    authority: &CA 'a private certificate authority the test makes (testing.md Harness, Lifecycle); its certificate is in the file F'
+    server: "T-102.2's stub, with a certificate that the authority signed for the host name other.example only"
+    caller: &CHILD 'a child Node process started with NODE_EXTRA_CA_CERTS set to F, which calls create with host 127.0.0.1 and reports how it ended'
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    sslMode_each: [verify-ca, verify-full]
+  expect:
+    output:
+      create: rejects, message not asserted
+      verify_ca_message_received_over_tls_code: 196608
+      verify_full_messages_received_over_tls: 0
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.6:
+  ac: AC-102.6
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    authority: *CA
+    server: "T-102.2's stub, with a certificate that the authority signed for the IP address 127.0.0.1"
+    caller: *CHILD
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    runs: {with_the_variable: "as the caller says", without_the_variable: "the same, with NODE_EXTRA_CA_CERTS unset"}
+    sslMode_each: [verify-ca, verify-full]
+  expect:
+    output:
+      create: rejects, message not asserted
+      with_the_variable_message_received_over_tls_code: 196608
+      without_the_variable_messages_received_over_tls: 0
+    effects: []
+    errors: [POSTGRES_CONNECTION_FAILED, SUPABASE_CONNECTION_FAILED]
+    leaks: none
+T-102.7:
+  ac: AC-102.7
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  known-failing: E-059
+  symptom: 'the message starts with `Could not connect to Postgres at 127.0.0.1` and does not list the valid values'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    server: 'a TCP stub on 127.0.0.1 that counts connections and closes each one'
+    adapters: [PostgresDbAdapter, SupabaseDbAdapter]
+    sslMode_each: [verify_full, "on"]
+  expect:
+    output:
+      create: rejects
+      message_contains: [disable, allow, prefer, require, verify-ca, verify-full]
+      stub_connections: 0
+    effects: []
+    errors: [POSTGRES_CREDENTIALS_INVALID]
+    leaks: none
+T-103.1:
+  ac: AC-103.1
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 2}'
+    concurrent_statements: 'the same statement 6 times at once: select pg_backend_pid() as pid, pg_sleep(0.2) as s'
+  expect:
+    output: {resolved: 6, distinct_pids_at_most: 2}
+    effects: []
+    errors: []
+    leaks: none
+T-103.2:
+  ac: AC-103.2
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.create
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapters: "T-101.1's a, and SupabaseDbAdapter.create(C), each alone"
+    concurrent_statements: 'the same statement 15 times at once: select pg_backend_pid() as pid, pg_sleep(0.5) as s'
+  expect:
+    output:
+      resolved_each: 15
+      distinct_pids_each_at_most: 10
+    effects: []
+    errors: []
+    leaks: none
+T-104.1:
+  ac: AC-104.1
+  level: warehouse
+  refs: *H
+  target: &EXEC code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.execute
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select 1 as id, 'x' as name union all select 2, 'y' order by id"}
+  expect:
+    output: {rows: [{id: 1, name: x}, {id: 2, name: y}], metadata: {}}
+    effects: []
+    errors: []
+    leaks: none
+T-104.2:
+  ac: AC-104.2
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    options: not passed
+    statements:
+      many: "select g as n from generate_series(1, 1500) as g order by g"
+      large: "select g as n, repeat('x', 600000) as pad from generate_series(1, 5) as g order by g"
+  expect:
+    output: {many_rows_count: 1000, many_last_row: {n: 1000}, large_rows_count_less_than: 5}
+    effects: []
+    errors: []
+    leaks: none
+T-104.3:
+  ac: AC-104.3
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select g as n from generate_series(1, 5) as g order by g", options: {rowLimit: 2}}
+  expect:
+    output: {rows: [{n: 1}, {n: 2}]}
+    effects: []
+    errors: []
+    leaks: none
+T-104.4:
+  ac: AC-104.4
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select g as n from generate_series(1, 5) as g order by g", options: {byteLimit: 1}}
+  expect:
+    output: {rows: []}
+    effects: []
+    errors: []
+    leaks: none
+T-104.5:
+  ac: AC-104.5
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select g as n from generate_series(1, 1500) as g order by g", options: {}}
+  expect:
+    output: {rows_count: 1500, last_row: {n: 1500}}
+    effects: []
+    errors: []
+    leaks: none
+T-104.6:
+  ac: AC-104.6
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select $1::text as a, $2::int as b", options: {params: ["o'brien", 7]}}
+  expect:
+    output: {rows: [{a: "o'brien", b: 7}]}
+    effects: []
+    errors: []
+    leaks: none
+T-104.7:
+  ac: AC-104.7
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select pg_sleep(35) as s"
+  expect:
+    output:
+      resolves: true
+    effects: []
+    errors: []
+    leaks: none
+T-104.8:
+  ac: AC-104.8
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  known-failing: E-064
+  symptom: 'S.log holds 100 rows'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: &PRJ "P (testing.md Harness, Lifecycle: a postgres case that runs the CLI), holding workflow_settings.yaml with the lines `warehouse: postgres`, `defaultDataset: <S>` and `defaultAssertionDataset: <S>`, package.json `{\"dependencies\":{\"@sqlanvil/core\":\"<SQLANVIL_VERSION>\"}}`, @sqlanvil/core installed under P/node_modules from the //packages/@sqlanvil/core:package_tar tarball, .df-credentials.json with the warehouse fixture's connection and `sslMode: disable`, and no definitions but the case's"
+    sql: ["create table S.log (n int)", "create function S.log_it(n int) returns int language sql volatile as 'insert into S.log values (n) returning n'"]
+    files: {"definitions/op.sqlx": "config { type: \"operations\" }\nSELECT <S>.log_it(g) AS n FROM generate_series(1, 1000) AS g"}
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 0
+    effects: ["S.log holds 1000 rows"]
+    errors: []
+    leaks: none
+T-105.1:
+  ac: AC-105.1
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "selct 1"}
+  expect:
+    output: {throws: 'Error executing postgres query: syntax error at or near "selct"'}
+    effects: []
+    errors: [POSTGRES_QUERY_FAILED]
+    leaks: none
+T-105.2:
+  ac: AC-105.2
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "selct 1", options: {includeQueryInError: true}}
+  expect:
+    output: {throws: 'Error encountered while running "selct 1": syntax error at or near "selct"'}
+    effects: []
+    errors: [POSTGRES_QUERY_FAILED]
+    leaks: none
+T-105.3:
+  ac: AC-105.3
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    statements: ["selct 1", "select 1 as n"]
+    capture: every console.error call during both
+  expect:
+    output: {first: rejects, second_rows: [{n: 1}], console_error_does_not_contain: "already been released"}
+    effects: []
+    errors: [POSTGRES_QUERY_FAILED]
+    leaks: none
+T-106.1:
+  ac: AC-106.1
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select 1 as a, 2 as a"}
+  expect:
+    output: {throws: "Error executing postgres query: Ambiguous column name: a"}
+    effects: []
+    errors: [POSTGRES_AMBIGUOUS_COLUMN]
+    leaks: none
+T-106.2:
+  ac: AC-106.2
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select 1 as a, 2 as a where false"
+  expect:
+    output:
+      rows: []
+    effects: []
+    errors: []
+    leaks: none
+T-107.1:
+  ac: AC-107.1
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select pg_sleep(1) as s"
+    options: {onCancel: 'stores the handler; the test calls it 200 ms after the statement started'}
+  expect:
+    output: {throws: "Error executing postgres query: Query cancelled."}
+    effects: []
+    errors: [POSTGRES_QUERY_CANCELLED]
+    leaks: none
+T-107.2:
+  ac: AC-107.2
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  known-failing: E-055
+  symptom: 'the call is rejected only when the statement has run to its end, more than 5000 ms after the cancel'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select pg_sleep(20) as s107"
+    options: {onCancel: 'stores the handler; the test calls it 500 ms after the statement started'}
+    check: "2 s after the call rejected, a second adapter counts the rows of pg_stat_activity whose state is active and whose query is that statement"
+  expect:
+    output:
+      throws: "Error executing postgres query: Query cancelled."
+      rejects_within_ms_of_the_cancel: 5000
+      active_statements_counted: 0
+    effects: []
+    errors: [POSTGRES_QUERY_CANCELLED]
+    leaks: none
+T-107.3:
+  ac: AC-107.3
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  known-failing: E-055
+  symptom: 'the table S.t exists 8 s after the statement started'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "create table S.t as select 1 as id from pg_sleep(4)"
+    options: {onCancel: 'stores the handler; the test calls it 500 ms after the statement started'}
+    check: "8 s after the statement started"
+  expect:
+    output:
+      rejects: true
+    effects: ["the table S.t does not exist"]
+    errors: [POSTGRES_QUERY_CANCELLED]
+    leaks: none
+T-108.1:
+  ac: AC-108.1
+  level: warehouse
+  refs: *H
+  target: &RAW code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.executeRaw
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select 1 as id"}
+  expect:
+    output: {rows: [{id: 1}], schema: [], metadata: {}}
+    effects: []
+    errors: []
+    leaks: none
+T-108.2:
+  ac: AC-108.2
+  level: warehouse
+  refs: *H
+  target: *RAW
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select g as n from generate_series(1, 1500) as g order by g", options: not passed}
+  expect:
+    output: {rows_count: 1000}
+    effects: []
+    errors: []
+    leaks: none
+T-108.3:
+  ac: AC-108.3
+  level: warehouse
+  refs: *H
+  target: &LOCK code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.withClientLock
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    callback: 'client => client.executeRaw("select $1::text as a, $2::text as b", {params: {first: "x", second: "y"}})'
+  expect:
+    output: {rows: [{a: x, b: y}], schema: [], metadata: {}}
+    effects: []
+    errors: []
+    leaks: none
+T-108.4:
+  ac: AC-108.4
+  level: warehouse
+  refs: *H
+  target: *RAW
+  known-failing: E-053
+  symptom: 'executeRaw is rejected with `values.map is not a function`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select $1::text as a, $2::text as b"
+    options: {params: {first: x, second: y}}
+  expect:
+    output:
+      rows: [{a: x, b: y}]
+      schema: []
+      metadata: {}
+    effects: []
+    errors: []
+    leaks: none
+T-109.1:
+  ac: AC-109.1
+  level: warehouse
+  refs: *H
+  target: *LOCK
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    callback: 'runs "create temporary table t109 as select 5 as n", then "select n, pg_backend_pid() as pid from t109", then "select pg_backend_pid() as pid", and returns the last 2 results'
+  expect:
+    output: {n: 5, both_pids: equal}
+    effects: []
+    errors: []
+    leaks: none
+T-109.2:
+  ac: AC-109.2
+  level: warehouse
+  refs: *H
+  target: *LOCK
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    callback: 'throws new Error("boom-109")'
+    then: 'a.execute("select 1 as n")'
+  expect:
+    output: {throws: "boom-109", then_rows: [{n: 1}]}
+    effects: []
+    errors: []
+    leaks: none
+T-109.3:
+  ac: AC-109.3
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    steps: ['a.execute("select pg_backend_pid() as pid")', 'a second adapter runs select pg_terminate_backend(<pid>)', 'wait until console.error was called', 'a.execute("select 1 as n")']
+  expect:
+    output: {console_error_first_argument: "pg.Pool idle client error", last_rows: [{n: 1}]}
+    effects: []
+    errors: [POSTGRES_CONNECTION_LOST]
+    leaks: none
+T-109.4:
+  ac: AC-109.4
+  level: warehouse
+  refs: *H
+  target: *LOCK
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    callback: 'reads pg_backend_pid(), has a second adapter run select pg_terminate_backend(<pid>), waits until console.error was called, and returns "done"'
+    then: 'a.execute("select 1 as n")'
+  expect:
+    output: {resolves: done, console_error_first_argument: "pg.Client client error", then_rows: [{n: 1}]}
+    effects: []
+    errors: [POSTGRES_CONNECTION_LOST]
+    leaks: none
+T-109.5:
+  ac: AC-109.5
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: 'as T-101.1''s a, created with the options {concurrencyLimit: 1}'
+    statement: '"select 1 as n", 15 times, each awaited before the next'
+    capture: every process "warning" event until 1 turn of the event loop after the last
+  expect:
+    output: {resolved: 15, warnings_named_MaxListenersExceededWarning: 0}
+    effects: []
+    errors: []
+    leaks: none
+T-110.1:
+  ac: AC-110.1
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, statement: "select 9007199254740991::bigint as hi, (-9007199254740991)::bigint as lo, count(*) as c from (values (1), (2)) as v(x)"}
+  expect:
+    output: {rows: [{hi: 9007199254740991, lo: -9007199254740991, c: 2}], type_of_each_value: number}
+    effects: []
+    errors: []
+    leaks: none
+T-110.2:
+  ac: AC-110.2
+  level: warehouse
+  refs: *H
+  target: *EXEC
+  known-failing: E-044
+  symptom: 'hi is the number 9007199254740992'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    statement: "select 9007199254740993::bigint as hi, (-9223372036854775808)::bigint as lo"
+  expect:
+    output:
+      rows: [{hi: "9007199254740993", lo: "-9223372036854775808"}]
+      type_of_each_value: string
+    effects: []
+    errors: []
+    leaks: none
+T-111.1:
+  ac: AC-111.1
+  level: warehouse
+  refs: *H
+  target: &EVAL code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.evaluate
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, query: "select 1 as id"}
+  expect:
+    output: {evaluations: [{status: SUCCESS, query: "select 1 as id"}]}
+    effects: []
+    errors: []
+    leaks: none
+T-111.2:
+  ac: AC-111.2
+  level: warehouse
+  refs: *H
+  target: *EVAL
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    action: 'sqlanvil.Operation.create({queries: ["select * from no_such_relation_111", "select 1 as id"]})'
+  expect:
+    output:
+      evaluations:
+        - {status: FAILURE, query: "select * from no_such_relation_111", error_message: 'Error executing postgres query: relation "no_such_relation_111" does not exist', error_location: absent}
+        - {status: SUCCESS, query: "select 1 as id"}
+    effects: []
+    errors: []
+    leaks: none
+T-111.3:
+  ac: AC-111.3
+  level: warehouse
+  refs: *H
+  target: *EVAL
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, sql: ["create table S.t (id int)"], query: "insert into S.t values (1)"}
+  expect:
+    output: {evaluations: [{status: SUCCESS, query: "insert into S.t values (1)"}]}
+    effects: ["S.t still holds 0 rows"]
+    errors: []
+    leaks: none
+T-111.4:
+  ac: AC-111.4
+  level: warehouse
+  refs: *H
+  target: *EVAL
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    action: 'sqlanvil.Table.create({enumType: INCREMENTAL, query: "select 1 as id", incrementalQuery: "select 2 as id"})'
+  expect:
+    output:
+      evaluations:
+        - {status: SUCCESS, incremental: true, query: "select 2 as id"}
+        - {status: SUCCESS, incremental: false, query: "select 1 as id"}
+    effects: []
+    errors: []
+    leaks: none
+T-112.1:
+  ac: AC-112.1
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.schemas
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, call: "a.schemas()"}
+  expect:
+    output: {includes: [S, public], excludes: [information_schema, pg_catalog, pg_toast], names_starting_with_pg_: 0}
+    effects: []
+    errors: []
+    leaks: none
+T-112.2:
+  ac: AC-112.2
+  level: warehouse
+  refs: *H
+  target: &CS code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.createSchema
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, sql: ["drop schema if exists S cascade"], call: 'a.createSchema("", S)'}
+  expect:
+    output: {resolves: true}
+    effects: ["the schema S exists"]
+    errors: []
+    leaks: none
+T-112.3:
+  ac: AC-112.3
+  level: warehouse
+  refs: *H
+  target: *CS
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, sql: ["create table S.keep as select 1 as id"], call: 'a.createSchema("", S)'}
+  expect:
+    output: {resolves: true}
+    effects: ["S.keep still holds the 1 row id = 1"]
+    errors: []
+    leaks: none
+T-112.4:
+  ac: AC-112.4
+  level: warehouse
+  refs: *H
+  target: *CS
+  known-failing: E-043
+  symptom: 'createSchema is rejected with `syntax error at or near "q"`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    name: 'Q, which is S followed by the 2 characters "q; dropped after the case'
+    call: 'a.createSchema("", Q)'
+  expect:
+    output:
+      resolves: true
+    effects: ["a schema whose name is exactly Q exists"]
+    errors: []
+    leaks: none
+T-113.1:
+  ac: AC-113.1
+  level: warehouse
+  refs: *H
+  target: &TBL code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.table
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: &KINDS
+      - "create table S.t as select 1 as id"
+      - "create table S.p (id int) partition by range (id)"
+      - "create view S.v as select 1 as id"
+      - "create materialized view S.m as select 1 as id"
+      - "create extension if not exists postgres_fdw"
+      - "create server <a server name unique to the case, dropped after it> foreign data wrapper postgres_fdw options (dbname 'postgres')"
+      - "create foreign table S.f (id int) server <that server> options (table_name 'nothing_here')"
+    calls: "a.table({schema: S, name}) for the names t, p, v, m, f"
+  expect:
+    output: {types: {t: TABLE, p: TABLE, v: VIEW, m: MATERIALIZED_VIEW, f: EXTERNAL}}
+    effects: []
+    errors: []
+    leaks: none
+T-113.2:
+  ac: AC-113.2
+  level: warehouse
+  refs: *H
+  target: *TBL
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql:
+      - "create table S.t (a integer, b bigint, c smallint, d text, e varchar(5), f numeric(10,2), g double precision, h boolean, i date, j timestamp, k timestamp with time zone, l jsonb, m uuid, n integer[])"
+      - "create materialized view S.mt as select * from S.t"
+    calls: "a.table({schema: S, name}) for t and mt; the fields are compared by name, not by position"
+  expect:
+    output:
+      each_has_fields: {a: INTEGER, b: INTEGER, c: INTEGER, d: STRING, e: STRING, f: NUMERIC, g: FLOAT, h: BOOLEAN, i: DATE, j: TIMESTAMP, k: TIMESTAMP, l: UNKNOWN, m: UNKNOWN, n: UNKNOWN}
+    effects: []
+    errors: []
+    leaks: none
+T-113.3:
+  ac: AC-113.3
+  level: warehouse
+  refs: *H
+  target: *TBL
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t (id int, name text)", "comment on table S.t is 'the table'", "comment on column S.t.name is 'the name'"]
+    calls: "a.table({schema: S, name: t})"
+  expect:
+    output: {description: the table, field_descriptions: {name: the name, id: empty}}
+    effects: []
+    errors: []
+    leaks: none
+T-113.4:
+  ac: AC-113.4
+  level: warehouse
+  refs: *H
+  target: *TBL
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, calls: "a.table({schema: S, name: missing})"}
+  expect:
+    output: {resolves: null}
+    effects: []
+    errors: []
+    leaks: none
+T-113.5:
+  ac: AC-113.5
+  level: warehouse
+  refs: *H
+  target: *TBL
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t (z int, a text, m date)", "alter table S.t add column b int", "comment on column S.t.a is 'changed after creation'", "create materialized view S.mv as select m, z, a from S.t"]
+    calls: "a.table({schema: S, name}) for t and mv"
+  expect:
+    output:
+      field_names_in_order: {t: [z, a, m, b], mv: [m, z, a]}
+    effects: []
+    errors: []
+    leaks: none
+T-113.6:
+  ac: AC-113.6
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/utils/postgres.convertFieldType
+  known-failing: E-045
+  symptom: 'convertFieldType("timestamptz") does not return TIMESTAMP'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    calls: ['convertFieldType("timestamptz")', 'convertFieldType("TIMESTAMPTZ")', 'convertFieldType("timestamp with time zone")']
+  expect:
+    output:
+      returns: [TIMESTAMP, TIMESTAMP, TIMESTAMP]
+    effects: []
+    errors: []
+    leaks: none
+T-114.1:
+  ac: AC-114.1
+  level: warehouse
+  refs: *H
+  target: &TBLS code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.tables
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: *KINDS
+    extra: "a second new schema S2, made and dropped like S, holds the table other"
+    call: 'a.tables("", S)'
+  expect:
+    output: {names_in_any_order: [t, p, v, m, f], types: {t: TABLE, p: TABLE, v: VIEW, m: MATERIALIZED_VIEW, f: EXTERNAL}, target_schema_of_each: S}
+    effects: []
+    errors: []
+    leaks: none
+T-114.2:
+  ac: AC-114.2
+  level: warehouse
+  refs: *H
+  target: *TBLS
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id", "create materialized view S.m as select 1 as id"]
+    extra: "a second new schema S2, made and dropped like S, holds the table other"
+    call: 'a.tables("")'
+  expect:
+    output: {includes: [S.t, S.m, S2.other], schemas_absent: [information_schema, pg_catalog, pg_toast]}
+    effects: []
+    errors: []
+    leaks: none
+T-114.3:
+  ac: AC-114.3
+  level: warehouse
+  refs: *H
+  target: *TBLS
+  known-failing: E-065
+  symptom: 'tables gives 10000 relations'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: "10001 tables t1 to t10001 in S, each with 1 column id int, made 1000 at a time, each batch in its own statement (a `do` block); after the case the test drops them 1000 at a time too, before it drops S"
+    call: 'a.tables("", S)'
+  expect:
+    output:
+      count: 10001
+    effects: []
+    errors: []
+    leaks: none
+T-115.1:
+  ac: AC-115.1
+  level: warehouse
+  refs: *H
+  target: &DEL code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.deleteTable
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id", "create view S.on_t as select * from S.t", "create view S.v as select 1 as id", "create materialized view S.m as select 1 as id"]
+    calls: "a.deleteTable({schema: S, name}) for t, v and m"
+  expect:
+    output: {resolves_each: true}
+    effects: ["none of S.t, S.on_t, S.v and S.m exists"]
+    errors: []
+    leaks: none
+T-115.2:
+  ac: AC-115.2
+  level: warehouse
+  refs: *H
+  target: *DEL
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, sql: ["create table S.keep as select 1 as id"], calls: "a.deleteTable({schema: S, name: missing})"}
+  expect:
+    output: {resolves: true}
+    effects: ["S.keep still holds the 1 row id = 1"]
+    errors: []
+    leaks: none
+T-115.3:
+  ac: AC-115.3
+  level: warehouse
+  refs: *H
+  target: *DEL
+  environment: local
+  identity: none
+  preconditions: []
+  input: {adapter: *A, sql: *KINDS, calls: "a.deleteTable({schema: S, name: f})"}
+  expect:
+    output: {throws: 'Not dropping "<S>"."f": SQLAnvil does not drop objects of this type.'}
+    effects: ["the foreign table S.f still exists"]
+    errors: [POSTGRES_DROP_REFUSED]
+    leaks: none
+T-115.4:
+  ac: AC-115.4
+  level: warehouse
+  refs: *H
+  target: *DEL
+  known-failing: E-043
+  symptom: 'deleteTable is rejected with `syntax error at or near "b"`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ['create table S."a""b" as select 1 as id', "create table S.keep as select 1 as id"]
+    calls: "a.deleteTable({schema: S, name}) for the name of 3 characters a, double quote, b"
+  expect:
+    output:
+      resolves: true
+    effects: ["the table of that name does not exist", "S.keep still holds the 1 row id = 1"]
+    errors: []
+    leaks: none
+T-116.1:
+  ac: AC-116.1
+  level: warehouse
+  refs: *H
+  target: &META code:sa/cli/api/dbadapters/postgres.PostgresDbAdapter.setMetadata
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id", "create view S.v as select 1 as id", "create materialized view S.m as select 1 as id"]
+    calls: 'a.setMetadata({target: {schema: S, name}, tableType, actionDescriptor: {description: "Ann''s <name>"}}) for t with tableType "table", and v and m with tableType "view"'
+  expect:
+    output: {resolves_each: true}
+    effects: ["the comment of S.t, S.v and S.m is Ann's t, Ann's v and Ann's m"]
+    errors: []
+    leaks: none
+T-116.2:
+  ac: AC-116.2
+  level: warehouse
+  refs: *H
+  target: *META
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id, 'x' as name"]
+    calls: 'a.setMetadata({target: {schema: S, name: "t"}, tableType: "table", actionDescriptor: {columns: [{path: ["id"], description: "the key"}, {path: ["name"], description: "it''s a name"}]}})'
+  expect:
+    output: {resolves: true}
+    effects: ["the comment of column S.t.id is the key", "the comment of column S.t.name is it's a name", "S.t itself has no comment"]
+    errors: []
+    leaks: none
+T-116.3:
+  ac: AC-116.3
+  level: warehouse
+  refs: *H
+  target: *META
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id"]
+    calls: 'a.setMetadata({target: {schema: S, name: "t"}, tableType: "table", actionDescriptor: {columns: [{path: ["gone"], description: "no such column"}, {path: ["id", "part"], description: "nested"}, {path: ["id"], description: "the key"}]}})'
+  expect:
+    output: {resolves: true}
+    effects: ["the comment of column S.t.id is the key"]
+    errors: []
+    leaks: none
+T-116.4:
+  ac: AC-116.4
+  level: warehouse
+  refs: *H
+  target: *META
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    calls: 'a.setMetadata({target: {schema: S, name: "missing"}, tableType: "table", actionDescriptor: {description: "d"}})'
+  expect:
+    output: {resolves: true}
+    effects: ["no relation S.missing exists"]
+    errors: []
+    leaks: none
+T-116.5:
+  ac: AC-116.5
+  level: warehouse
+  refs: *H
+  target: *META
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id", "comment on table S.t is 'by hand'"]
+    calls: 'a.setMetadata({target: {schema: S, name: "t"}, tableType: "table", actionDescriptor: {columns: [{path: ["id"], description: "the key"}]}})'
+  expect:
+    output:
+      resolves: true
+    effects: ["the comment of S.t is by hand", "the comment of column S.t.id is the key"]
+    errors: []
+    leaks: none
+T-116.6:
+  ac: AC-116.6
+  level: warehouse
+  refs: *H
+  target: *META
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ["create table S.t as select 1 as id", "comment on column S.t.id is 'old'"]
+    calls: 'a.setMetadata({target: {schema: S, name: "t"}, tableType: "table", actionDescriptor: {columns: [{path: ["id"], description: ""}]}})'
+  expect:
+    output:
+      resolves: true
+    effects: ["column S.t.id has no comment"]
+    errors: []
+    leaks: none
+T-116.7:
+  ac: AC-116.7
+  level: warehouse
+  refs: *H
+  target: *META
+  known-failing: E-043
+  symptom: 'setMetadata is rejected with `syntax error at or near "b"`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    sql: ['create table S."a""b" as select 1 as "c""d"']
+    calls: 'a.setMetadata({target: {schema: S, name: "a\"b"}, tableType: "table", actionDescriptor: {description: "the table", columns: [{path: ["c\"d"], description: "the column"}]}})'
+  expect:
+    output:
+      resolves: true
+    effects: ['the comment of the table named a"b is the table', 'the comment of its column named c"d is the column']
+    errors: []
+    leaks: none
+T-117.1:
+  ac: AC-117.1
+  level: integration
+  refs: *H
+  target: &PUB code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.publishTasks
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: &G 'new ExecutionSql({warehouse: "postgres", defaultDatabase: "my_db", defaultSchema: "public"}, "3.3.0")'
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'create table "my_db"."public"."t" as select 1 as id'
+      type_of_each_task: statement
+    effects: []
+    errors: []
+    leaks: none
+T-117.2:
+  ac: AC-117.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+    postgres_each:
+      all: {unlogged: true, fillfactor: 70, tablespace: disk2}
+      fill_only: {fillfactor: 80}
+  expect:
+    output:
+      all_statements_in_order: ['create unlogged table "my_db"."public"."t" with (fillfactor=70) tablespace "disk2" as select 1 as id']
+      fill_only_statements_in_order: ['create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id']
+    effects: []
+    errors: []
+    leaks: none
+T-117.3:
+  ac: AC-117.3
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-043
+  symptom: 'the statement of the indexed table holds `tablespace "d"k"`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    supabase_generator: 'new ExecutionSql({warehouse: "supabase", defaultDatabase: "my_db", defaultSchema: "public"}, "3.3.0")'
+    runConfig: {fullRefresh: false}
+    common: {target: {schema: public, name: t}, query: "select 1 as id"}
+    tables_each:
+      indexed: {enumType: TABLE, postgres: {tablespace: 'd"k', indexes: [{name: 'i"x', columns: ['c"d'], include: ['e"f']}]}}
+      partitioned: {enumType: TABLE, postgres: {partition: {kind: RANGE, columns: ['c"d'], partitions: [{name: 'p"0', values: "FROM (0) TO (1)"}]}}}
+      full_incremental: {enumType: INCREMENTAL, uniqueKey: ['k"y'], tableMetadata: not passed}
+      appended: {enumType: INCREMENTAL, uniqueKey: ['k"y'], tableMetadata: {type: TABLE, fields: [{name: 'k"y'}, {name: 'c"d'}]}}
+      supabase: {enumType: TABLE, generator: the supabase generator, supabase: {ownerRole: 'r"o', vectors: [{column: 'v"c', indexType: HNSW}]}}
+    calls: ['createSchemaSql(''s"h'')', 'dropSchemaCascadeSql(''s"h'')']
+  expect:
+    output:
+      indexed_statements_in_order:
+        - 'create table "my_db"."public"."t" tablespace "d""k" as select 1 as id'
+        - 'create index "i""x" on "my_db"."public"."t" using btree ("c""d") include ("e""f")'
+      partitioned_each_text_is_in_some_statement: ['partition by range ("c""d")', '"t__p""0"']
+      full_incremental_one_statement_ends_with: 'on "my_db"."public"."t" ("k""y")'
+      appended_statements_equal: ['insert into "my_db"."public"."t" ("k""y", "c""d") select "k""y", "c""d" from (select 1 as id) as insertions on conflict ("k""y") do update set "c""d" = EXCLUDED."c""d"']
+      supabase_statements_in_order:
+        - 'alter table "my_db"."public"."t" owner to "r""o"'
+        - 'create index "t_v""c_idx" on "my_db"."public"."t" using hnsw ("v""c" vector_cosine_ops)'
+      returns: ['create schema if not exists "s""h"', 'drop schema if exists "s""h" cascade']
+    effects: []
+    errors: []
+    leaks: none
+T-117.4:
+  ac: AC-117.4
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  known-failing: E-057
+  symptom: 'S.t does not hold exactly the row 7 after a failed run'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--full-refresh"]
+    runs_each_in_its_own_S_and_P:
+      table: {before: "create table S.t as select 7 as id", definition: "config { type: \"table\" }\nSELECT 1/0 AS id"}
+      late_failure: {before: "create table S.t as select 7 as id", definition: "config { type: \"table\", postgres: { indexes: [{ columns: [\"id\"], unique: true }] } }\nSELECT 1 AS id UNION ALL SELECT 1"}
+      partitioned: {before: "create table S.t as select 7 as id", definition: "config { type: \"table\", postgres: { partition: { kind: \"range\", columns: [\"id\"], partitions: [{ name: \"low\", values: \"FROM (0) TO (10)\" }] } } }\nSELECT 1/(g-2) AS id FROM generate_series(1, 3) AS g"}
+      incremental: {before: "create table S.t as select 7 as id", definition: "config { type: \"incremental\" }\nSELECT 1/0 AS id"}
+      view: {before: "create view S.t as select 7 as id", definition: "config { type: \"view\" }\nSELECT no_such_column AS id FROM (SELECT 1 AS x) AS q"}
+      matview: {before: "create materialized view S.t as select 7 as id", definition: "config { type: \"view\", materialized: true }\nSELECT 1/0 AS id"}
+    definition_file: definitions/t.sqlx
+  expect:
+    output:
+      exit_code_each: 1
+    effects: ["after each run, S.t still exists and holds exactly the row id = 7"]
+    errors: [RUN_FAILED]
+    leaks: none
+T-117.5:
+  ac: AC-117.5
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    sql: ["create table S.log (what text)"]
+    files:
+      definitions/bad.sqlx: "config { type: \"table\" }\nSELECT 1/0 AS id\npre_operations { INSERT INTO <S>.log VALUES ('pre') }"
+      definitions/good.sqlx: "config { type: \"table\" }\nSELECT 1 AS id\npost_operations { SELECT <S>.no_such_function() }"
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+    effects: ["S.log holds the row pre", "S.good exists and holds the row id = 1"]
+    errors: [RUN_FAILED]
+    leaks: none
+T-118.1:
+  ac: AC-118.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each:
+      table: {enumType: TABLE}
+      incremental: {enumType: INCREMENTAL}
+      matview: {enumType: VIEW, materialized: true}
+    common: {target: {schema: public, name: t}, query: "select 1 as id, 2 as n", postOps: ["select 'post'"], postgres: {indexes: [{name: ix_a, columns: [id]}, {name: ix_b, columns: [n]}]}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      table_and_incremental_statements_in_order:
+        - 'create table "my_db"."public"."t" as select 1 as id, 2 as n'
+        - 'create index "ix_a" on "my_db"."public"."t" using btree ("id")'
+        - 'create index "ix_b" on "my_db"."public"."t" using btree ("n")'
+        - "select 'post'"
+      matview_statements_in_order:
+        - 'create materialized view "my_db"."public"."t" as select 1 as id, 2 as n'
+        - 'create index "ix_a" on "my_db"."public"."t" using btree ("id")'
+        - 'create index "ix_b" on "my_db"."public"."t" using btree ("n")'
+        - "select 'post'"
+    effects: []
+    errors: []
+    leaks: none
+T-118.2:
+  ac: AC-118.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {indexes: [{name: i0, columns: [id]}, {name: i1, columns: [id], method: BTREE}, {name: i2, columns: [id], method: HASH}, {name: i3, columns: [id], method: GIN}, {name: i4, columns: [id], method: GIST}, {name: i5, columns: [id], method: BRIN}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create index "i0" on "my_db"."public"."t" using btree ("id")'
+        - 'create index "i1" on "my_db"."public"."t" using btree ("id")'
+        - 'create index "i2" on "my_db"."public"."t" using hash ("id")'
+        - 'create index "i3" on "my_db"."public"."t" using gin ("id")'
+        - 'create index "i4" on "my_db"."public"."t" using gist ("id")'
+        - 'create index "i5" on "my_db"."public"."t" using brin ("id")'
+    effects: []
+    errors: []
+    leaks: none
+T-118.3:
+  ac: AC-118.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id, 'a' as x, 'b' as y", postgres: {indexes: [{name: i1, columns: [x, y], method: GIN, opclass: gin_trgm_ops}, {name: i2, columns: [id], unique: true, include: [x, y], where: "x is not null"}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create index "i1" on "my_db"."public"."t" using gin ("x" gin_trgm_ops, "y" gin_trgm_ops)'
+        - 'create unique index "i2" on "my_db"."public"."t" using btree ("id") include ("x", "y") where (x is not null)'
+    effects: []
+    errors: []
+    leaks: none
+T-118.4:
+  ac: AC-118.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id, 2 as n", postgres: {indexes: [{columns: [id]}, {columns: [n, id], unique: true}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")'
+        - 'create unique index "t_n_id_key" on "my_db"."public"."t" using btree ("n", "id")'
+    effects: []
+    errors: []
+    leaks: none
+T-118.5:
+  ac: AC-118.5
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-051
+  symptom: 'the shortened index name does not end in `_idx`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: "the letter t 60 times"}, query: "select 1 as id, 2 as n", postgres: {indexes: [{columns: [id]}, {columns: [n]}, {columns: [n], unique: true}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      create_index_statements: 3
+      index_name_bytes_at_most: 63
+      index_names_start_with: tttttttttt
+      first_and_second_index_name_end_with: _idx
+      third_index_name_ends_with: _key
+      index_names: 3 different names
+    effects: []
+    errors: []
+    leaks: none
+T-118.6:
+  ac: AC-118.6
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-051
+  symptom: 'both indexes are named `t_id_idx`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {indexes: [{columns: [id]}, {columns: [id], method: HASH}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")'
+        - 'create index "t_id_idx1" on "my_db"."public"."t" using hash ("id")'
+    effects: []
+    errors: []
+    leaks: none
+T-119.1:
+  ac: AC-119.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {partition: {kind: RANGE, columns: [id], partitions: [{name: p0, values: "FROM (0) TO (100)"}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
+        - 'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100)'
+        - 'insert into "my_db"."public"."t" select * from (select 1 as id) as q'
+        - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
+    effects: []
+    errors: []
+    leaks: none
+T-119.2:
+  ac: AC-119.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id, 'us' as region", postgres: {partition: {kind: RANGE, columns: [id], partitions: [{name: p0, values: "FROM (0) TO (100)", subPartition: {kind: LIST, columns: [region], partitions: [{name: us, values: "IN ('us')"}]}}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100) partition by list ("region")'
+        - 'create table "my_db"."public"."t__p0__us" partition of "my_db"."public"."t__p0" for values IN (''us'')'
+    effects: []
+    errors: []
+    leaks: none
+T-119.3:
+  ac: AC-119.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {partition: {kind: RANGE, columns: [id]}}}
+    runConfig: {fullRefresh: false}
+    includeDefault_each: [true, false]
+  expect:
+    output:
+      when_true_statements_in_order: ['create table "my_db"."public"."t__default" partition of "my_db"."public"."t" default']
+      when_false_no_statement_containing: "__default"
+    effects: []
+    errors: []
+    leaks: none
+T-119.4:
+  ac: AC-119.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {partition: {columns: [id], includeDefault: false}}}
+    runConfig: {fullRefresh: false}
+    kind_each: [absent, RANGE, LIST, HASH]
+  expect:
+    output:
+      one_statement_ends_with_each: ['partition by range ("id")', 'partition by range ("id")', 'partition by list ("id")', 'partition by hash ("id")']
+    effects: []
+    errors: []
+    leaks: none
+T-119.5:
+  ac: AC-119.5
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {tablespace: disk2, partition: {kind: RANGE, columns: [id]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order: ['create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id") tablespace "disk2"']
+    effects: []
+    errors: []
+    leaks: none
+T-119.6:
+  ac: AC-119.6
+  level: warehouse
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    generator: &GW 'new ExecutionSql({warehouse: "postgres"}, "3.3.0")'
+    table: {enumType: TABLE, target: {schema: S, name: t}, query: "select g as id from generate_series(1, 3) as g", postgres: {partition: {kind: RANGE, columns: [id], partitions: [{name: low, values: "FROM (0) TO (3)"}], includeDefault: true}}}
+    runConfig: {fullRefresh: false}
+    then: every task's statement runs through a.execute, in order
+  expect:
+    output: {all_statements: resolve}
+    effects: ["S.t holds the ids 1, 2, 3", "S.t__low holds the ids 1, 2", "S.t__default holds the id 3", "S.t__sa_stage does not exist"]
+    errors: []
+    leaks: none
+T-119.7:
+  ac: AC-119.7
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-048
+  symptom: 'the leaf partition t__p0__us is made with `create table` and not `create unlogged table`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id, 'us' as region", postgres: {unlogged: true, partition: {kind: RANGE, columns: [id], includeDefault: true, partitions: [{name: p0, values: "FROM (0) TO (100)", subPartition: {kind: LIST, columns: [region], partitions: [{name: us, values: "IN ('us')"}]}}, {name: p1, values: "FROM (100) TO (200)"}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100) partition by list ("region")'
+        - 'create unlogged table "my_db"."public"."t__p0__us" partition of "my_db"."public"."t__p0" for values IN (''us'')'
+        - 'create unlogged table "my_db"."public"."t__p1" partition of "my_db"."public"."t" for values FROM (100) TO (200)'
+        - 'create unlogged table "my_db"."public"."t__default" partition of "my_db"."public"."t" default'
+    effects: []
+    errors: []
+    leaks: none
+T-120.1:
+  ac: AC-120.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: VIEW, target: {schema: public, name: t}, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'drop view if exists "my_db"."public"."t" cascade'
+        - 'create view "my_db"."public"."t" as select 1 as id'
+    effects: []
+    errors: []
+    leaks: none
+T-121.1:
+  ac: AC-121.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: VIEW, materialized: true, target: {schema: public, name: t}, query: "select 1 as id", postgres: {indexes: [{name: ix, columns: [id]}]}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: MATERIALIZED_VIEW}
+  expect:
+    output:
+      statements_in_order:
+        - 'drop materialized view if exists "my_db"."public"."t" cascade'
+        - 'create materialized view "my_db"."public"."t" as select 1 as id'
+        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+    effects: []
+    errors: []
+    leaks: none
+T-121.2:
+  ac: AC-121.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: VIEW, materialized: true, target: {schema: public, name: t}, query: "select 1 as id", postgres: {noData: true}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order: ['create materialized view "my_db"."public"."t" as select 1 as id with no data']
+    effects: []
+    errors: []
+    leaks: none
+T-121.3:
+  ac: AC-121.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: VIEW, materialized: true, target: {schema: public, name: t}, query: "select 1 as id", preOps: ["select 'pre'"], postOps: ["select 'post'"], postgres: {refreshPolicy: on_dependency_change, indexes: [{name: ix, columns: [id]}]}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: MATERIALIZED_VIEW}
+  expect:
+    output:
+      statements_equal: ["select 'pre'", 'refresh materialized view "my_db"."public"."t"', "select 'post'"]
+    effects: []
+    errors: []
+    leaks: none
+T-121.4:
+  ac: AC-121.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: VIEW, materialized: true, target: {schema: public, name: t}, query: "select 1 as id", postgres: {refreshPolicy: on_dependency_change}}
+    runs_each:
+      full_refresh: {runConfig: {fullRefresh: true}, tableMetadata: {type: MATERIALIZED_VIEW}}
+      nothing_there: {runConfig: {fullRefresh: false}, tableMetadata: not passed}
+      a_table_there: {runConfig: {fullRefresh: false}, tableMetadata: {type: TABLE}}
+  expect:
+    output:
+      each_statements_in_order:
+        - 'drop materialized view if exists "my_db"."public"."t" cascade'
+        - 'create materialized view "my_db"."public"."t" as select 1 as id'
+      each_no_statement_containing: "refresh materialized view"
+    effects: []
+    errors: []
+    leaks: none
+T-121.5:
+  ac: AC-121.5
+  level: integration
+  refs: *H
+  target: code:sa/cli/commands/compile_command.compileCommand
+  known-failing: E-066
+  symptom: 'compile with the unknown refreshPolicy exits 0'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-104.8's project, with `analytics` for <S> and no .df-credentials.json"
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+    runs_each_in_its_own_P:
+      unknown: {files: {"definitions/m.sqlx": "config { type: \"view\", materialized: true, postgres: { refreshPolicy: \"always\" } }\nSELECT 1 AS id"}}
+      known: {files: {"definitions/m.sqlx": "config { type: \"view\", materialized: true, postgres: { refreshPolicy: \"on_dependency_change\" } }\nSELECT 1 AS id"}}
+  expect:
+    output:
+      unknown_exit_code: 1
+      unknown_stderr_contains: ["always", "on_dependency_change"]
+      known_exit_code: 0
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-122.1:
+  ac: AC-122.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: &INC {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id", incrementalQuery: "select 2 as id"}
+    runConfig: {fullRefresh: false}
+    tableMetadata: &IDMETA {type: TABLE, fields: [{name: id}]}
+  expect:
+    output: &APPENDED
+      statements_in_order: ['insert into "my_db"."public"."t" ("id") select "id" from (select 2 as id) as insertions']
+      no_statement_containing: ["drop table", "create table"]
+    effects: []
+    errors: []
+    leaks: none
+T-122.2:
+  ac: AC-122.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *INC
+    runConfig: {fullRefresh: false}
+    tableMetadata_each: [not passed, {type: VIEW, fields: [{name: id}]}, {type: MATERIALIZED_VIEW, fields: [{name: id}]}]
+  expect:
+    output: &REBUILT
+      statements_in_order: ['drop table if exists "my_db"."public"."t" cascade', 'create table "my_db"."public"."t" as select 1 as id']
+      no_statement_containing: ["insert into"]
+    effects: []
+    errors: []
+    leaks: none
+T-122.3:
+  ac: AC-122.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *INC
+    runConfig: {fullRefresh: true}
+    tableMetadata: *IDMETA
+  expect:
+    output: *REBUILT
+    effects: []
+    errors: []
+    leaks: none
+T-122.4:
+  ac: AC-122.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: &PROT {enumType: INCREMENTAL, protected: true, target: {schema: public, name: t}, query: "select 1 as id", incrementalQuery: "select 2 as id"}
+    runConfig: {fullRefresh: true}
+    tableMetadata: *IDMETA
+  expect:
+    output: *APPENDED
+    effects: []
+    errors: []
+    leaks: none
+T-122.5:
+  ac: AC-122.5
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *PROT
+    runConfig: {fullRefresh: true, overrideProtected: true}
+    tableMetadata: *IDMETA
+  expect:
+    output: *REBUILT
+    effects: []
+    errors: []
+    leaks: none
+T-123.1:
+  ac: AC-123.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *INC
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      statements_in_order: ['drop table if exists "my_db"."public"."t" cascade', 'create table "my_db"."public"."t" as select 1 as id']
+      no_statement_containing: ["select 2 as id", "unique index"]
+    effects: []
+    errors: []
+    leaks: none
+T-123.2:
+  ac: AC-123.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id, 2 as n", uniqueKey: [id, n], postgres: {indexes: [{name: ix, columns: [n]}]}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t" as select 1 as id, 2 as n'
+        - 'create unique index if not exists "pk_public_t" on "my_db"."public"."t" ("id", "n")'
+        - 'create index "ix" on "my_db"."public"."t" using btree ("n")'
+    effects: []
+    errors: []
+    leaks: none
+T-123.3:
+  ac: AC-123.3
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-047
+  symptom: 'the full build is a plain `create table "my_db"."public"."t" as` with no partition'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id", incrementalQuery: "select 2 as id", postgres: {partition: {kind: RANGE, columns: [id], partitions: [{name: p0, values: "FROM (0) TO (100)"}]}}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      statements_in_order:
+        - 'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100)'
+        - 'insert into "my_db"."public"."t" select * from (select 1 as id) as q'
+        - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
+      no_statement_containing: ['create table "my_db"."public"."t" as', "select 2 as id"]
+    effects: []
+    errors: []
+    leaks: none
+T-123.4:
+  ac: AC-123.4
+  level: integration
+  refs: *H
+  target: code:sa/cli/commands/compile_command.compileCommand
+  known-failing: E-047
+  symptom: 'compile with a uniqueKey that lacks the partition column exits 0'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-104.8's project, with `analytics` for <S> and no .df-credentials.json"
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+    runs_each_in_its_own_P:
+      column_missing: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\"], postgres: { partition: { kind: \"range\", columns: [\"day\"], includeDefault: true } } }\nSELECT 1 AS id, 1 AS day, 'us' AS region"}}
+      sub_column_missing: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\", \"day\"], postgres: { partition: { kind: \"range\", columns: [\"day\"], partitions: [{ name: \"p\", values: \"FROM (0) TO (9)\", subPartition: { kind: \"list\", columns: [\"region\"], partitions: [{ name: \"us\", values: \"IN ('us')\" }] } }] } } }\nSELECT 1 AS id, 1 AS day, 'us' AS region"}}
+      complete: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\", \"day\", \"region\"], postgres: { partition: { kind: \"range\", columns: [\"day\"], partitions: [{ name: \"p\", values: \"FROM (0) TO (9)\", subPartition: { kind: \"list\", columns: [\"region\"], partitions: [{ name: \"us\", values: \"IN ('us')\" }] } }] } } }\nSELECT 1 AS id, 1 AS day, 'us' AS region"}}
+  expect:
+    output:
+      column_missing_exit_code: 1
+      column_missing_stderr_contains: ["uniqueKey", "day"]
+      sub_column_missing_exit_code: 1
+      sub_column_missing_stderr_contains: ["uniqueKey", "region"]
+      complete_exit_code: 0
+    effects: []
+    errors: [COMPILATION_ERRORS]
+    leaks: none
+T-123.5:
+  ac: AC-123.5
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-050
+  symptom: 'the unique index name is longer than 63 bytes'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each:
+      first: {enumType: INCREMENTAL, target: {schema: public, name: "the letter a 60 times, then x"}, query: "select 1 as id", uniqueKey: [id]}
+      second: {enumType: INCREMENTAL, target: {schema: public, name: "the letter a 60 times, then y"}, query: "select 1 as id", uniqueKey: [id]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+    repeat: each table is published twice
+  expect:
+    output:
+      unique_index_name_bytes_at_most: 63
+      unique_index_names_start_with: pk_public_aaaaaaaaaa
+      the_2_publishes_of_a_table_give: the same index name
+      the_2_tables_give: different index names
+    effects: []
+    errors: []
+    leaks: none
+T-124.1:
+  ac: AC-124.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id, 2 as n, 3 as extra", incrementalQuery: "select 4 as n, 5 as id, 6 as extra"}
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: TABLE, fields: [{name: id}, {name: n}]}
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" ("id", "n") select "id", "n" from (select 4 as n, 5 as id, 6 as extra) as insertions']
+    effects: []
+    errors: []
+    leaks: none
+T-124.2:
+  ac: AC-124.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+    tableMetadata: *IDMETA
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" ("id") select "id" from (select 1 as id) as insertions']
+    effects: []
+    errors: []
+    leaks: none
+T-124.3:
+  ac: AC-124.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *INC
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: TABLE, fields: []}
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" select * from (select 2 as id) as insertions']
+    effects: []
+    errors: []
+    leaks: none
+T-124.4:
+  ac: AC-124.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: *INC
+    onSchemaChange_each: [absent, IGNORE, FAIL, EXTEND, SYNCHRONIZE]
+    runConfig: {fullRefresh: false}
+    tableMetadata: *IDMETA
+  expect:
+    output:
+      each_statements_equal: ['insert into "my_db"."public"."t" ("id") select "id" from (select 2 as id) as insertions']
+    effects: []
+    errors: []
+    leaks: none
+T-124.5:
+  ac: AC-124.5
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-049
+  symptom: 'the append holds more SQL on the same line after `-- note`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    query: "select 1 as id -- note"
+    runConfig: {fullRefresh: false}
+    publishes_each:
+      append: {table: {enumType: INCREMENTAL}, tableMetadata: {type: TABLE, fields: [{name: id}]}}
+      append_no_fields: {table: {enumType: INCREMENTAL}, tableMetadata: {type: TABLE, fields: []}}
+      upsert: {table: {enumType: INCREMENTAL, uniqueKey: [id]}, tableMetadata: {type: TABLE, fields: [{name: id}, {name: n}]}}
+      partitioned: {table: {enumType: TABLE, postgres: {partition: {kind: RANGE, columns: [id], includeDefault: true}}}}
+      no_data_matview: {table: {enumType: VIEW, materialized: true, postgres: {noData: true}}}
+    stub: 'validationStubSql of a TABLE with the same target and query'
+    target: {schema: public, name: t}
+  expect:
+    output:
+      each_has_a_statement_containing: "-- note"
+      in_every_statement_the_character_after_each_note: a line break, or none because the statement ends there
+    effects: []
+    errors: []
+    leaks: none
+T-125.1:
+  ac: AC-125.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id, 2 as a, 3 as b", uniqueKey: [id]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: TABLE, fields: [{name: id}, {name: a}, {name: b}]}
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" ("id", "a", "b") select "id", "a", "b" from (select 1 as id, 2 as a, 3 as b) as insertions on conflict ("id") do update set "a" = EXCLUDED."a", "b" = EXCLUDED."b"']
+    effects: []
+    errors: []
+    leaks: none
+T-125.2:
+  ac: AC-125.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id", uniqueKey: [id]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: *IDMETA
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" ("id") select "id" from (select 1 as id) as insertions on conflict ("id") do nothing']
+    effects: []
+    errors: []
+    leaks: none
+T-125.3:
+  ac: AC-125.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id", uniqueKey: [id]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: TABLE, fields: []}
+  expect:
+    output:
+      statements_equal: ['insert into "my_db"."public"."t" select * from (select 1 as id) as insertions']
+    effects: []
+    errors: []
+    leaks: none
+T-125.4:
+  ac: AC-125.4
+  level: warehouse
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    adapter: *A
+    generator: *GW
+    table: {enumType: INCREMENTAL, target: {schema: S, name: t}, uniqueKey: [id], query: "select * from (values (1, 'old1'), (2, 'old2')) as v(id, x)", incrementalQuery: "select * from (values (2, 'new2'), (3, 'new3')) as v(id, x)"}
+    runConfig: {fullRefresh: false}
+    steps: ["publish without tableMetadata and run every statement through a.execute", "publish again with tableMetadata = a.table({schema: S, name: t}) and run every statement"]
+  expect:
+    output: {all_statements: resolve}
+    effects: ["S.t holds exactly the rows (1, old1), (2, new2), (3, new3)"]
+    errors: []
+    leaks: none
+T-126.1:
+  ac: AC-126.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each: {table: {enumType: TABLE}, view: {enumType: VIEW}, incremental: {enumType: INCREMENTAL}}
+    common: {target: {schema: public, name: t}, query: "select 1 as id", preOps: ["select 'pre1'", "select 'pre2'"], postOps: ["select 'post1'", "select 'post2'"]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      each_first_two_statements: ["select 'pre1'", "select 'pre2'"]
+      each_last_two_statements: ["select 'post1'", "select 'post2'"]
+      each_create_statement_is_between_them: true
+    effects: []
+    errors: []
+    leaks: none
+T-126.2:
+  ac: AC-126.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: &OPS {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id", preOps: ["select 'pre'"], postOps: ["select 'post'"], incrementalPreOps: ["select 'inc pre'"], incrementalPostOps: ["select 'inc post'"]}
+    runConfig: {fullRefresh: false}
+    tableMetadata: *IDMETA
+  expect:
+    output:
+      statements_equal: ["select 'inc pre'", 'insert into "my_db"."public"."t" ("id") select "id" from (select 1 as id) as insertions', "select 'inc post'"]
+    effects: []
+    errors: []
+    leaks: none
+T-126.3:
+  ac: AC-126.3
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-068
+  symptom: 'the statements hold `select ''pre''` and not `select ''inc pre''`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: 'as T-117.1''s generator, with the core version "1.4.8"'
+    table: *OPS
+    runConfig: {fullRefresh: false}
+    tableMetadata: *IDMETA
+  expect:
+    output:
+      statements_equal: ["select 'inc pre'", 'insert into "my_db"."public"."t" ("id") select "id" from (select 1 as id) as insertions', "select 'inc post'"]
+    effects: []
+    errors: []
+    leaks: none
+T-127.1:
+  ac: AC-127.1
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.createAssertionTasks
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    assertion: {target: {schema: checks, name: a1}, query: "select 1 as bad where false"}
+  expect:
+    output:
+      tasks:
+        - {type: statement, statement: 'drop view if exists "my_db"."checks"."a1" cascade'}
+        - {type: statement, statement: 'create view "my_db"."checks"."a1" as select 1 as bad where false'}
+        - {type: assertion, statement: 'select sum(1) as row_count from "my_db"."checks"."a1"'}
+    effects: []
+    errors: []
+    leaks: none
+T-128.1:
+  ac: AC-128.1
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.createExportTasks
+  environment: local
+  identity: none
+  preconditions: []
+  input: {generator: *G, export: {query: "select 1 as id"}}
+  expect:
+    output: {tasks: [{type: export, statement: "select 1 as id"}]}
+    effects: []
+    errors: []
+    leaks: none
+T-128.2:
+  ac: AC-128.2
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.createImportTasks
+  environment: local
+  identity: none
+  preconditions: []
+  input: {generator: *G, import: {target: {schema: public, name: t}, location: "s3://b/f.csv"}}
+  expect:
+    output: {tasks: [{type: import, statement: absent or an empty text}]}
+    effects: []
+    errors: []
+    leaks: none
+T-129.1:
+  ac: AC-129.1
+  level: integration
+  refs: *H
+  target: &STUB code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.validationStubSql
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each: {view: {enumType: VIEW}, matview: {enumType: VIEW, materialized: true}}
+    common: {target: {schema: shadow, name: t}, query: "select 1 as id"}
+  expect:
+    output: {each_returns: 'create view "my_db"."shadow"."t" as select 1 as id'}
+    effects: []
+    errors: []
+    leaks: none
+T-129.2:
+  ac: AC-129.2
+  level: integration
+  refs: *H
+  target: *STUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each: {table: {enumType: TABLE}, incremental: {enumType: INCREMENTAL}}
+    common: {target: {schema: shadow, name: t}, query: "select 1 as id"}
+  expect:
+    output: {each_returns: 'create table "my_db"."shadow"."t" as select 1 as id with no data'}
+    effects: []
+    errors: []
+    leaks: none
+T-129.3:
+  ac: AC-129.3
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/execution_sql.ExecutionSql.createSchemaSql
+  environment: local
+  identity: none
+  preconditions: []
+  input: {generator: *G, calls: ['createSchemaSql("shadow")', 'dropSchemaCascadeSql("shadow")']}
+  expect:
+    output: {returns: ['create schema if not exists "shadow"', 'drop schema if exists "shadow" cascade']}
+    effects: []
+    errors: []
+    leaks: none
+T-130.1:
+  ac: AC-130.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: &GS 'new ExecutionSql({warehouse: "supabase", defaultDatabase: "my_db", defaultSchema: "public"}, "3.3.0")'
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", supabase: {postgres: {fillfactor: 70, indexes: [{name: ix, columns: [id]}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t" with (fillfactor=70) as select 1 as id'
+        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+    effects: []
+    errors: []
+    leaks: none
+T-130.2:
+  ac: AC-130.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {fillfactor: 80}, supabase: {postgres: {fillfactor: 70, indexes: [{name: ix, columns: [id]}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order: ['create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id']
+      no_statement_containing: ["fillfactor=70", "create index"]
+    effects: []
+    errors: []
+    leaks: none
+T-131.1:
+  ac: AC-131.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    enumType_each: [TABLE, INCREMENTAL]
+    table: &SB {target: {schema: public, name: t}, query: "select 1 as id, null::vector(3) as emb", postOps: ["select 'post'"], postgres: {indexes: [{name: ix, columns: [id]}]}, supabase: {ownerRole: service_role, enableRls: true, publishToRealtime: true, vectors: [{column: emb, indexType: HNSW}]}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      each_statements_in_order:
+        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+        - 'alter table "my_db"."public"."t" owner to "service_role"'
+        - 'alter table "my_db"."public"."t" enable row level security'
+        - 'create extension if not exists vector cascade'
+        - 'create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)'
+        - 'alter table "my_db"."public"."t" replica identity full'
+        - 'alter publication supabase_realtime add table "my_db"."public"."t"'
+        - "select 'post'"
+    effects: []
+    errors: []
+    leaks: none
+T-131.2:
+  ac: AC-131.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    enumType: INCREMENTAL
+    table: *SB
+    runConfig: {fullRefresh: false}
+    tableMetadata: {type: TABLE, fields: [{name: id}, {name: emb}]}
+  expect:
+    output:
+      no_statement_containing: ["alter table", "alter publication", "create extension", "create index"]
+    effects: []
+    errors: []
+    leaks: none
+T-131.3:
+  ac: AC-131.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
+    supabase_each: [absent, {}, {enableRls: false, publishToRealtime: false, vectors: []}]
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      each_no_statement_containing: ["alter table", "alter publication", "create extension"]
+    effects: []
+    errors: []
+    leaks: none
+T-131.4:
+  ac: AC-131.4
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  known-failing: E-063
+  symptom: 'stdout and stderr together hold the name of the open table and `division by zero`, and no line of stderr holds both its name and enableRls'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-104.8's project, with `warehouse: supabase`"
+    names: "OPEN is sa_prd_postgres_open_ and CLOSED is sa_prd_postgres_closed_, each followed by a text unique to the case"
+    files:
+      definitions/open.sqlx: "config { type: \"table\", schema: \"public\", name: \"<OPEN>\" }\nSELECT 1/0 AS id"
+      definitions/closed.sqlx: "config { type: \"table\", schema: \"public\", name: \"<CLOSED>\", supabase: { enableRls: true } }\nSELECT 1/0 AS id"
+      definitions/inner.sqlx: "config { type: \"table\" }\nSELECT 1 AS id"
+    note: "both tables in public fail on purpose, so the case leaves nothing in public"
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+  expect:
+    output:
+      exit_code: 1
+      stdout_and_stderr_together_contain: ["<OPEN>", "division by zero"]
+      stderr_has_a_line_holding_both: ["<OPEN>", "enableRls"]
+      stderr_has_no_line_holding_both: [["<CLOSED>", "enableRls"], ["inner", "enableRls"]]
+    effects: []
+    errors: [SUPABASE_PUBLIC_WITHOUT_RLS, RUN_FAILED]
+    leaks: none
+T-132.1:
+  ac: AC-132.1
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", supabase: {vectors: [{column: e1, indexType: HNSW}, {column: e2, indexType: HNSW}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create extension if not exists vector cascade'
+        - 'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_cosine_ops)'
+        - 'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)'
+      count_of_create_extension_statements: 1
+    effects: []
+    errors: []
+    leaks: none
+T-132.2:
+  ac: AC-132.2
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
+    supabase_each: {ivf: {vectors: [{column: emb, indexType: IVFFLAT}]}, hnsw: {vectors: [{column: emb, indexType: HNSW}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      ivf_statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using ivfflat ("emb" vector_cosine_ops)']
+      hnsw_statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)']
+    effects: []
+    errors: []
+    leaks: none
+T-132.3:
+  ac: AC-132.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", supabase: {vectors: [{column: e1, indexType: HNSW, params: {opclass: vector_l2_ops}}, {column: e2, indexType: HNSW, params: {}}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_l2_ops)'
+        - 'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)'
+    effects: []
+    errors: []
+    leaks: none
+T-132.4:
+  ac: AC-132.4
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", supabase: {vectors: [{column: emb, indexType: HNSW, params: {opclass: vector_l2_ops, m: "16", ef_construction: "64"}}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_l2_ops) with (m = 16, ef_construction = 64)']
+    effects: []
+    errors: []
+    leaks: none
+T-132.5:
+  ac: AC-132.5
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-051
+  symptom: 'the vector index is named `t_emb_idx`, as the first index is'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    tables_each:
+      same_column: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {indexes: [{columns: [emb]}]}, supabase: {vectors: [{column: emb, indexType: HNSW}]}}
+      long_name: {enumType: TABLE, target: {schema: public, name: "the letter t 60 times"}, query: "select 1 as id", supabase: {vectors: [{column: emb, indexType: HNSW}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      same_column_statements_in_order:
+        - 'create index "t_emb_idx" on "my_db"."public"."t" using btree ("emb")'
+        - 'create index "t_emb_idx1" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)'
+      long_name_index_name_bytes_at_most: 63
+      long_name_index_name_ends_with: _idx
+    effects: []
+    errors: []
+    leaks: none
+T-133.1:
+  ac: AC-133.1
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/supabase.SupabaseDbAdapter.verifyServiceRolePermissions
+  known-failing: E-046
+  symptom: 'the value is `function`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    expression: 'typeof (SupabaseDbAdapter.prototype as any).verifyServiceRolePermissions'
+  expect:
+    output:
+      value: undefined
+    effects: []
+    errors: []
+    leaks: none
+T-133.2:
+  ac: AC-133.2
+  level: integration
+  refs: *H
+  target: code:sa/cli/api/dbadapters/supabase.SupabaseDbAdapter.validatePublicationState
+  known-failing: E-067
+  symptom: 'the value of validatePublicationState is `function`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    expressions:
+      - 'typeof (SupabaseDbAdapter.prototype as any).validatePublicationState'
+      - 'typeof (PostgresExecutionSql.prototype as any).baseTableType'
+      - 'typeof (PostgresExecutionSql.prototype as any).tableTypeAsSql'
+      - 'typeof (SupabaseExecutionSql.prototype as any).baseTableType'
+      - 'typeof (SupabaseExecutionSql.prototype as any).tableTypeAsSql'
+    modules: [sa/cli/api/dbadapters/postgres_execution_sql, sa/cli/api/dbadapters/supabase_execution_sql]
+  expect:
+    output:
+      each_value: undefined
+    effects: []
+    errors: []
+    leaks: none
