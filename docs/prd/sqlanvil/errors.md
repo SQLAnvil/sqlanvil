@@ -422,11 +422,12 @@ Recurrence of: -
 
 ### E-032 The test-input echo prints password answers unmasked
 Detected: 2026-12-22, adoption extract of cli (cli/console.ts:99 @c41031e8)
-Classification: unclassified
+Classification: code bug
 Touches: FR-087, FR-089
 Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
   T-087.3: stdout holds the synthetic password answer
-Diagnosis: read from the code, and shown by the suite: interactivePasswordQuestion calls getTestInput (cli/console.ts:128), and getTestInput always prints `[TEST_INPUT for "<question>"]: "<answer>"` to stdout (cli/console.ts:99) before the masked `<question> ********` line. The function's comment (cli/console.ts:123) says the test input is "echoed masked", and the second line masks it, so the password answer leaks into stdout under DATAFORM_CLI_TEST_INPUTS. The testing.md Leak checks scan CLI output for passwords.
+Explanation: I ran the interactive project setup (`init --interactive`) with its answers supplied through the DATAFORM_CLI_TEST_INPUTS setting, including a made-up password. It printed the password in full on one line, then the same question with the password masked as ******** on the next. The PRD says a password prompt answered this way prints the question followed by ********, "never the password answer itself". This is a code bug because the PRD already says what should happen and the code does something else; it would be an invalid requirement only if printing the password were what you wanted, and a spec gap only if the PRD said nothing about it.
+Diagnosis: reproduced on a3f9f10a. AC-087.1 says the CLI shall "print `<prompt> <answer>` for an ordinary prompt and `<prompt> ********` for a password prompt, never the password answer itself." Probe: `node bazel-bin/packages/@sqlanvil/cli/bundle.js init <dir> --interactive`, stdin not a terminal, a synthetic password in DATAFORM_CLI_TEST_INPUTS; expected only `Password? (leave empty to fill in later) ********`; printed `[TEST_INPUT for "Password? (leave empty to fill in later)"]: "synthetic-pw-e032"` and then `Password? (leave empty to fill in later) ********`, exit 0. Test: `scripts/bazel-ci test //tests/prd/cli:init.spec --test_tag_filters=integration --build_tests_only --test_output=all --nocache_test_results`; T-087.3 is a strict known failure and passed, so it saw its symptom. Root cause: getTestInput (cli/console.ts:99) prints every answer unmasked, and interactivePasswordQuestion (cli/console.ts:128) calls it before it prints the masked line (cli/console.ts:129). Both password prompts of init --interactive go through it (cli/interactive_init.ts:142 and :166). A password typed at a terminal does not reach getTestInput (read from the code, not run).
 Resolution: open, intended: a password answer is never printed; every echo of it shows ******** (owner, 2026-12-23)
 Recurrence of: -
 
