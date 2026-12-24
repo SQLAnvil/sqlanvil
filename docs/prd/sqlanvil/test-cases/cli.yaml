@@ -2598,8 +2598,6 @@ T-087.3:
   level: integration
   refs: ["testing.md#Harness"]
   target: code:sa/cli/console.interactivePasswordQuestion
-  known-failing: E-032
-  symptom: 'stdout holds the password answer in a `[TEST_INPUT for "Password? …"]` line'
   environment: local
   identity: none
   preconditions: []
