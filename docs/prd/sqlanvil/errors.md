@@ -815,6 +815,7 @@ Recurrence of: -
 ### E-070 A partitioned table with a long name collides with its own staging table or partitions, and an existing table can be lost
 Detected: 2026-12-24, reading done for /prd-toolkit:prd-practices postgres
 Classification: spec gap
+Confirmed: 2026-12-24, "Confirm the class (form)"
 Touches: FR-119
 Evidence: PostgreSQL 15, hand-written SQL of the shape the generator emits.
   Table with a 63-byte name <T>, after: drop table if exists "<T>__sa_stage" cascade;
