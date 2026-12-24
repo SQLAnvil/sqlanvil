@@ -435,6 +435,7 @@ Recurrence of: -
 ### E-033 getTestInput reports its own errors as JSON parse failures
 Detected: 2026-12-22, adoption extract of cli (cli/console.ts:109 @c41031e8)
 Classification: code bug
+Confirmed: 2026-12-24, "yes, code bug, fix E-033 and close both"
 Touches: FR-087
 Evidence: characterization suite of cli, 2026-12-23, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @c41031e8
   T-087.2: the missing-answer error holds "Failed to parse"
