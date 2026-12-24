@@ -545,10 +545,10 @@ Tests: T-086.1 [integration], T-086.2 [integration], T-086.3 [integration], T-08
 Traces: -
 
 ### FR-087 Answer prompts from DATAFORM_CLI_TEST_INPUTS
-Status: built
-Source: cli/console.ts:84 @bb56e3d9
-  cli/console.ts:64 @bb56e3d9
-  cli/console.ts:127 @bb56e3d9
+Status: verified
+Source: cli/console.ts:84 @56f9e54f
+  cli/console.ts:64 @56f9e54f
+  cli/console.ts:126 @56f9e54f
 Acceptance (EARS):
 - AC-087.1 While stdin is not a terminal and DATAFORM_CLI_TEST_INPUTS holds a JSON object, the CLI shall answer each prompt of `init --interactive` and `init --iceberg` with the value of the object's key equal to the prompt's text, trimmed, and print `<prompt> <answer>` for an ordinary prompt and `<prompt> ********` for a password prompt, never the password answer itself.
 - AC-087.2 If the object has no key for a prompt, the CLI shall fail with the error `[MISSING TEST_INPUT for "<prompt>"]`, with no `Failed to parse` prefix, and exit with code 1.
