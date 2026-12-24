@@ -1424,8 +1424,6 @@ T-117.4:
   level: warehouse
   refs: *H
   target: code:sa/cli/commands/run_command.runCommand
-  known-failing: E-057
-  symptom: 'S.t does not hold exactly the row 7 after a failed run'
   environment: local
   identity: none
   preconditions: []
