@@ -232,7 +232,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-084 | Validate the project with the validate command | live | features/cli.md | 5.1.0 |
 | FR-085 | Create a project with init | live | features/cli.md | 5.1.0 |
 | FR-086 | Prompt for an Iceberg configuration with init --iceberg | approved | features/cli.md |  |
-| FR-087 | Answer prompts from DATAFORM_CLI_TEST_INPUTS | approved | features/cli.md |  |
+| FR-087 | Answer prompts from DATAFORM_CLI_TEST_INPUTS | built | features/cli.md |  |
 | FR-088 | Refuse interactive init without a terminal | live | features/cli.md | 5.1.0 |
 | FR-089 | Start a fresh project with init --interactive | approved | features/cli.md |  |
 | FR-090 | Convert a Dataform project with init --interactive | live | features/cli.md | 5.1.0 |
