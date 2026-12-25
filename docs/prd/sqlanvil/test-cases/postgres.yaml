@@ -1554,6 +1554,29 @@ T-117.8:
     effects: ["after each run, S.t holds exactly the row id = 8"]
     errors: []
     leaks: none
+T-117.9:
+  ac: AC-117.3
+  level: integration
+  refs: *H
+  target: *PUB
+  known-failing: E-043
+  symptom: 'the create statement of the partitioned table holds `tablespace "d"k"`'
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {tablespace: 'd"k', partition: {kind: RANGE, columns: ['c"d'], partitions: [{name: p0, values: "FROM (0) TO (100)", subPartition: {kind: LIST, columns: ['r"g'], partitions: [{name: us, values: "IN ('us')"}]}}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("c""d") tablespace "d""k"'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100) partition by list ("r""g")'
+    effects: []
+    errors: []
+    leaks: none
+
 T-118.1:
   ac: AC-118.1
   level: integration

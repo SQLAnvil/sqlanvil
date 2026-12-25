@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 6.1.1
+version: 6.1.2
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-24
+updated: 2026-12-25
 language: en
 sql-dialect: duckdb
 ---
@@ -263,11 +263,11 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-114 | List relations | approved | features/postgres.md |  |
 | FR-115 | Delete a relation by its own kind | approved | features/postgres.md |  |
 | FR-116 | Write descriptions as comments | approved | features/postgres.md |  |
-| FR-117 | Build a table | built | features/postgres.md |  |
+| FR-117 | Build a table | approved | features/postgres.md |  |
 | FR-118 | Create the configured indexes | verified | features/postgres.md |  |
 | FR-119 | Build a partitioned table | verified | features/postgres.md |  |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | built | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | approved | features/postgres.md |  |
 | FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
 | FR-123 | Build an incremental table in full | verified | features/postgres.md |  |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |
@@ -329,3 +329,4 @@ None.
 | 6.0.0 | 2026-12-24 | postgres: tables, partitioned tables and materialized views are built under temporary names and swapped in, in 1 transaction, so readers keep the old rows until the swap (E-057); long staging and partition names are shortened with a hash (E-070); dry run T-117.1, T-117.2, T-117.3, T-117.4, T-117.6, T-117.7, T-117.8, T-118.1, T-118.2, T-118.3, T-118.4, T-118.5, T-118.6, T-119.1, T-119.2, T-119.3, T-119.5, T-119.6, T-119.7, T-119.8, T-121.1, T-121.2, T-121.4, T-122.2, T-122.3, T-122.5, T-123.1, T-123.2, T-123.3, T-123.5, T-130.1, T-130.2, T-131.1, T-131.3, T-132.1, T-132.2, T-132.3, T-132.4, T-132.5, 0 open questions, 0 dismissed by quote (T-117.2 reworded after 1 question and run again) | FR-117, FR-118, FR-119, FR-121, FR-122, FR-123, FR-130, FR-131, FR-132, AC-117.1, AC-117.4, AC-117.6, AC-117.7, AC-117.8, AC-118.1, AC-119.1, AC-119.6, AC-119.8, AC-121.1, AC-121.4, AC-123.1, AC-123.2, AC-131.1, AC-132.1, T-117.1, T-117.2, T-117.3, T-117.4, T-117.6, T-117.7, T-117.8, T-118.1, T-118.2, T-118.3, T-118.4, T-118.5, T-118.6, T-119.1, T-119.2, T-119.3, T-119.5, T-119.6, T-119.7, T-119.8, T-121.1, T-121.2, T-121.4, T-122.2, T-122.3, T-122.5, T-123.1, T-123.2, T-123.3, T-123.5, T-130.1, T-130.2, T-131.1, T-131.3, T-132.1, T-132.2, T-132.3, T-132.4, T-132.5 |
 | 6.1.0 | 2026-12-24 | postgres: a shortened index name gets a hash of its full name before `_idx` or `_key`, so that 2 long table names do not share one (E-051); regression tests for E-050 and E-051; dry run T-118.7, T-132.6, 0 open questions, 0 dismissed by quote (T-118.7 reworded after 1 question and run again) | FR-118, FR-123, FR-132, AC-118.7, AC-132.5, T-118.7, T-132.6 |
 | 6.1.1 | 2026-12-24 | regression tests for E-047 and E-048: a partitioned incremental table with a uniqueKey (T-123.6), and the same settings inside the supabase block (T-123.7); dry run T-123.6, T-123.7, 0 open questions, 0 dismissed by quote | FR-119, FR-123, T-123.6, T-123.7 |
+| 6.1.2 | 2026-12-25 | regression test for E-043: a double quote in the tablespace of a partitioned table and in a sub-partition column (T-117.9); FR-121 returns to approved for the fix of E-066; dry run T-117.9, 0 open questions, 0 dismissed by quote | FR-117, FR-121, T-117.9 |
