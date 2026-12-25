@@ -898,8 +898,8 @@ Recurrence of: -
 
 ### E-074 An in-place refresh fails when the same run rebuilds a table the materialized view reads
 Detected: 2026-12-25, live check of the E-066 fix on PostgreSQL 15
-Classification: unclassified
-Touches: FR-117, FR-121
+Classification: spec gap
+Touches: FR-117, FR-120, FR-121
 Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
     definitions/a.sqlx: config { type: "table" } SELECT 1 AS id
     definitions/m.sqlx: config { type: "view", materialized: true, postgres: { refreshPolicy: "on_dependency_change" } } SELECT id FROM ${ref("a")}
@@ -912,6 +912,7 @@ Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
       exit 1; afterwards the materialized view does not exist
     run 3: Table created: a, Table created: m, exit 0
   The build of e68f7ee7 gives the same three results.
-Diagnosis: -
+Explanation: What was run: six small projects on PostgreSQL 15, each with a materialized view set to refresh in place, three runs in a row. What it printed: when the view reads a table, a plain view or another materialized view that the project rebuilds, directly or one step further away, the first run works, the second fails with `relation "m" does not exist` and leaves no view behind, and the third builds it again. When the view reads an incremental table that only gets new rows, every run works. What the PRD says: an existing materialized view is refreshed, and a missing one is built. SQLAnvil chooses between the two before the run starts, while the view still exists; then rebuilding the table drops the view, and the planned refresh has nothing to refresh. Why this class: the PRD does not say what should happen when an earlier step of the same run removes the view, so this is a spec gap. It is not a code bug, because the generator does what the line on refreshing says for a view that exists when the run is planned; and it is not an invalid requirement, because both lines stay right as they are.
+Diagnosis: AC-121.3: "Where `postgres.refreshPolicy` is `on_dependency_change`, when a materialized view exists at the target and the run is no full refresh, the generator shall emit only `refresh materialized view <target>` between the pre-operations and the post-operations." AC-121.4 builds the view when none exists. No AC, edge case or test case of FR-117, FR-120 or FR-121 says what happens when the view is dropped between the plan and its turn. Root cause: `Builder.build` (cli/api/commands/build.ts:62) creates the statements of every action before the run, from the warehouse state read at the start; `createTableTasks` (cli/api/dbadapters/postgres_execution_sql.ts:229) picks the refresh from that state. The rebuild of an upstream relation ends in `drop ... cascade` (AC-117.1, AC-120.1, AC-121.1), which removes the view; `prepareTarget` (cli/api/commands/target_type.ts) looks up the live object just before the action but goes on when nothing exists, so the planned refresh runs. Run: `sqlanvil run . --no-artifacts`, 3 times per project, build of e68f7ee7, PostgreSQL 15; expected on run 2 `exit=0` and the view present; printed `relation "rtable.m" does not exist`, `exit=1`, view absent, for an upstream table, view and materialized view and for a table behind a view; `exit=0` on all 3 runs for an upstream incremental table.
 Resolution: -
 Recurrence of: -
