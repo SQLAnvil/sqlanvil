@@ -162,9 +162,9 @@ Tests: T-111.1 [warehouse], T-111.2 [warehouse], T-111.3 [warehouse], T-111.4 [w
 Traces: FR-024, FR-084
 
 ### FR-112 List and create schemas
-Status: approved
-Source: cli/api/dbadapters/postgres.ts:301 @a3f9f10a
-  cli/api/dbadapters/postgres.ts:310 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres.ts:306 @1b7835fd
+  cli/api/dbadapters/postgres.ts:315 @1b7835fd
 Acceptance (EARS):
 - AC-112.1 When `schemas` is called, the adapter shall return the name of every schema of the connected database except `information_schema` and every name that starts with `pg_`.
 - AC-112.2 When `createSchema` is called for a schema that does not exist, the adapter shall create it.
@@ -205,9 +205,9 @@ Tests: T-114.1 [warehouse], T-114.2 [warehouse], T-114.3 [warehouse]  (test-case
 Traces: -
 
 ### FR-115 Delete a relation by its own kind
-Status: approved
-Source: cli/api/dbadapters/postgres.ts:282 @a3f9f10a
-  cli/api/dbadapters/postgres.ts:31 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres.ts:287 @1b7835fd
+  cli/api/dbadapters/postgres.ts:32 @1b7835fd
 Acceptance (EARS):
 - AC-115.1 When `deleteTable` is called for a table, a view or a materialized view, the adapter shall drop it and every relation that depends on it.
 - AC-115.2 When `deleteTable` is called for a relation that does not exist, the adapter shall succeed without a change.
@@ -219,8 +219,8 @@ Tests: T-115.1 [warehouse], T-115.2 [warehouse], T-115.3 [warehouse], T-115.4 [w
 Traces: -
 
 ### FR-116 Write descriptions as comments
-Status: approved
-Source: cli/api/dbadapters/postgres.ts:316 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres.ts:321 @1b7835fd
 Acceptance (EARS):
 - AC-116.1 When an action has a description, the adapter shall set it as the comment of its table, view or materialized view, with single quotes kept in the text.
 - AC-116.2 When an action describes a top-level column that the relation has, the adapter shall set that text as the column's comment.
@@ -235,9 +235,9 @@ Tests: T-116.1 [warehouse], T-116.2 [warehouse], T-116.3 [warehouse], T-116.4 [w
 Traces: -
 
 ### FR-117 Build a table
-Status: built
-Source: cli/api/dbadapters/postgres_execution_sql.ts:290 @1c49d7d9
-  cli/api/dbadapters/postgres_execution_sql.ts:335 @3ad95c2f
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:289 @4c83c3b8
+  cli/api/dbadapters/postgres_execution_sql.ts:342 @4c83c3b8
 Acceptance (EARS):
 - AC-117.1 When a table is published, the generator shall emit `create table <new> as <query>`, then `drop table if exists <target> cascade`, then `alter table <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-117.2 Where the `postgres` block of an unpartitioned table sets `unlogged`, `fillfactor` or `tablespace`, the generator shall emit `create unlogged table`, `with (fillfactor=<n>)` or `tablespace "<name>"` in the create statement.
@@ -249,7 +249,7 @@ Acceptance (EARS):
 - AC-117.8 While a run is computing the rows of a table, a partitioned table, an incremental table in a full build or a materialized view, a query of the relation that was there before shall return its old rows without waiting for the build.
 Errors: -
 Edge cases: a rebuild drops with `cascade`, which also drops views outside the project that depend on the relation, and loses grants set by hand; both accepted, and grants belong in post-operations (owner, 2026-12-24); a rebuild needs disk space for the old and the new relation at once, and the copy of an index on each partition keeps the name PostgreSQL gives it; a model that changes type, as from table to view, loses the old relation before the transaction starts (E-071); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
-Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-117.4 [warehouse], T-117.5 [warehouse], T-117.6 [integration], T-117.7 [integration], T-117.8 [warehouse]  (test-cases/postgres.yaml)
+Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-117.4 [warehouse], T-117.5 [warehouse], T-117.6 [integration], T-117.7 [integration], T-117.8 [warehouse], T-117.9 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-118 Create the configured indexes
@@ -302,9 +302,9 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: built
-Source: cli/api/dbadapters/postgres_execution_sql.ts:223 @1c49d7d9
-  cli/api/dbadapters/postgres_execution_sql.ts:505 @3ad95c2f
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:229 @4c83c3b8
+  cli/api/dbadapters/postgres_execution_sql.ts:535 @1b7835fd
 Acceptance (EARS):
 - AC-121.1 When a materialized view is published without an in-place refresh, the generator shall emit `create materialized view <new> as <query>`, then its indexes, then `drop materialized view if exists <target> cascade`, then `alter materialized view <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-121.2 Where `postgres.noData` is true, the generator shall end the create statement with `with no data`.

@@ -7,7 +7,6 @@ import {
   removeDir,
   runCli,
 } from "./helpers";
-import { knownFailing, SymptomSeen } from "./known_failing";
 
 import { suite, test } from "sa/testing";
 
@@ -44,19 +43,14 @@ suite("postgres compile checks", ({ before, after }) => {
     'config { type: "view", materialized: true, postgres: { refreshPolicy: "' +
     `${refreshPolicy}" } }\nSELECT 1 AS id`;
 
-  test("@prd T-121.5 known-failing E-066 an unknown refreshPolicy fails compilation", () =>
-    knownFailing("E-066", async () => {
-      const unknown = await compile("definitions/m.sqlx", materializedView("always"));
-      const known = await compile("definitions/m.sqlx", materializedView("on_dependency_change"));
-      if (unknown.exitCode === 0) {
-        throw new SymptomSeen("compile with the unknown refreshPolicy exits 0");
-      }
-      expect(unknown.exitCode, `unknown: ${unknown.stderr}`).equals(1);
-      expect(unknown.stderr).contains("always");
-      expect(unknown.stderr).contains("on_dependency_change");
-      expect(known.exitCode, `known: ${known.stderr}`).equals(0);
-    }),
-  );
+  test("@prd T-121.5 an unknown refreshPolicy fails compilation", async () => {
+    const unknown = await compile("definitions/m.sqlx", materializedView("always"));
+    const known = await compile("definitions/m.sqlx", materializedView("on_dependency_change"));
+    expect(unknown.exitCode, `unknown: ${unknown.stderr}`).equals(1);
+    expect(unknown.stderr).contains("always");
+    expect(unknown.stderr).contains("on_dependency_change");
+    expect(known.exitCode, `known: ${known.stderr}`).equals(0);
+  });
 
   const SELECT = "SELECT 1 AS id, 1 AS day, 'us' AS region";
   const SUB_PARTITIONED =

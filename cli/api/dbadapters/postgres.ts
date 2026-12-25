@@ -11,6 +11,7 @@ import {
 import { parsePostgresEvalError } from "sa/cli/api/utils/error_parsing";
 import { convertFieldType, PgPoolExecutor } from "sa/cli/api/utils/postgres";
 import { ErrorWithCause } from "sa/common/errors/errors";
+import { quotePostgresIdentifier } from "sa/core/compilation_sql";
 import { sqlanvil } from "sa/protos/ts";
 
 const INTERNAL_SCHEMAS = new Set(["information_schema", "pg_catalog", "pg_internal", "pg_toast"]);
@@ -33,6 +34,10 @@ const DROP_KIND_BY_TYPE = new Map<sqlanvil.TableMetadata.Type, string>([
   [sqlanvil.TableMetadata.Type.VIEW, "view"],
   [sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW, "materialized view"],
 ]);
+
+function quoteTarget(target: sqlanvil.ITarget): string {
+  return `${quotePostgresIdentifier(target.schema)}.${quotePostgresIdentifier(target.name)}`;
+}
 
 export class PostgresDbAdapter implements IDbAdapter {
   public static async create(
@@ -293,7 +298,7 @@ export class PostgresDbAdapter implements IDbAdapter {
           `objects of this type.`,
       );
     }
-    await this.execute(`drop ${kind} if exists "${target.schema}"."${target.name}" cascade`, {
+    await this.execute(`drop ${kind} if exists ${quoteTarget(target)} cascade`, {
       includeQueryInError: true,
     });
   }
@@ -308,7 +313,7 @@ export class PostgresDbAdapter implements IDbAdapter {
   }
 
   public async createSchema(_database: string, schema: string): Promise<void> {
-    await this.execute(`create schema if not exists "${schema}"`, {
+    await this.execute(`create schema if not exists ${quotePostgresIdentifier(schema)}`, {
       includeQueryInError: true,
     });
   }
@@ -333,9 +338,7 @@ export class PostgresDbAdapter implements IDbAdapter {
     if (actionDescriptor?.description) {
       queries.push(
         this.execute(
-          `comment on ${relationKind} "${target.schema}"."${
-            target.name
-          }" is '${actionDescriptor.description.replace(/'/g, "''")}'`,
+          `comment on ${relationKind} ${quoteTarget(target)} is '${actionDescriptor.description.replace(/'/g, "''")}'`,
         ),
       );
     }
@@ -349,9 +352,9 @@ export class PostgresDbAdapter implements IDbAdapter {
         .forEach((column) => {
           queries.push(
             this.execute(
-              `comment on column "${target.schema}"."${target.name}"."${
-                column.path[0]
-              }" is '${column.description.replace(/'/g, "''")}'`,
+              `comment on column ${quoteTarget(target)}.${quotePostgresIdentifier(
+                column.path[0],
+              )} is '${column.description.replace(/'/g, "''")}'`,
             ),
           );
         });

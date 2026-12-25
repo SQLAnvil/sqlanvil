@@ -966,8 +966,6 @@ T-112.4:
   level: warehouse
   refs: *H
   target: *CS
-  known-failing: E-043
-  symptom: 'createSchema is rejected with `syntax error at or near "q"`'
   environment: local
   identity: none
   preconditions: []
@@ -1198,8 +1196,6 @@ T-115.4:
   level: warehouse
   refs: *H
   target: *DEL
-  known-failing: E-043
-  symptom: 'deleteTable is rejected with `syntax error at or near "b"`'
   environment: local
   identity: none
   preconditions: []
@@ -1321,8 +1317,6 @@ T-116.7:
   level: warehouse
   refs: *H
   target: *META
-  known-failing: E-043
-  symptom: 'setMetadata is rejected with `syntax error at or near "b"`'
   environment: local
   identity: none
   preconditions: []
@@ -1385,8 +1379,6 @@ T-117.3:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-043
-  symptom: 'the statement of the indexed table holds `tablespace "d"k"`'
   environment: local
   identity: none
   preconditions: []
@@ -1554,6 +1546,27 @@ T-117.8:
     effects: ["after each run, S.t holds exactly the row id = 8"]
     errors: []
     leaks: none
+T-117.9:
+  ac: AC-117.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", postgres: {tablespace: 'd"k', partition: {kind: RANGE, columns: ['c"d'], partitions: [{name: p0, values: "FROM (0) TO (100)", subPartition: {kind: LIST, columns: ['r"g'], partitions: [{name: us, values: "IN ('us')"}]}}]}}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("c""d") tablespace "d""k"'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100) partition by list ("r""g")'
+    effects: []
+    errors: []
+    leaks: none
+
 T-118.1:
   ac: AC-118.1
   level: integration
@@ -2017,8 +2030,6 @@ T-121.5:
   level: integration
   refs: *H
   target: code:sa/cli/commands/compile_command.compileCommand
-  known-failing: E-066
-  symptom: 'compile with the unknown refreshPolicy exits 0'
   environment: local
   identity: none
   preconditions: []

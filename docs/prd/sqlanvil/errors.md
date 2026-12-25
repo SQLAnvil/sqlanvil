@@ -541,14 +541,16 @@ Recurrence of: -
 
 ### E-043 A double quote in a name breaks out of the quoted identifier
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:296 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-25, "Yes I confirm"
 Touches: FR-112, FR-115, FR-116, FR-117, FR-118, FR-119, FR-123, FR-124, FR-125, FR-129, FR-131, FR-132
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a and the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-112.4: createSchema is rejected with `syntax error at or near "q"`
   T-115.4: deleteTable is rejected with `syntax error at or near "b"`
   T-116.7: setMetadata is rejected with `syntax error at or near "b"`
   T-117.3: the statement of the indexed table holds `tablespace "d"k"`
-Diagnosis: read from the code, and shown by the suite: names are put between double quotes without doubling an embedded `"` in deleteTable (postgres.ts:296), createSchema (311), setMetadata (336, 352), createSchemaSql and dropSchemaCascadeSql (postgres_execution_sql.ts:67, 71), the unique index and key columns (159-163), tablespace (261, 329), index names and columns (277-285), partition columns (325, 364), insert and upsert columns (410, 424-434), and the Supabase owner role and vector column (supabase_execution_sql.ts:37, 59). The same files escape targets through resolveTarget, which doubles the quote since commit 5923d271, whose message says a name that ends the quoted identifier early is the defect it fixes "wherever they are written into SQL".
+Explanation: I ran `sqlanvil run` on PostgreSQL 15 with a double quote in one name at a time: a schema, a column that is indexed, a unique key, a partition column, a described column, a column of an append and of an upsert, a Supabase owner role and a vector column. I also ran `validate`, and changed a table with such a name into a view. Every one of them stopped with a PostgreSQL syntax error. Only the plain build of a table named that way worked. The PRD says such a name is written with its double quote doubled, so the object gets exactly that name. This is a code bug and not an invalid requirement, because the PRD already says what you asked for and the code does not do it.
+Diagnosis: names are put between double quotes without doubling an embedded `"`, while `quotePostgresIdentifier` (core/compilation_sql/index.ts:25) does double it and is used for targets and index names only. The places at d21a983f: deleteTable (cli/api/dbadapters/postgres.ts:296), createSchema (311) and setMetadata (336, 352); in postgres_execution_sql.ts createSchemaSql and dropSchemaCascadeSql (113, 117), tablespace (348, 445), unique key (360, 558), index columns and `include` (378, 381), partition and sub-partition columns (441, 491), insert and upsert columns (544, 565, 568); in supabase_execution_sql.ts the owner role (37) and the vector column (73). AC-117.3: "Where a schema, table, column, index, partition, tablespace or owner-role name holds a double quote, the generator shall double it everywhere it writes that name between double quotes." AC-112.4, AC-115.4 and AC-116.7 say the same for the schema, the drop and the comments. Runs on PostgreSQL 15, CLI and core built from 154296c2, 2026-12-25, `sqlanvil run .`: schema `s"q` printed `syntax error at or near "q"`, expected a created schema; an index on `c"1` printed `syntax error at or near "1"` at `using btree ("c"1")`, expected `("c""1")`; the unique key, partition column, comment, append, upsert, owner role `r"1` and vector column `e"1` failed the same way; a table `a"b` turned into a view printed `syntax error at or near "b"` at `drop table if exists "qtable"."a"b" cascade`; `sqlanvil validate .` on `s"q` printed `syntax error at or near "q_sqlanvil_validate_1798221300307"`. Tablespace: T-117.3 printed `known-failing E-043: create table "my_db"."public"."t__sa_new" tablespace "d"k" as select 1 as id`.
 Resolution: open, intended: every `"` inside a name is doubled wherever the name is written into SQL (owner, 2026-12-24)
 Recurrence of: -
 
@@ -786,12 +788,14 @@ Recurrence of: -
 
 ### E-066 An unknown refreshPolicy is ignored
 Detected: 2026-12-24, confirmation of FR-121 (open question Q-42)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-25, "Yes I confirm"
 Touches: FR-121
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-121.5: compile with the unknown refreshPolicy exits 0
-Diagnosis: read from the code, and shown by the suite: the generator compares the text with `on_dependency_change` (cli/api/dbadapters/postgres_execution_sql.ts:187) and takes everything else as unset; the compiler does not check it either (core/utils.ts:625-640), though it rejects an unknown index method or partition kind.
-Resolution: open, intended: an unknown refreshPolicy is a compile error; changed indexes still need a full refresh (owner, 2026-12-24)
+Explanation: I compiled and ran a materialized view whose `refreshPolicy` is misspelled as `on_dependancy_change`. Compiling succeeded without a word, and each run dropped and rebuilt the view. With the correct spelling, the same view was refreshed in place. The PRD says that any other text must stop compilation with an error that names the value and `on_dependency_change`. This is a code bug and not a spec gap, because the PRD already states the error and the code never checks the value.
+Diagnosis: the generator compares the text with `on_dependency_change` and takes everything else as unset (cli/api/dbadapters/postgres_execution_sql.ts:222), and the compiler passes the text through: `normalizePostgresOptions` (core/utils.ts:661) checks the index method and the partition kind, but not `refreshPolicy`. AC-121.5: "If `postgres.refreshPolicy` is set to any text but `on_dependency_change`, compilation shall fail with an error that names the value and `on_dependency_change`." Runs on PostgreSQL 15, CLI and core built from 154296c2, 2026-12-25: `sqlanvil compile .` with `refreshPolicy: "on_dependancy_change"`, expected an error that names it, printed `Compiled 1 action(s).` and exited `0`; `sqlanvil run .` then changed the view from oid `16427` to `16443`, a rebuild, while the correctly spelled view kept oid `16402`. T-121.5 printed `known-failing E-066: compile with the unknown refreshPolicy exits 0`.
+Resolution: T-121.5 [integration], PRD 6.1.2, fixed in e68f7ee73dd692f1222f2b2c1f17a02588a4e485
 Recurrence of: -
 
 ### E-067 Three functions of the area have no caller
@@ -866,6 +870,48 @@ Evidence: probe for E-051, 2026-12-24: `sqlanvil run p051`, CLI and core built f
     Dataset creation failed:  p051.a [table]
     alter index "p051"."a_b_c_idx__sa_new" rename to "a_b_c_idx"
     postgres error: Error executing postgres query: relation "a_b_c_idx" already exists
+Diagnosis: -
+Resolution: -
+Recurrence of: -
+
+### E-073 An incremental table with no `protected` setting is rebuilt by --full-refresh, though a code comment says it is protected
+Detected: 2026-12-25, live check of E-047 on PostgreSQL 15, repeated as a probe on 2026-12-25
+Classification: not a defect
+Confirmed: 2026-12-25, "Yes I confirm"
+Touches: FR-122
+Evidence: probe, 2026-12-25: `sqlanvil run . --full-refresh`, CLI and core built from 154296c2, PostgreSQL 15
+  Five incremental tables, SELECT 1 AS id, built once; then a row with id 99 was inserted by hand into each.
+    Table created:  prot.dflt [incremental]      config block without protected
+    Table created:  prot.js [incremental]        publish("js", { type: "incremental" })
+    Table created:  prot.no [incremental]        protected: false
+    Table updated:  prot.jscall [incremental]    publish("jscall", { type: "incremental" }) ... .protected()
+    Table updated:  prot.yes [incremental]       protected: true
+    dflt: row 99 kept = 0
+    js: row 99 kept = 0
+    no: row 99 kept = 0
+    jscall: row 99 kept = 1
+    yes: row 99 kept = 1
+Explanation: I built five incremental tables on PostgreSQL 15, added a row by hand to each, and ran `sqlanvil run . --full-refresh`. The tables without a `protected` setting were rebuilt and lost the row, as was the one with `protected: false`. The two marked as protected kept it. The PRD says a full refresh rebuilds a table that is not protected and leaves a protected one alone, and the public documentation says only tables marked `protected: true` are left alone. So the PRD, the documentation and the behaviour agree; only a comment inside the code says that a table with no setting is protected. This is not a code bug, because the code does what the PRD line says. The question that decides it is yours: do you want tables without a setting to be rebuilt by a full refresh, as today, or to be protected? The first keeps everything as it is; the second is a change of behaviour, made in the PRD first.
+Diagnosis: not a defect: `IncrementalTable.protected()` (core/actions/incremental_table.ts:402) turns an unset value into true, and its comment says "protected defaults to true if unspecified". The constructor calls it with `config.protected` of a decoded protobuf message (210), where an unset bool reads as false, so that default never applies. Upstream Dataform has the same code (aaf60eeb). AC-122.3: "When the run is a full refresh and the incremental table is not protected, the generator shall emit the full build." AC-122.4 leaves a protected one in place. The public CLI reference: "Rebuild incremental tables from scratch, except those marked protected". Run on PostgreSQL 15, CLI and core built from 154296c2, 2026-12-25: `sqlanvil run . --full-refresh`, expected `Table created` for the unmarked tables and `Table updated` for the marked ones, printed `Table created` for prot.dflt, prot.js and prot.no and `Table updated` for prot.yes and prot.jscall.
+Resolution: not a defect: AC-122.3: "When the run is a full refresh and the incremental table is not protected, the generator shall emit the full build." A table with no `protected` setting is not protected, as the public CLI reference says (owner, 2026-12-25)
+Recurrence of: -
+
+### E-074 An in-place refresh fails when the same run rebuilds a table the materialized view reads
+Detected: 2026-12-25, live check of the E-066 fix on PostgreSQL 15
+Classification: unclassified
+Touches: FR-117, FR-121
+Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
+    definitions/a.sqlx: config { type: "table" } SELECT 1 AS id
+    definitions/m.sqlx: config { type: "view", materialized: true, postgres: { refreshPolicy: "on_dependency_change" } } SELECT id FROM ${ref("a")}
+  `sqlanvil run . --no-artifacts`, three times in a row, with the published 2.0.0:
+    run 1: Table created: a, Table created: m, exit 0
+    run 2: Table created: a
+      Dataset creation failed: m [view]
+      > refresh materialized view "mvdep2"."m"
+      postgres error: Error executing postgres query: relation "mvdep2.m" does not exist
+      exit 1; afterwards the materialized view does not exist
+    run 3: Table created: a, Table created: m, exit 0
+  The build of e68f7ee7 gives the same three results.
 Diagnosis: -
 Resolution: -
 Recurrence of: -

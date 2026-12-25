@@ -158,89 +158,83 @@ suite("postgres generator", () => {
     );
   });
 
-  test("@prd T-117.3 known-failing E-043 a double quote in a name is doubled", () =>
-    knownFailing("E-043", () => {
-      const common = { target: T, query: "select 1 as id" };
-      const indexed = statements(G, {
+  test("@prd T-117.3 a double quote in a name is doubled", () => {
+    const common = { target: T, query: "select 1 as id" };
+    const indexed = statements(G, {
+      ...common,
+      enumType: TABLE,
+      postgres: {
+        tablespace: 'd"k',
+        indexes: [{ name: 'i"x', columns: ['c"d'], include: ['e"f'] }],
+      },
+    });
+    expectInOrder(
+      indexed,
+      [
+        'create table "my_db"."public"."t__sa_new" tablespace "d""k" as select 1 as id',
+        'create index "i""x__sa_new" on "my_db"."public"."t__sa_new" using btree ("c""d") ' +
+          'include ("e""f")',
+        'alter index "my_db"."public"."i""x__sa_new" rename to "i""x"',
+      ],
+      "indexed:",
+    );
+    const partitioned = statements(G, {
+      ...common,
+      enumType: TABLE,
+      postgres: {
+        partition: {
+          kind: Kind.RANGE,
+          columns: ['c"d'],
+          partitions: [{ name: 'p"0', values: "FROM (0) TO (1)" }],
+        },
+      },
+    });
+    for (const text of [
+      'partition by range ("c""d")',
+      '"t__p""0__sa_new"',
+      'rename to "t__p""0"',
+    ]) {
+      expectSome(partitioned, (statement) => statement.includes(text), `holds ${text}`);
+    }
+    const uniqueKey = ['k"y'];
+    const keyColumns = 'on "my_db"."public"."t__sa_new" ("k""y")';
+    expectSome(
+      statements(G, { ...common, enumType: INCREMENTAL, uniqueKey }),
+      (statement) => statement.endsWith(keyColumns),
+      `ends with ${keyColumns}`,
+    );
+    expect(
+      statements(G, { ...common, enumType: INCREMENTAL, uniqueKey }, NO_REFRESH, {
+        type: MetadataType.TABLE,
+        fields: [{ name: 'k"y' }, { name: 'c"d' }],
+      }),
+    ).deep.equals([
+      'insert into "my_db"."public"."t" ("k""y", "c""d") select "k""y", "c""d" from ' +
+        '(select 1 as id) as insertions on conflict ("k""y") do update set ' +
+        '"c""d" = EXCLUDED."c""d"',
+    ]);
+    expectInOrder(
+      statements(GS, {
         ...common,
         enumType: TABLE,
-        postgres: {
-          tablespace: 'd"k',
-          indexes: [{ name: 'i"x', columns: ['c"d'], include: ['e"f'] }],
-        },
-      });
-      const unescaped = indexed.find((statement) => statement.includes('tablespace "d"k"'));
-      if (unescaped) {
-        throw new SymptomSeen(unescaped);
-      }
-      expectInOrder(
-        indexed,
-        [
-          'create table "my_db"."public"."t__sa_new" tablespace "d""k" as select 1 as id',
-          'create index "i""x__sa_new" on "my_db"."public"."t__sa_new" using btree ("c""d") ' +
-            'include ("e""f")',
-          'alter index "my_db"."public"."i""x__sa_new" rename to "i""x"',
-        ],
-        "indexed:",
-      );
-      const partitioned = statements(G, {
-        ...common,
-        enumType: TABLE,
-        postgres: {
-          partition: {
-            kind: Kind.RANGE,
-            columns: ['c"d'],
-            partitions: [{ name: 'p"0', values: "FROM (0) TO (1)" }],
-          },
-        },
-      });
-      for (const text of [
-        'partition by range ("c""d")',
-        '"t__p""0__sa_new"',
-        'rename to "t__p""0"',
-      ]) {
-        expectSome(partitioned, (statement) => statement.includes(text), `holds ${text}`);
-      }
-      const uniqueKey = ['k"y'];
-      const keyColumns = 'on "my_db"."public"."t__sa_new" ("k""y")';
-      expectSome(
-        statements(G, { ...common, enumType: INCREMENTAL, uniqueKey }),
-        (statement) => statement.endsWith(keyColumns),
-        `ends with ${keyColumns}`,
-      );
-      expect(
-        statements(G, { ...common, enumType: INCREMENTAL, uniqueKey }, NO_REFRESH, {
-          type: MetadataType.TABLE,
-          fields: [{ name: 'k"y' }, { name: 'c"d' }],
-        }),
-      ).deep.equals([
-        'insert into "my_db"."public"."t" ("k""y", "c""d") select "k""y", "c""d" from ' +
-          '(select 1 as id) as insertions on conflict ("k""y") do update set ' +
-          '"c""d" = EXCLUDED."c""d"',
-      ]);
-      expectInOrder(
-        statements(GS, {
-          ...common,
-          enumType: TABLE,
-          supabase: { ownerRole: 'r"o', vectors: [{ column: 'v"c', indexType: HNSW }] },
-        }),
-        [
-          'create index "t_v""c_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
-            '("v""c" vector_cosine_ops)',
-          'alter index "my_db"."public"."t_v""c_idx__sa_new" rename to "t_v""c_idx"',
-          'alter table "my_db"."public"."t" owner to "r""o"',
-        ],
-        "supabase:",
-      );
-      expect([
-        normalise(G.createSchemaSql('s"h')),
-        normalise(G.dropSchemaCascadeSql('s"h')),
-      ]).deep.equals([
-        'create schema if not exists "s""h"',
-        'drop schema if exists "s""h" cascade',
-      ]);
-    }),
-  );
+        supabase: { ownerRole: 'r"o', vectors: [{ column: 'v"c', indexType: HNSW }] },
+      }),
+      [
+        'create index "t_v""c_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("v""c" vector_cosine_ops)',
+        'alter index "my_db"."public"."t_v""c_idx__sa_new" rename to "t_v""c_idx"',
+        'alter table "my_db"."public"."t" owner to "r""o"',
+      ],
+      "supabase:",
+    );
+    expect([
+      normalise(G.createSchemaSql('s"h')),
+      normalise(G.dropSchemaCascadeSql('s"h')),
+    ]).deep.equals([
+      'create schema if not exists "s""h"',
+      'drop schema if exists "s""h" cascade',
+    ]);
+  });
 
   test("@prd T-117.6 a relation, its partitions and its indexes are renamed after the drop", () => {
     const common = { enumType: TABLE, target: T, query: "select 1 as id" };

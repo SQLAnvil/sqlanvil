@@ -1,5 +1,6 @@
 import { IIndexBuild, PostgresExecutionSql } from "sa/cli/api/dbadapters/postgres_execution_sql";
 import { Tasks } from "sa/cli/api/dbadapters/tasks";
+import { quotePostgresIdentifier } from "sa/core/compilation_sql";
 import { sqlanvil } from "sa/protos/ts";
 
 export class SupabaseExecutionSql extends PostgresExecutionSql {
@@ -34,7 +35,9 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
     const target = this.resolveTarget(table.target);
     const statements: string[] = [];
     if (supabase.ownerRole) {
-      statements.push(`alter table ${target} owner to "${supabase.ownerRole}"`);
+      statements.push(
+        `alter table ${target} owner to ${quotePostgresIdentifier(supabase.ownerRole)}`,
+      );
     }
     if (supabase.enableRls) {
       statements.push(`alter table ${target} enable row level security`);
@@ -70,7 +73,7 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
         columns: [vector.column],
         unique: false,
         createSql: (indexName, target) =>
-          `create index ${indexName} on ${target} using ${indexType} ("${vector.column}" ${opclass})${withClause}`,
+          `create index ${indexName} on ${target} using ${indexType} (${quotePostgresIdentifier(vector.column)} ${opclass})${withClause}`,
       };
     });
   }

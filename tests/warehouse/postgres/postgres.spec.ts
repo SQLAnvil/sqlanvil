@@ -739,18 +739,13 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
-  test("@prd T-112.4 known-failing E-043 createSchema keeps a double quote in the name", CASE, () =>
-    knownFailing("E-043", () =>
-      inCase(async (context) => {
-        const Q = `${context.S}"q`;
-        context.afterwards(`drop schema if exists "${Q.replace(/"/g, '""')}" cascade`);
-        await unlessRejectedWith(
-          'syntax error at or near "q"',
-          context.a.createSchema("", Q) as Promise<void>,
-        );
-        expect(await schemaExists(context, Q)).equals(true);
-      }),
-    ),
+  test("@prd T-112.4 createSchema keeps a double quote in the name", CASE, () =>
+    inCase(async (context) => {
+      const Q = `${context.S}"q`;
+      context.afterwards(`drop schema if exists "${Q.replace(/"/g, '""')}" cascade`);
+      await context.a.createSchema("", Q);
+      expect(await schemaExists(context, Q)).equals(true);
+    }),
   );
 
   test("@prd T-113.1 table gives the type of a relation", CASE, () =>
@@ -908,20 +903,15 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
-  test("@prd T-115.4 known-failing E-043 deleteTable drops the relation of exactly that name", CASE, () =>
-    knownFailing("E-043", () =>
-      inCase(async (context) => {
-        const { S, a, sql } = context;
-        await sql(`create table ${S}."a""b" as select 1 as id`);
-        await sql(`create table ${S}.keep as select 1 as id`);
-        await unlessRejectedWith(
-          'syntax error at or near "b"',
-          a.deleteTable({ schema: S, name: 'a"b' }) as Promise<void>,
-        );
-        expect(await relationExists(context, 'a"b')).equals(false);
-        expect(await sql(`select id from ${S}.keep`)).deep.equals([{ id: 1 }]);
-      }),
-    ),
+  test("@prd T-115.4 deleteTable drops the relation of exactly that name", CASE, () =>
+    inCase(async (context) => {
+      const { S, a, sql } = context;
+      await sql(`create table ${S}."a""b" as select 1 as id`);
+      await sql(`create table ${S}.keep as select 1 as id`);
+      await a.deleteTable({ schema: S, name: 'a"b' });
+      expect(await relationExists(context, 'a"b')).equals(false);
+      expect(await sql(`select id from ${S}.keep`)).deep.equals([{ id: 1 }]);
+    }),
   );
 
   test("@prd T-116.1 a description becomes the relation's comment", CASE, () =>
@@ -1003,21 +993,16 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
-  test("@prd T-116.7 known-failing E-043 comments reach names that hold a double quote", CASE, () =>
-    knownFailing("E-043", () =>
-      inCase(async (context) => {
-        await context.sql(`create table ${context.S}."a""b" as select 1 as "c""d"`);
-        await unlessRejectedWith(
-          'syntax error at or near "b"',
-          describe(context, 'a"b', {
-            description: "the table",
-            columns: [{ path: ['c"d'], description: "the column" }],
-          }),
-        );
-        expect(await relationComment(context, 'a"b')).equals("the table");
-        expect(await columnComment(context, 'a"b', 'c"d')).equals("the column");
-      }),
-    ),
+  test("@prd T-116.7 comments reach names that hold a double quote", CASE, () =>
+    inCase(async (context) => {
+      await context.sql(`create table ${context.S}."a""b" as select 1 as "c""d"`);
+      await describe(context, 'a"b', {
+        description: "the table",
+        columns: [{ path: ['c"d'], description: "the column" }],
+      });
+      expect(await relationComment(context, 'a"b')).equals("the table");
+      expect(await columnComment(context, 'a"b', 'c"d')).equals("the column");
+    }),
   );
 
   const failingRebuilds = async () => {
