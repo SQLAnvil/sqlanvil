@@ -1379,8 +1379,6 @@ T-117.3:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-043
-  symptom: 'the statement of the indexed table holds `tablespace "d"k"`'
   environment: local
   identity: none
   preconditions: []
@@ -1553,8 +1551,6 @@ T-117.9:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-043
-  symptom: 'the create statement of the partitioned table holds `tablespace "d"k"`'
   environment: local
   identity: none
   preconditions: []
@@ -2034,8 +2030,6 @@ T-121.5:
   level: integration
   refs: *H
   target: code:sa/cli/commands/compile_command.compileCommand
-  known-failing: E-066
-  symptom: 'compile with the unknown refreshPolicy exits 0'
   environment: local
   identity: none
   preconditions: []
