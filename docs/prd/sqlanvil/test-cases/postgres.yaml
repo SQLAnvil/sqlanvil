@@ -1859,8 +1859,6 @@ T-119.7:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-048
-  symptom: 'the leaf partition t__p0__us is made with `create table` and not `create unlogged table`'
   environment: local
   identity: none
   preconditions: []
@@ -2184,8 +2182,6 @@ T-123.3:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-047
-  symptom: 'the full build is a plain `create table … as` with no partition'
   environment: local
   identity: none
   preconditions: []
@@ -2214,8 +2210,6 @@ T-123.4:
   level: integration
   refs: *H
   target: code:sa/cli/commands/compile_command.compileCommand
-  known-failing: E-047
-  symptom: 'compile with a uniqueKey that lacks the partition column exits 0'
   environment: local
   identity: none
   preconditions: []
@@ -2268,8 +2262,6 @@ T-123.6:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-047
-  symptom: 'the full build is a plain `create table … as` with no partition'
   environment: local
   identity: none
   preconditions: []
@@ -2298,8 +2290,6 @@ T-123.7:
   level: integration
   refs: *H
   target: code:sa/cli/commands/compile_command.compileCommand
-  known-failing: E-047
-  symptom: 'compile with a uniqueKey that lacks the partition column exits 0'
   environment: local
   identity: none
   preconditions: []
