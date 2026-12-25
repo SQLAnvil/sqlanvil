@@ -1351,8 +1351,9 @@ T-117.1:
   expect:
     output:
       statements_in_order:
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id'
         - 'drop table if exists "my_db"."public"."t" cascade'
-        - 'create table "my_db"."public"."t" as select 1 as id'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
       type_of_each_task: statement
     effects: []
     errors: []
@@ -1370,12 +1371,12 @@ T-117.2:
     table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
     runConfig: {fullRefresh: false}
     postgres_each:
-      all: {unlogged: true, fillfactor: 70, tablespace: disk2}
+      three_options: {unlogged: true, fillfactor: 70, tablespace: disk2}
       fill_only: {fillfactor: 80}
   expect:
     output:
-      all_statements_in_order: ['create unlogged table "my_db"."public"."t" with (fillfactor=70) tablespace "disk2" as select 1 as id']
-      fill_only_statements_in_order: ['create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id']
+      three_options_statements_in_order: ['create unlogged table "my_db"."public"."t__sa_new" with (fillfactor=70) tablespace "disk2" as select 1 as id']
+      fill_only_statements_in_order: ['create table "my_db"."public"."t__sa_new" with (fillfactor=80) as select 1 as id']
     effects: []
     errors: []
     leaks: none
@@ -1404,14 +1405,16 @@ T-117.3:
   expect:
     output:
       indexed_statements_in_order:
-        - 'create table "my_db"."public"."t" tablespace "d""k" as select 1 as id'
-        - 'create index "i""x" on "my_db"."public"."t" using btree ("c""d") include ("e""f")'
-      partitioned_each_text_is_in_some_statement: ['partition by range ("c""d")', '"t__p""0"']
-      full_incremental_one_statement_ends_with: 'on "my_db"."public"."t" ("k""y")'
+        - 'create table "my_db"."public"."t__sa_new" tablespace "d""k" as select 1 as id'
+        - 'create index "i""x__sa_new" on "my_db"."public"."t__sa_new" using btree ("c""d") include ("e""f")'
+        - 'alter index "my_db"."public"."i""x__sa_new" rename to "i""x"'
+      partitioned_each_text_is_in_some_statement: ['partition by range ("c""d")', '"t__p""0__sa_new"', 'rename to "t__p""0"']
+      full_incremental_one_statement_ends_with: 'on "my_db"."public"."t__sa_new" ("k""y")'
       appended_statements_equal: ['insert into "my_db"."public"."t" ("k""y", "c""d") select "k""y", "c""d" from (select 1 as id) as insertions on conflict ("k""y") do update set "c""d" = EXCLUDED."c""d"']
       supabase_statements_in_order:
+        - 'create index "t_v""c_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("v""c" vector_cosine_ops)'
+        - 'alter index "my_db"."public"."t_v""c_idx__sa_new" rename to "t_v""c_idx"'
         - 'alter table "my_db"."public"."t" owner to "r""o"'
-        - 'create index "t_v""c_idx" on "my_db"."public"."t" using hnsw ("v""c" vector_cosine_ops)'
       returns: ['create schema if not exists "s""h"', 'drop schema if exists "s""h" cascade']
     effects: []
     errors: []
@@ -1421,8 +1424,6 @@ T-117.4:
   level: warehouse
   refs: *H
   target: code:sa/cli/commands/run_command.runCommand
-  known-failing: E-057
-  symptom: 'S.t does not hold exactly the row 7 after a failed run'
   environment: local
   identity: none
   preconditions: []
@@ -1441,7 +1442,7 @@ T-117.4:
   expect:
     output:
       exit_code_each: 1
-    effects: ["after each run, S.t still exists and holds exactly the row id = 7"]
+    effects: ["after each run, S.t still exists and holds exactly the row id = 7", "S holds no other relation"]
     errors: [RUN_FAILED]
     leaks: none
 T-117.5:
@@ -1466,6 +1467,93 @@ T-117.5:
     effects: ["S.log holds the row pre", "S.good exists and holds the row id = 1"]
     errors: [RUN_FAILED]
     leaks: none
+T-117.6:
+  ac: AC-117.6
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each:
+      plain: {postgres: {indexes: &IX2 [{name: ix, columns: [id]}, {columns: [id], unique: true}]}}
+      partitioned: {postgres: {indexes: *IX2, partition: {kind: RANGE, columns: [id], partitions: [{name: p0, values: "FROM (0) TO (100)"}], includeDefault: true}}}
+    common: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      plain_statements_in_order:
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create unique index "t_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter index "my_db"."public"."ix__sa_new" rename to "ix"'
+        - 'alter index "my_db"."public"."t_id_key__sa_new" rename to "t_id_key"'
+      partitioned_statements_in_order:
+        - 'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create unique index "t_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"'
+        - 'alter table "my_db"."public"."t__default__sa_new" rename to "t__default"'
+        - 'alter index "my_db"."public"."ix__sa_new" rename to "ix"'
+        - 'alter index "my_db"."public"."t_id_key__sa_new" rename to "t_id_key"'
+    effects: []
+    errors: []
+    leaks: none
+T-117.7:
+  ac: AC-117.7
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: TABLE, target: {schema: public, name: "the letter a 60 times"}, query: "select 1 as id", postgres: {indexes: [{name: "the letter i 60 times, then x", columns: [id]}, {name: "the letter i 60 times, then y", columns: [id]}]}}
+    runConfig: {fullRefresh: false}
+    repeat: the table is published twice
+  expect:
+    output:
+      temporary_names_are: 'the table name in the `create table` statement and the index names in the 2 `create index` statements'
+      each_temporary_name_bytes_at_most: 63
+      temporary_names: 3 different names, none equal to the name of the table or of an index in the input
+      renames: 'the `alter … rename to` statements give the table and the 2 indexes the names in the input, in that order'
+      the_2_publishes_give: the same statements
+    effects: []
+    errors: []
+    leaks: none
+T-117.8:
+  ac: AC-117.8
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    env: {NO_COLOR: "1"}
+    argv: [run, P, "--full-refresh"]
+    runs_each_in_its_own_S_and_P:
+      table: {before: "create table S.t as select 7 as id", definition: "config { type: \"table\" }\nSELECT 8 AS id FROM pg_sleep(5)"}
+      partitioned: {before: "create table S.t as select 7 as id", definition: "config { type: \"table\", postgres: { partition: { kind: \"range\", columns: [\"id\"], includeDefault: true } } }\nSELECT 8 AS id FROM pg_sleep(5)"}
+      incremental: {before: "create table S.t as select 7 as id", definition: "config { type: \"incremental\" }\nSELECT 8 AS id FROM pg_sleep(5)"}
+      matview: {before: "create materialized view S.t as select 7 as id", definition: "config { type: \"view\", materialized: true }\nSELECT 8 AS id FROM pg_sleep(5)"}
+    definition_file: definitions/t.sqlx
+    during: 'while the CLI runs, the test asks pg_stat_activity through its own adapter every 100 ms; at the first answer that shows another connection with `state` active, `wait_event` PgSleep and a `query` that contains S, it runs `select id from S.t` once through that adapter and measures how long that takes'
+  expect:
+    output:
+      during_each: {rows: [{id: 7}], milliseconds_at_most: 2000}
+      exit_code_each: 0
+    effects: ["after each run, S.t holds exactly the row id = 8"]
+    errors: []
+    leaks: none
 T-118.1:
   ac: AC-118.1
   level: integration
@@ -1486,14 +1574,16 @@ T-118.1:
   expect:
     output:
       table_and_incremental_statements_in_order:
-        - 'create table "my_db"."public"."t" as select 1 as id, 2 as n'
-        - 'create index "ix_a" on "my_db"."public"."t" using btree ("id")'
-        - 'create index "ix_b" on "my_db"."public"."t" using btree ("n")'
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id, 2 as n'
+        - 'create index "ix_a__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "ix_b__sa_new" on "my_db"."public"."t__sa_new" using btree ("n")'
+        - 'drop table if exists "my_db"."public"."t" cascade'
         - "select 'post'"
       matview_statements_in_order:
-        - 'create materialized view "my_db"."public"."t" as select 1 as id, 2 as n'
-        - 'create index "ix_a" on "my_db"."public"."t" using btree ("id")'
-        - 'create index "ix_b" on "my_db"."public"."t" using btree ("n")'
+        - 'create materialized view "my_db"."public"."t__sa_new" as select 1 as id, 2 as n'
+        - 'create index "ix_a__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "ix_b__sa_new" on "my_db"."public"."t__sa_new" using btree ("n")'
+        - 'drop materialized view if exists "my_db"."public"."t" cascade'
         - "select 'post'"
     effects: []
     errors: []
@@ -1513,12 +1603,12 @@ T-118.2:
   expect:
     output:
       statements_in_order:
-        - 'create index "i0" on "my_db"."public"."t" using btree ("id")'
-        - 'create index "i1" on "my_db"."public"."t" using btree ("id")'
-        - 'create index "i2" on "my_db"."public"."t" using hash ("id")'
-        - 'create index "i3" on "my_db"."public"."t" using gin ("id")'
-        - 'create index "i4" on "my_db"."public"."t" using gist ("id")'
-        - 'create index "i5" on "my_db"."public"."t" using brin ("id")'
+        - 'create index "i0__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "i1__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "i2__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")'
+        - 'create index "i3__sa_new" on "my_db"."public"."t__sa_new" using gin ("id")'
+        - 'create index "i4__sa_new" on "my_db"."public"."t__sa_new" using gist ("id")'
+        - 'create index "i5__sa_new" on "my_db"."public"."t__sa_new" using brin ("id")'
     effects: []
     errors: []
     leaks: none
@@ -1537,8 +1627,8 @@ T-118.3:
   expect:
     output:
       statements_in_order:
-        - 'create index "i1" on "my_db"."public"."t" using gin ("x" gin_trgm_ops, "y" gin_trgm_ops)'
-        - 'create unique index "i2" on "my_db"."public"."t" using btree ("id") include ("x", "y") where (x is not null)'
+        - 'create index "i1__sa_new" on "my_db"."public"."t__sa_new" using gin ("x" gin_trgm_ops, "y" gin_trgm_ops)'
+        - 'create unique index "i2__sa_new" on "my_db"."public"."t__sa_new" using btree ("id") include ("x", "y") where (x is not null)'
     effects: []
     errors: []
     leaks: none
@@ -1557,8 +1647,10 @@ T-118.4:
   expect:
     output:
       statements_in_order:
-        - 'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")'
-        - 'create unique index "t_n_id_key" on "my_db"."public"."t" using btree ("n", "id")'
+        - 'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create unique index "t_n_id_key__sa_new" on "my_db"."public"."t__sa_new" using btree ("n", "id")'
+        - 'alter index "my_db"."public"."t_id_idx__sa_new" rename to "t_id_idx"'
+        - 'alter index "my_db"."public"."t_n_id_key__sa_new" rename to "t_n_id_key"'
     effects: []
     errors: []
     leaks: none
@@ -1579,6 +1671,7 @@ T-118.5:
   expect:
     output:
       create_index_statements: 3
+      index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` of that index gives'
       index_name_bytes_at_most: 63
       index_names_start_with: tttttttttt
       first_and_second_index_name_end_with: _idx
@@ -1604,8 +1697,10 @@ T-118.6:
   expect:
     output:
       statements_in_order:
-        - 'create index "t_id_idx" on "my_db"."public"."t" using btree ("id")'
-        - 'create index "t_id_idx1" on "my_db"."public"."t" using hash ("id")'
+        - 'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "t_id_idx1__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")'
+        - 'alter index "my_db"."public"."t_id_idx__sa_new" rename to "t_id_idx"'
+        - 'alter index "my_db"."public"."t_id_idx1__sa_new" rename to "t_id_idx1"'
     effects: []
     errors: []
     leaks: none
@@ -1626,11 +1721,13 @@ T-119.1:
       statements_in_order:
         - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
         - 'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data'
-        - 'drop table if exists "my_db"."public"."t" cascade'
-        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
-        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100)'
-        - 'insert into "my_db"."public"."t" select * from (select 1 as id) as q'
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100)'
+        - 'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q'
         - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"'
     effects: []
     errors: []
     leaks: none
@@ -1649,8 +1746,10 @@ T-119.2:
   expect:
     output:
       statements_in_order:
-        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100) partition by list ("region")'
-        - 'create table "my_db"."public"."t__p0__us" partition of "my_db"."public"."t__p0" for values IN (''us'')'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100) partition by list ("region")'
+        - 'create table "my_db"."public"."t__p0__us__sa_new" partition of "my_db"."public"."t__p0__sa_new" for values IN (''us'')'
+        - 'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"'
+        - 'alter table "my_db"."public"."t__p0__us__sa_new" rename to "t__p0__us"'
     effects: []
     errors: []
     leaks: none
@@ -1669,7 +1768,7 @@ T-119.3:
     includeDefault_each: [true, false]
   expect:
     output:
-      when_true_statements_in_order: ['create table "my_db"."public"."t__default" partition of "my_db"."public"."t" default']
+      when_true_statements_in_order: ['create table "my_db"."public"."t__default__sa_new" partition of "my_db"."public"."t__sa_new" default', 'alter table "my_db"."public"."t__default__sa_new" rename to "t__default"']
       when_false_no_statement_containing: "__default"
     effects: []
     errors: []
@@ -1707,7 +1806,7 @@ T-119.5:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      statements_in_order: ['create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id") tablespace "disk2"']
+      statements_in_order: ['create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id") tablespace "disk2"']
     effects: []
     errors: []
     leaks: none
@@ -1724,10 +1823,10 @@ T-119.6:
     generator: &GW 'new ExecutionSql({warehouse: "postgres"}, "3.3.0")'
     table: {enumType: TABLE, target: {schema: S, name: t}, query: "select g as id from generate_series(1, 3) as g", postgres: {partition: {kind: RANGE, columns: [id], partitions: [{name: low, values: "FROM (0) TO (3)"}], includeDefault: true}}}
     runConfig: {fullRefresh: false}
-    then: every task's statement runs through a.execute, in order
+    then: 'a.withClientLock((client) => …) runs the statement of every task with client.execute, in order, on that 1 client'
   expect:
     output: {all_statements: resolve}
-    effects: ["S.t holds the ids 1, 2, 3", "S.t__low holds the ids 1, 2", "S.t__default holds the id 3", "S.t__sa_stage does not exist"]
+    effects: ["S.t holds the ids 1, 2, 3", "S.t__low holds the ids 1, 2", "S.t__default holds the id 3", "S.t__sa_stage does not exist", "no relation of S has a name that ends in __sa_new"]
     errors: []
     leaks: none
 T-119.7:
@@ -1747,11 +1846,40 @@ T-119.7:
   expect:
     output:
       statements_in_order:
-        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
-        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100) partition by list ("region")'
-        - 'create unlogged table "my_db"."public"."t__p0__us" partition of "my_db"."public"."t__p0" for values IN (''us'')'
-        - 'create unlogged table "my_db"."public"."t__p1" partition of "my_db"."public"."t" for values FROM (100) TO (200)'
-        - 'create unlogged table "my_db"."public"."t__default" partition of "my_db"."public"."t" default'
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100) partition by list ("region")'
+        - 'create unlogged table "my_db"."public"."t__p0__us__sa_new" partition of "my_db"."public"."t__p0__sa_new" for values IN (''us'')'
+        - 'create unlogged table "my_db"."public"."t__p1__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (100) TO (200)'
+        - 'create unlogged table "my_db"."public"."t__default__sa_new" partition of "my_db"."public"."t__sa_new" default'
+    effects: []
+    errors: []
+    leaks: none
+T-119.8:
+  ac: AC-119.8
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each:
+      long: {target: {schema: public, name: "the letter a 63 times"}, postgres: {partition: {kind: LIST, columns: [region], partitions: [{name: eu, values: "IN ('eu')"}], includeDefault: true}}}
+      clash: {target: {schema: public, name: "the letter b 50 times"}, postgres: {partition: {kind: LIST, columns: [region], partitions: [{name: region_north_1, values: "IN ('n1')"}, {name: region_north_2, values: "IN ('n2')"}]}}}
+      fits: {target: {schema: public, name: t}, postgres: {partition: {kind: LIST, columns: [region], partitions: [{name: eu, values: "IN ('eu')"}]}}}
+    common: {enumType: TABLE, query: "select 1 as id, 'eu' as region"}
+    runConfig: {fullRefresh: false}
+    repeat: each table is published twice
+  expect:
+    output:
+      partition_name_is: 'the final name, which the statement `alter table … rename to "<name>"` of that partition gives'
+      staging_name_is: the name in the `create unlogged table` statement
+      each_staging_and_partition_name_bytes_at_most: 63
+      long_names: 'the staging name and the 2 partition names are 3 different names, none is the name of the table, and each starts with aaaaaaaaaa'
+      clash_partition_names: '2 different names that start with bbbbbbbbbb'
+      fits_names: {staging: t__sa_stage, partition: t__eu}
+      the_2_publishes_of_a_table_give: the same statements
     effects: []
     errors: []
     leaks: none
@@ -1791,9 +1919,11 @@ T-121.1:
   expect:
     output:
       statements_in_order:
+        - 'create materialized view "my_db"."public"."t__sa_new" as select 1 as id'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
         - 'drop materialized view if exists "my_db"."public"."t" cascade'
-        - 'create materialized view "my_db"."public"."t" as select 1 as id'
-        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+        - 'alter materialized view "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter index "my_db"."public"."ix__sa_new" rename to "ix"'
     effects: []
     errors: []
     leaks: none
@@ -1811,7 +1941,7 @@ T-121.2:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      statements_in_order: ['create materialized view "my_db"."public"."t" as select 1 as id with no data']
+      statements_in_order: ['create materialized view "my_db"."public"."t__sa_new" as select 1 as id with no data']
     effects: []
     errors: []
     leaks: none
@@ -1852,8 +1982,9 @@ T-121.4:
   expect:
     output:
       each_statements_in_order:
+        - 'create materialized view "my_db"."public"."t__sa_new" as select 1 as id'
         - 'drop materialized view if exists "my_db"."public"."t" cascade'
-        - 'create materialized view "my_db"."public"."t" as select 1 as id'
+        - 'alter materialized view "my_db"."public"."t__sa_new" rename to "t"'
       each_no_statement_containing: "refresh materialized view"
     effects: []
     errors: []
@@ -1918,7 +2049,7 @@ T-122.2:
     tableMetadata_each: [not passed, {type: VIEW, fields: [{name: id}]}, {type: MATERIALIZED_VIEW, fields: [{name: id}]}]
   expect:
     output: &REBUILT
-      statements_in_order: ['drop table if exists "my_db"."public"."t" cascade', 'create table "my_db"."public"."t" as select 1 as id']
+      statements_in_order: ['create table "my_db"."public"."t__sa_new" as select 1 as id', 'drop table if exists "my_db"."public"."t" cascade', 'alter table "my_db"."public"."t__sa_new" rename to "t"']
       no_statement_containing: ["insert into"]
     effects: []
     errors: []
@@ -1992,7 +2123,7 @@ T-123.1:
     tableMetadata: not passed
   expect:
     output:
-      statements_in_order: ['drop table if exists "my_db"."public"."t" cascade', 'create table "my_db"."public"."t" as select 1 as id']
+      statements_in_order: ['create table "my_db"."public"."t__sa_new" as select 1 as id', 'drop table if exists "my_db"."public"."t" cascade', 'alter table "my_db"."public"."t__sa_new" rename to "t"']
       no_statement_containing: ["select 2 as id", "unique index"]
     effects: []
     errors: []
@@ -2013,9 +2144,13 @@ T-123.2:
   expect:
     output:
       statements_in_order:
-        - 'create table "my_db"."public"."t" as select 1 as id, 2 as n'
-        - 'create unique index if not exists "pk_public_t" on "my_db"."public"."t" ("id", "n")'
-        - 'create index "ix" on "my_db"."public"."t" using btree ("n")'
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id, 2 as n'
+        - 'create unique index "pk_public_t__sa_new" on "my_db"."public"."t__sa_new" ("id", "n")'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("n")'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter index "my_db"."public"."pk_public_t__sa_new" rename to "pk_public_t"'
+        - 'alter index "my_db"."public"."ix__sa_new" rename to "ix"'
     effects: []
     errors: []
     leaks: none
@@ -2025,7 +2160,7 @@ T-123.3:
   refs: *H
   target: *PUB
   known-failing: E-047
-  symptom: 'the full build is a plain `create table "my_db"."public"."t" as` with no partition'
+  symptom: 'the full build is a plain `create table … as` with no partition'
   environment: local
   identity: none
   preconditions: []
@@ -2038,12 +2173,14 @@ T-123.3:
     output:
       statements_in_order:
         - 'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data'
-        - 'drop table if exists "my_db"."public"."t" cascade'
-        - 'create table "my_db"."public"."t" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
-        - 'create table "my_db"."public"."t__p0" partition of "my_db"."public"."t" for values FROM (0) TO (100)'
-        - 'insert into "my_db"."public"."t" select * from (select 1 as id) as q'
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("id")'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100)'
+        - 'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q'
         - 'drop table if exists "my_db"."public"."t__sa_stage" cascade'
-      no_statement_containing: ['create table "my_db"."public"."t" as', "select 2 as id"]
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"'
+      no_statement_containing: ['create table "my_db"."public"."t" as', 'create table "my_db"."public"."t__sa_new" as', "select 2 as id"]
     effects: []
     errors: []
     leaks: none
@@ -2095,6 +2232,7 @@ T-123.5:
     repeat: each table is published twice
   expect:
     output:
+      unique_index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` of that index gives'
       unique_index_name_bytes_at_most: 63
       unique_index_names_start_with: pk_public_aaaaaaaaaa
       the_2_publishes_of_a_table_give: the same index name
@@ -2457,8 +2595,8 @@ T-130.1:
   expect:
     output:
       statements_in_order:
-        - 'create table "my_db"."public"."t" with (fillfactor=70) as select 1 as id'
-        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+        - 'create table "my_db"."public"."t__sa_new" with (fillfactor=70) as select 1 as id'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
     effects: []
     errors: []
     leaks: none
@@ -2476,7 +2614,7 @@ T-130.2:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      statements_in_order: ['create table "my_db"."public"."t" with (fillfactor=80) as select 1 as id']
+      statements_in_order: ['create table "my_db"."public"."t__sa_new" with (fillfactor=80) as select 1 as id']
       no_statement_containing: ["fillfactor=70", "create index"]
     effects: []
     errors: []
@@ -2498,11 +2636,16 @@ T-131.1:
   expect:
     output:
       each_statements_in_order:
-        - 'create index "ix" on "my_db"."public"."t" using btree ("id")'
+        - 'create extension if not exists vector cascade'
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id, null::vector(3) as emb'
+        - 'create index "ix__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")'
+        - 'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("emb" vector_cosine_ops)'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter index "my_db"."public"."ix__sa_new" rename to "ix"'
+        - 'alter index "my_db"."public"."t_emb_idx__sa_new" rename to "t_emb_idx"'
         - 'alter table "my_db"."public"."t" owner to "service_role"'
         - 'alter table "my_db"."public"."t" enable row level security'
-        - 'create extension if not exists vector cascade'
-        - 'create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)'
         - 'alter table "my_db"."public"."t" replica identity full'
         - 'alter publication supabase_realtime add table "my_db"."public"."t"'
         - "select 'post'"
@@ -2544,7 +2687,7 @@ T-131.3:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      each_no_statement_containing: ["alter table", "alter publication", "create extension"]
+      each_no_statement_containing: ["owner to", "row level security", "replica identity", "alter publication", "create extension"]
     effects: []
     errors: []
     leaks: none
@@ -2587,14 +2730,20 @@ T-132.1:
   preconditions: []
   input:
     generator: *GS
-    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", supabase: {vectors: [{column: e1, indexType: HNSW}, {column: e2, indexType: HNSW}]}}
+    table: {enumType: TABLE, target: {schema: public, name: t}, query: "select 1 as id", preOps: ["select 'pre'"], supabase: {vectors: [{column: e1, indexType: HNSW}, {column: e2, indexType: HNSW}]}}
     runConfig: {fullRefresh: false}
   expect:
     output:
       statements_in_order:
+        - "select 'pre'"
         - 'create extension if not exists vector cascade'
-        - 'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_cosine_ops)'
-        - 'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)'
+        - 'create table "my_db"."public"."t__sa_new" as select 1 as id'
+        - 'create index "t_e1_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("e1" vector_cosine_ops)'
+        - 'create index "t_e2_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("e2" vector_cosine_ops)'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter index "my_db"."public"."t_e1_idx__sa_new" rename to "t_e1_idx"'
+        - 'alter index "my_db"."public"."t_e2_idx__sa_new" rename to "t_e2_idx"'
       count_of_create_extension_statements: 1
     effects: []
     errors: []
@@ -2614,8 +2763,8 @@ T-132.2:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      ivf_statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using ivfflat ("emb" vector_cosine_ops)']
-      hnsw_statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)']
+      ivf_statements_in_order: ['create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using ivfflat ("emb" vector_cosine_ops)']
+      hnsw_statements_in_order: ['create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("emb" vector_cosine_ops)']
     effects: []
     errors: []
     leaks: none
@@ -2634,8 +2783,8 @@ T-132.3:
   expect:
     output:
       statements_in_order:
-        - 'create index "t_e1_idx" on "my_db"."public"."t" using hnsw ("e1" vector_l2_ops)'
-        - 'create index "t_e2_idx" on "my_db"."public"."t" using hnsw ("e2" vector_cosine_ops)'
+        - 'create index "t_e1_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("e1" vector_l2_ops)'
+        - 'create index "t_e2_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("e2" vector_cosine_ops)'
     effects: []
     errors: []
     leaks: none
@@ -2653,7 +2802,7 @@ T-132.4:
     runConfig: {fullRefresh: false}
   expect:
     output:
-      statements_in_order: ['create index "t_emb_idx" on "my_db"."public"."t" using hnsw ("emb" vector_l2_ops) with (m = 16, ef_construction = 64)']
+      statements_in_order: ['create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("emb" vector_l2_ops) with (m = 16, ef_construction = 64)']
     effects: []
     errors: []
     leaks: none
@@ -2676,8 +2825,11 @@ T-132.5:
   expect:
     output:
       same_column_statements_in_order:
-        - 'create index "t_emb_idx" on "my_db"."public"."t" using btree ("emb")'
-        - 'create index "t_emb_idx1" on "my_db"."public"."t" using hnsw ("emb" vector_cosine_ops)'
+        - 'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("emb")'
+        - 'create index "t_emb_idx1__sa_new" on "my_db"."public"."t__sa_new" using hnsw ("emb" vector_cosine_ops)'
+        - 'alter index "my_db"."public"."t_emb_idx__sa_new" rename to "t_emb_idx"'
+        - 'alter index "my_db"."public"."t_emb_idx1__sa_new" rename to "t_emb_idx1"'
+      long_name_index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` gives'
       long_name_index_name_bytes_at_most: 63
       long_name_index_name_ends_with: _idx
     effects: []

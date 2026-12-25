@@ -134,6 +134,23 @@ interface IDryRunValidation {
   lineOffset: number;
 }
 
+/** What a task does to the transaction it runs in. */
+interface ITransactionStep {
+  // It is the first or the last task of the transaction.
+  begins: boolean;
+  commits: boolean;
+}
+
+/** The transaction step of the task at `index`, or undefined if it runs in no transaction. */
+function transactionStepOf(
+  tasks: sqlanvil.IExecutionTask[],
+  index: number,
+): ITransactionStep | undefined {
+  return tasks[index].inTransaction
+    ? { begins: !tasks[index - 1]?.inTransaction, commits: !tasks[index + 1]?.inTransaction }
+    : undefined;
+}
+
 /** A target dataset that doesn't exist yet. */
 interface IMissingSchema {
   // Unset if the action's target has no database and there's no default database, in which case
@@ -629,50 +646,80 @@ export class Runner {
       }
     }
     await this.dbadapter.withClientLock(async (client) => {
+      if (!ready) {
+        return;
+      }
       // Results of API steps (e.g. delete_table) have no counterpart in action.tasks.
-      const sqlTasksDone = actionResult.tasks.filter(
+      let sqlTasksDone = actionResult.tasks.filter(
         (taskResult) => taskResult.type !== DELETE_TABLE_TASK_TYPE,
       ).length;
+      // A run that stopped inside a transaction rolled it back, so its first tasks run again.
+      while (
+        action.tasks[sqlTasksDone]?.inTransaction &&
+        action.tasks[sqlTasksDone - 1]?.inTransaction
+      ) {
+        sqlTasksDone--;
+        actionResult.tasks.pop();
+      }
       // Start running tasks from the last executed SQL task (if any), onwards.
-      for (const task of ready ? action.tasks.slice(sqlTasksDone) : []) {
-        if (
-          actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
-          !this.stopped &&
-          !this.cancelled
-        ) {
-          let schemaCreation = this.schemaCreationToWaitFor(action, task);
-          while (schemaCreation !== undefined && !this.stopped && !this.cancelled) {
-            await schemaCreation;
-            schemaCreation = this.schemaCreationToWaitFor(action, task);
+      let transactionOpen = false;
+      try {
+        for (let index = sqlTasksDone; index < action.tasks.length; index++) {
+          const task = action.tasks[index];
+          if (
+            actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
+            !this.stopped &&
+            !this.cancelled
+          ) {
+            let schemaCreation = this.schemaCreationToWaitFor(action, task);
+            while (schemaCreation !== undefined && !this.stopped && !this.cancelled) {
+              await schemaCreation;
+              schemaCreation = this.schemaCreationToWaitFor(action, task);
+            }
+          }
+          if (this.stopped) {
+            return;
+          }
+          if (
+            actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
+            !this.cancelled
+          ) {
+            const transactionStep = transactionStepOf(action.tasks, index);
+            transactionOpen = !!transactionStep;
+            const taskStatus = await this.executeTaskCreatingMissingSchema(
+              client,
+              action,
+              task,
+              actionResult,
+              dryRunTypeConflict,
+              transactionStep,
+            );
+            if (
+              transactionStep?.commits &&
+              taskStatus === sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL
+            ) {
+              transactionOpen = false;
+            }
+            if (taskStatus === sqlanvil.TaskResult.ExecutionStatus.FAILED) {
+              actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
+            } else if (taskStatus === sqlanvil.TaskResult.ExecutionStatus.CANCELLED) {
+              actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
+            }
+          } else {
+            if (actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING) {
+              actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
+            }
+            actionResult.tasks.push({
+              status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED,
+              errorMessage: this.skipReason || "Task skipped after cancellation",
+            });
           }
         }
-        if (this.stopped) {
-          return actionResult;
-        }
-        if (
-          actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
-          !this.cancelled
-        ) {
-          const taskStatus = await this.executeTaskCreatingMissingSchema(
-            client,
-            action,
-            task,
-            actionResult,
-            dryRunTypeConflict,
-          );
-          if (taskStatus === sqlanvil.TaskResult.ExecutionStatus.FAILED) {
-            actionResult.status = sqlanvil.ActionResult.ExecutionStatus.FAILED;
-          } else if (taskStatus === sqlanvil.TaskResult.ExecutionStatus.CANCELLED) {
-            actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
-          }
-        } else {
-          if (actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING) {
-            actionResult.status = sqlanvil.ActionResult.ExecutionStatus.CANCELLED;
-          }
-          actionResult.tasks.push({
-            status: sqlanvil.TaskResult.ExecutionStatus.SKIPPED,
-            errorMessage: this.skipReason || "Task skipped after cancellation",
-          });
+      } finally {
+        if (transactionOpen) {
+          // The client goes back to its pool, so it must not keep the transaction. A failed
+          // statement has already closed the connection, which rolls back too.
+          await client.execute("rollback").catch((): void => undefined);
         }
       }
     });
@@ -805,6 +852,7 @@ export class Runner {
     task: sqlanvil.IExecutionTask,
     actionResult: sqlanvil.IActionResult,
     dryRunTypeConflict = false,
+    transactionStep?: ITransactionStep,
   ): Promise<sqlanvil.TaskResult.ExecutionStatus> {
     const options = { bigquery: this.getBigQueryExecutionOptions(action) };
     const missingSchema = this.missingSchemaToCreate(action, task);
@@ -820,6 +868,7 @@ export class Runner {
         action,
         undefined,
         validationQuery ? { query: validationQuery, skipPrimary: true, lineOffset: 0 } : undefined,
+        transactionStep,
       );
     }
     const statement = wrapWithCreateSchemaIfNotExists(
@@ -889,6 +938,7 @@ export class Runner {
     action?: sqlanvil.IExecutionAction,
     statementOverride?: string,
     dryRunValidation?: IDryRunValidation,
+    transactionStep?: ITransactionStep,
   ): Promise<sqlanvil.TaskResult.ExecutionStatus> {
     const timer = Timer.start();
     const taskResult: sqlanvil.ITaskResult = {
@@ -1033,6 +1083,12 @@ export class Runner {
           : sqlToExecute;
         let rows: any[] = [];
         let metadata: sqlanvil.IExecutionMetadata | undefined;
+        if (transactionStep?.begins) {
+          await client.execute("begin");
+          if (this.cancelled) {
+            throw new Error("Query cancelled.");
+          }
+        }
         if (!dryRunValidation?.skipPrimary) {
           const primaryResult = await retry(
             () =>
@@ -1041,7 +1097,10 @@ export class Runner {
                 rowLimit: 1,
                 bigquery: options.bigquery,
               }),
-            task.type === "operation" ? 1 : options.bigquery.actionRetryLimit + 1 || 1,
+            // A statement can't run again alone after its transaction was rolled back.
+            task.type === "operation" || transactionStep
+              ? 1
+              : options.bigquery.actionRetryLimit + 1 || 1,
           );
           rows = primaryResult.rows;
           metadata = primaryResult.metadata;
@@ -1068,6 +1127,9 @@ export class Runner {
           if (rowCount > 0) {
             throw new Error(`Assertion failed: query returned ${rowCount} row(s).`);
           }
+        }
+        if (transactionStep?.commits) {
+          await client.execute("commit");
         }
         taskResult.status = sqlanvil.TaskResult.ExecutionStatus.SUCCESSFUL;
       } catch (e) {

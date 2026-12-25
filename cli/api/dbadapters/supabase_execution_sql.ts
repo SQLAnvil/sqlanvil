@@ -1,4 +1,4 @@
-import { PostgresExecutionSql } from "sa/cli/api/dbadapters/postgres_execution_sql";
+import { INamedIndex, PostgresExecutionSql } from "sa/cli/api/dbadapters/postgres_execution_sql";
 import { Tasks } from "sa/cli/api/dbadapters/tasks";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -25,7 +25,7 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
 
   // The table-level `supabase: {}` block. Every setting lives on the table itself, so it
   // only needs applying when the table is created; dropping the table also drops its RLS
-  // flag, owner, vector indexes and publication membership.
+  // flag, owner and publication membership.
   protected afterTableCreated(table: sqlanvil.ITable): string[] {
     const supabase = table.supabase;
     if (!supabase) {
@@ -39,11 +39,23 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
     if (supabase.enableRls) {
       statements.push(`alter table ${target} enable row level security`);
     }
-    const vectors = supabase.vectors || [];
-    if (vectors.length > 0) {
-      statements.push("create extension if not exists vector cascade");
+    if (supabase.publishToRealtime) {
+      statements.push(`alter table ${target} replica identity full`);
+      statements.push(`alter publication supabase_realtime add table ${target}`);
     }
-    vectors.forEach((vector) => {
+    return statements;
+  }
+
+  // Creating the extension inside the build's transaction would make every other build that
+  // needs it wait for this one, and then fail.
+  protected beforeTableBuild(table: sqlanvil.ITable): string[] {
+    return table.supabase?.vectors?.length > 0
+      ? ["create extension if not exists vector cascade"]
+      : [];
+  }
+
+  protected vectorIndexes(table: sqlanvil.ITable): INamedIndex[] {
+    return (table.supabase?.vectors || []).map((vector) => {
       const params = vector.params || {};
       const indexType =
         vector.indexType === sqlanvil.SupabaseOptions.VectorConfig.IndexType.IVFFLAT
@@ -54,15 +66,11 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
         .filter(([key]) => key !== "opclass")
         .map(([key, value]) => `${key} = ${value}`);
       const withClause = withOptions.length > 0 ? ` with (${withOptions.join(", ")})` : "";
-      const indexName = this.defaultIndexName(table.target.name, [vector.column], false);
-      statements.push(
-        `create index "${indexName}" on ${target} using ${indexType} ("${vector.column}" ${opclass})${withClause}`,
-      );
+      return {
+        name: this.defaultIndexName(table.target.name, [vector.column], false),
+        createSql: (indexName, target) =>
+          `create index ${indexName} on ${target} using ${indexType} ("${vector.column}" ${opclass})${withClause}`,
+      };
     });
-    if (supabase.publishToRealtime) {
-      statements.push(`alter table ${target} replica identity full`);
-      statements.push(`alter publication supabase_realtime add table ${target}`);
-    }
-    return statements;
   }
 }

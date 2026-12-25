@@ -235,27 +235,30 @@ Tests: T-116.1 [warehouse], T-116.2 [warehouse], T-116.3 [warehouse], T-116.4 [w
 Traces: -
 
 ### FR-117 Build a table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:217 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:255 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:290 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:335 @3ad95c2f
 Acceptance (EARS):
-- AC-117.1 When a table is published, the generator shall emit `drop table if exists <target> cascade` and, after it, `create table <target> as <query>`.
+- AC-117.1 When a table is published, the generator shall emit `create table <new> as <query>`, then `drop table if exists <target> cascade`, then `alter table <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-117.2 Where the `postgres` block of an unpartitioned table sets `unlogged`, `fillfactor` or `tablespace`, the generator shall emit `create unlogged table`, `with (fillfactor=<n>)` or `tablespace "<name>"` in the create statement.
 - AC-117.3 Where a schema, table, column, index, partition, tablespace or owner-role name holds a double quote, the generator shall double it everywhere it writes that name between double quotes.
-- AC-117.4 When a run rebuilds a table, a partitioned table, an incremental table, a view or a materialized view, the runner shall run the drop, create, index and insert statements and those of the `supabase` block in 1 transaction, so that when one of them fails, the relation that was there before still holds its rows.
+- AC-117.4 When a run rebuilds a table, a partitioned table, an incremental table, a view or a materialized view, the runner shall run the create, index, insert, drop and rename statements and those of the `supabase` block, except `create extension` (AC-132.1), in 1 transaction, so that when one of them fails, the relation that was there before still holds its rows.
 - AC-117.5 When a run rebuilds a relation, the runner shall run the pre-operations and post-operations outside that transaction.
+- AC-117.6 When a table, a partitioned table, an incremental table in a full build or a materialized view is built, the generator shall create it, its partitions and its indexes under temporary names, each the final name followed by `__sa_new`, and after the drop of the old relation shall rename the relation, then its partitions, then its indexes to their final names, each group in the order it was created.
+- AC-117.7 If a temporary name is longer than 63 bytes, the generator shall shorten it and add a hash of the full name, so that the name stays within 63 bytes, is the same in every run, and differs from the final name and from every other temporary name of the build.
+- AC-117.8 While a run is computing the rows of a table, a partitioned table, an incremental table in a full build or a materialized view, a query of the relation that was there before shall return its old rows without waiting for the build.
 Errors: -
-Edge cases: a rebuild drops with `cascade`, which also drops views outside the project that depend on the relation, and loses grants set by hand; both accepted, and grants belong in post-operations (owner, 2026-12-24); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
-Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-117.4 [warehouse], T-117.5 [warehouse]  (test-cases/postgres.yaml)
+Edge cases: a rebuild drops with `cascade`, which also drops views outside the project that depend on the relation, and loses grants set by hand; both accepted, and grants belong in post-operations (owner, 2026-12-24); a rebuild needs disk space for the old and the new relation at once, and the copy of an index on each partition keeps the name PostgreSQL gives it; a model that changes type, as from table to view, loses the old relation before the transaction starts (E-071); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
+Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-117.4 [warehouse], T-117.5 [warehouse], T-117.6 [integration], T-117.7 [integration], T-117.8 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-118 Create the configured indexes
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:267 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:293 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:300 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:364 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:387 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:394 @3ad95c2f
 Acceptance (EARS):
-- AC-118.1 When a table, an incremental table or a materialized view with `postgres.indexes` is created, the generator shall emit one `create index` statement per entry, in order, after the create statement and before the post-operations.
+- AC-118.1 When a table, an incremental table or a materialized view with `postgres.indexes` is created, the generator shall emit one `create index` statement per entry, in order, after the create statement and before the statement that drops the old relation.
 - AC-118.2 The generator shall write the index method as `btree`, `hash`, `gin`, `gist` or `brin`, and as `btree` where the entry sets none.
 - AC-118.3 Where an entry sets `unique`, `opclass`, `include` or `where`, the generator shall emit `create unique index`, the operator class after every indexed column, `include (<columns>)` or `where (<predicate>)`.
 - AC-118.4 Where an entry has no name, the generator shall name the index `<table>_<columns joined by _>_idx`, or `_key` in place of `_idx` for a unique index.
@@ -267,22 +270,23 @@ Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-11
 Traces: -
 
 ### FR-119 Build a partitioned table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:210 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:320 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:351 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:382 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:414 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:245 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:450 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:487 @3ad95c2f
 Acceptance (EARS):
-- AC-119.1 When a table whose `postgres.partition` names at least 1 column is published, the generator shall create an empty staging table `<name>__sa_stage` from the query, drop the target, create the target like the staging table with `partition by`, create the child partitions, insert the query's rows and drop the staging table, in that order.
+- AC-119.1 When a table whose `postgres.partition` names at least 1 column is published, the generator shall drop a staging table `<name>__sa_stage` that an earlier version left, create that staging table empty from the query, create the new table like it with `partition by`, create the child partitions, insert the query's rows, drop the staging table, create the indexes, drop the old table and rename (AC-117.6), in that order.
 - AC-119.2 When a partition bound is configured, the generator shall create a child `<parent>__<bound name>` with `for values <values>`, and create the children of its `subPartition` the same way under it.
 - AC-119.3 Where `includeDefault` is true, the generator shall create a `default` child named `<parent>__default`.
 - AC-119.4 The generator shall write the partition kind as `range`, `list` or `hash`, and as `range` where none is set.
 - AC-119.5 Where `tablespace` is set, the generator shall put `tablespace "<name>"` on the partitioned parent.
-- AC-119.6 When the statements of a partitioned table have run, the table shall hold the query's rows in the matching children and no staging table shall remain.
+- AC-119.6 When the statements of a partitioned table have run, the table shall hold the query's rows in the matching children, and no staging table and no relation under a temporary name shall remain.
 - AC-119.7 Where `unlogged` is true, the generator shall emit `create unlogged table` for every child partition that has no sub-partitions, and a plain `create table` for the partitioned parents.
+- AC-119.8 If the name of the staging table or of a partition is longer than 63 bytes, the generator shall shorten it and add a hash of the full name, so that the name stays within 63 bytes, is the same in every run, and differs from the name of the table and of its other partitions.
 Errors: -
-Edge cases: `unlogged` → AC-119.7 (E-048); a query that ends in a line comment → AC-124.5 (E-049); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
-Tests: T-119.1 [integration], T-119.2 [integration], T-119.3 [integration], T-119.4 [integration], T-119.5 [integration], T-119.6 [warehouse], T-119.7 [integration]  (test-cases/postgres.yaml)
+Edge cases: a long name → AC-119.8 (E-070); `unlogged` → AC-119.7 (E-048); a query that ends in a line comment → AC-124.5 (E-049); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
+Tests: T-119.1 [integration], T-119.2 [integration], T-119.3 [integration], T-119.4 [integration], T-119.5 [integration], T-119.6 [warehouse], T-119.7 [integration], T-119.8 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-120 Build a view
@@ -297,14 +301,14 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:180 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:400 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:223 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:505 @3ad95c2f
 Acceptance (EARS):
-- AC-121.1 When a materialized view is published without an in-place refresh, the generator shall emit `drop materialized view if exists <target> cascade`, then `create materialized view <target> as <query>`, then its indexes.
+- AC-121.1 When a materialized view is published without an in-place refresh, the generator shall emit `create materialized view <new> as <query>`, then its indexes, then `drop materialized view if exists <target> cascade`, then `alter materialized view <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-121.2 Where `postgres.noData` is true, the generator shall end the create statement with `with no data`.
 - AC-121.3 Where `postgres.refreshPolicy` is `on_dependency_change`, when a materialized view exists at the target and the run is no full refresh, the generator shall emit only `refresh materialized view <target>` between the pre-operations and the post-operations.
-- AC-121.4 If the run is a full refresh, or no materialized view exists at the target, the generator shall drop and create the view even where `postgres.refreshPolicy` is `on_dependency_change`.
+- AC-121.4 If the run is a full refresh, or no materialized view exists at the target, the generator shall build the view as AC-121.1 says even where `postgres.refreshPolicy` is `on_dependency_change`.
 - AC-121.5 If `postgres.refreshPolicy` is set to any text but `on_dependency_change`, compilation shall fail with an error that names the value and `on_dependency_change`.
 Errors: COMPILATION_ERRORS (contracts/errors.yaml)
 Edge cases: an in-place refresh ignores changed `indexes`, which need a full refresh (owner, 2026-12-24); an unknown `refreshPolicy` → AC-121.5 (E-066); a query that ends in a line comment, with `noData` → AC-124.5 (E-049); a rebuild that fails part-way → AC-117.4 (E-057)
@@ -312,8 +316,8 @@ Tests: T-121.1 [integration], T-121.2 [integration], T-121.3 [integration], T-12
 Traces: -
 
 ### FR-122 Decide between appending and rebuilding an incremental table
-Status: live (since 5.2.0)
-Source: cli/api/dbadapters/postgres_execution_sql.ts:87 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:127 @3ad95c2f
 Acceptance (EARS):
 - AC-122.1 When an incremental table is published, a table exists at its target and the run is no full refresh, the generator shall write into the existing table and emit no drop or create statement.
 - AC-122.2 If no relation, or a relation other than a table, exists at the target, the generator shall emit the full build.
@@ -325,11 +329,11 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:152 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:194 @1c49d7d9
 Acceptance (EARS):
-- AC-123.1 When an incremental table is built in full, the generator shall emit `drop table if exists <target> cascade` and, after it, `create table <target> as <query>` with the full-build query.
-- AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index if not exists "pk_<schema>_<table>" on <target> (<key columns>)`.
+- AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
+- AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index` on the key columns, with the final name `pk_<schema>_<table>` (AC-117.6).
 - AC-123.3 Where `postgres.partition` names at least 1 column, the generator shall build the incremental table in full as FR-119 builds a partitioned table.
 - AC-123.4 If an incremental table has both `uniqueKey` and `postgres.partition`, and `uniqueKey` lacks a partition or sub-partition column, compilation shall fail with an error that names that column.
 - AC-123.5 If `pk_<schema>_<table>` is longer than 63 bytes, the generator shall shorten it and add a hash of the full name, so that the name stays within 63 bytes, is the same in every run, and differs between 2 tables.
@@ -416,7 +420,7 @@ Tests: T-129.1 [integration], T-129.2 [integration], T-129.3 [integration]  (tes
 Traces: FR-084
 
 ### FR-130 Accept Postgres options inside the supabase block
-Status: live (since 5.2.0)
+Status: verified
 Source: cli/api/dbadapters/supabase_execution_sql.ts:19 @a3f9f10a
 Acceptance (EARS):
 - AC-130.1 Where a table has `supabase.postgres` and no `postgres` block, the Supabase generator shall apply `supabase.postgres` as the table's Postgres options.
@@ -426,12 +430,11 @@ Tests: T-130.1 [integration], T-130.2 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-131 Apply the supabase block to a created table
-Status: approved
+Status: verified
 Source: cli/api/dbadapters/supabase_execution_sql.ts:29 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:168 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:225 @a3f9f10a
+  cli/api/dbadapters/postgres_execution_sql.ts:302 @3ad95c2f
 Acceptance (EARS):
-- AC-131.1 When a table, or an incremental table in a full build, has a `supabase` block, the Supabase generator shall emit, after the indexes and before the post-operations and in this order: the owner change for `ownerRole`, `enable row level security` for `enableRls`, the vector statements for `vectors`, and for `publishToRealtime` `replica identity full` and `alter publication supabase_realtime add table <target>`.
+- AC-131.1 When a table, or an incremental table in a full build, has a `supabase` block, the Supabase generator shall emit, after the renames of AC-117.6 and before the post-operations and in this order: the owner change for `ownerRole`, `enable row level security` for `enableRls`, and for `publishToRealtime` `replica identity full` and `alter publication supabase_realtime add table <target>`.
 - AC-131.2 When an incremental table is appended to, the Supabase generator shall emit none of these statements.
 - AC-131.3 Where a setting of the block is unset or false, the Supabase generator shall emit no statement for it.
 - AC-131.4 When a run on a Supabase project builds a table in the schema `public` without `enableRls`, the CLI shall print a warning on stderr that names the table and `enableRls` on one line and says that the public API role can read and change the table.
@@ -441,16 +444,16 @@ Tests: T-131.1 [integration], T-131.2 [integration], T-131.3 [integration], T-13
 Traces: -
 
 ### FR-132 Create the pgvector indexes of a table
-Status: approved
-Source: cli/api/dbadapters/supabase_execution_sql.ts:42 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/supabase_execution_sql.ts:51 @1c49d7d9
 Acceptance (EARS):
-- AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once and then 1 `create index` per entry, named `<table>_<column>_idx`.
+- AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once, after the pre-operations and before the transaction of AC-117.4, and 1 `create index` per entry, after the configured indexes and before the statement that drops the old relation, with the final name `<table>_<column>_idx` (AC-117.6).
 - AC-132.2 Where an entry sets `indexType` `IVFFLAT`, the Supabase generator shall write `using ivfflat`, and `using hnsw` for `HNSW`.
 - AC-132.3 Where `params.opclass` is set, the Supabase generator shall write it as the operator class, and `vector_cosine_ops` where it is not.
 - AC-132.4 Where `params` has other keys, the Supabase generator shall write them as `with (<key> = <value>, …)`.
 - AC-132.5 The Supabase generator shall name a vector index by AC-118.5 and AC-118.6 too, counted together with the table's other derived index names.
 Errors: -
-Edge cases: long and equal derived names → AC-132.5 (E-051); a double quote in a column name → AC-117.3 (E-043)
+Edge cases: a `create extension` inside a build's transaction would make every other build that needs the extension wait and then fail, so it runs before the transaction; 2 builds that create it at the same moment can still fail each other; long and equal derived names → AC-132.5 (E-051); a double quote in a column name → AC-117.3 (E-043)
 Tests: T-132.1 [integration], T-132.2 [integration], T-132.3 [integration], T-132.4 [integration], T-132.5 [integration]  (test-cases/postgres.yaml)
 Traces: -
 

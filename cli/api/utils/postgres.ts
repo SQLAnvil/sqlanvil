@@ -73,11 +73,14 @@ export class PgPoolExecutor {
     // confusing "Release called on client which has already been released" surfaces
     // ahead of the real error on every failing statement.
     let released = false;
+    // Set once an error has closed the connection, while the callback may still use the client.
+    let closedBy: Error | undefined;
     const releaseOnce = (err?: Error) => {
       if (released) {
         return;
       }
       released = true;
+      closedBy = err;
       try {
         client.release(err);
       } catch (e) {
@@ -107,6 +110,10 @@ export class PgPoolExecutor {
             byteLimit?: number;
           } = { rowLimit: 1000, byteLimit: 1024 * 1024 },
         ) => {
+          if (closedBy) {
+            // Closing the connection also rolled back any transaction that was open on it.
+            throw closedBy;
+          }
           return await new Promise<any[]>((resolve, reject) => {
             const query = client.query(new QueryStream(statement, options?.params));
             const results = new LimitedResultSet({

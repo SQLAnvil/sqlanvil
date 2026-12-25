@@ -686,11 +686,13 @@ Recurrence of: -
 
 ### E-057 Rebuilding a relation is not one transaction, though the docs say it is
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:217 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-24, "Confirm the class (form)"
 Touches: FR-117, FR-119, FR-120, FR-121, FR-123
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-117.4: none of the 6 runs keeps the row 7: S.t is gone (table, incremental, view, matview), empty (partitioned) or holds the new rows 1, 1 (late_failure)
-Diagnosis: read from the code, and shown by the suite: drop, create, index and insert are separate tasks, and neither the generator nor the runner opens a transaction (no `begin` for Postgres in cli/api). If the create fails, the old table is already gone, and readers see no table while the query runs. The public guide says tables are created "using a transactional drop-and-recreate pattern" and shows BEGIN and COMMIT (sqlanvil-com guides/postgres.mdx:41-63); docs/postgres_first_class_design.md:146-147 (SQLAnvil/docs) says the same.
+Explanation: I ran sqlanvil 2.0.0 against a throwaway PostgreSQL 15 where a table and a materialized view each already held 1 row, with new queries that fail with a division by zero. The run reported `division by zero` for both, and afterwards both the old table and the old materialized view were gone. The PRD says the rebuild runs in 1 transaction, "so that when one of them fails, the relation that was there before still holds its rows". This is a code bug because the PRD already says what should happen and the code does not do it. It would be a spec gap or an invalid requirement only if the PRD were silent or wrong about a failed rebuild.
+Diagnosis: the drop, create, index and insert statements are separate tasks (publishTasks, cli/api/dbadapters/postgres_execution_sql.ts:137 @65748e26), and neither the generator nor the runner opens a transaction, so the drop is committed before the create runs. Run: `sqlanvil run <project>` with @sqlanvil/cli 2.0.0, whose source is identical to this commit, on PostgreSQL 15, with `SELECT 1 / (random() * 0)::int AS id` for a table and a materialized view that already held the row 7. Expected by AC-117.4: "when one of them fails, the relation that was there before still holds its rows." Printed: `postgres error: Error executing postgres query: division by zero` twice (exit 1), and the schema then held 0 relations. The characterization suite shows the same (T-117.4). Way to fix, decided by the owner on 2026-12-24: build the new relation beside the old one and swap at the end of the transaction, since dropping first inside it blocks every reader for the whole build. This changes the statement order that AC-117.1, AC-119.1, AC-121.1 and AC-123.1 give, so the PRD change comes first.
 Resolution: open, intended: drop, create, indexes, insert and the `supabase` block run in one transaction, with pre- and post-operations outside it; if a step fails, the old relation stays (owner, 2026-12-24)
 Recurrence of: -
 
@@ -828,5 +830,20 @@ Evidence: PostgreSQL 15, hand-written SQL of the shape the generator emits.
     ERROR: relation "<P>__region_nort" already exists
 Explanation: I ran sqlanvil 2.0.0 against a throwaway PostgreSQL 15 with two small projects. In the first, a partitioned table with a 63-byte name already existed and held 1 row: the run failed with `relation ... does not exist`, and the old table and its row were gone. In the second, two partitions of one table had names that differ only at the end: the run failed with `relation ... already exists`. The PRD says the staging table is called `<name>__sa_stage` and a partition `<parent>__<bound name>`, and that afterwards the table holds the rows of the query. PostgreSQL cuts every name to 63 bytes, so both cannot be true for a long name. This is a spec gap and not a code bug because the code uses exactly the names the PRD gives, and the PRD never says what to do when such a name is longer than 63 bytes. It does say so for index names, where you chose to shorten the name and keep it unique. The same rule would fit here.
 Diagnosis: createPartitionedTableTasks and createChildPartitions (cli/api/dbadapters/postgres_execution_sql.ts:323, 360, 376 @cd58a095) append `__sa_stage`, `__<bound name>` and `__default` with no length check. Run: `sqlanvil run <project>` with @sqlanvil/cli 2.0.0, whose cli/api/dbadapters is identical to this commit, on PostgreSQL 15. Expected by AC-119.6: "the table shall hold the query's rows in the matching children and no staging table shall remain." Printed for a 63-byte table name: `relation "probe.aaa…" does not exist` (exit 1), because the first statement, `drop table if exists <name>__sa_stage cascade`, is cut to the table's own name and drops it; the existing table with 1 row was gone afterwards. Printed for a 50-byte table with partitions `region_north_1` and `region_north_2`: `relation "bbb…__region_nort" already exists` (exit 1). AC-119.1 to AC-119.3 give the names and no line of FR-119 covers one longer than 63 bytes; AC-118.5 and AC-123.5 do so for index names only. The transaction of E-057 would keep the old table when the build fails, but the build would still fail.
+Resolution: -
+Recurrence of: -
+
+### E-071 A model that changes type loses the old relation when its new build fails
+Detected: 2026-12-24, probe made while planning the fix of E-057
+Classification: unclassified
+Touches: FR-117
+Evidence: sqlanvil 2.0.0 on PostgreSQL 15. probe.orders is a table that holds 1 row.
+  The project now defines orders as a view: SELECT no_such_column AS id FROM (SELECT 1 AS x) AS q
+  `sqlanvil run <project>` printed:
+    Dataset creation failed: probe.orders [view]
+    Deleted existing table probe.orders to create view.
+    postgres error: Error executing postgres query: column "no_such_column" does not exist
+  Afterwards probe.orders does not exist: the old table and its row are gone.
+Diagnosis: -
 Resolution: -
 Recurrence of: -

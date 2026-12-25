@@ -95,6 +95,16 @@ async function relationExists(context: ICase, name: string, schema = context.S):
   return rows.length > 0;
 }
 
+/** The names of all relations of S, of every kind, indexes included. */
+async function relationNames(context: ICase): Promise<string[]> {
+  const rows = await context.sql(
+    "select c.relname::text as name from pg_catalog.pg_class c join pg_catalog.pg_namespace n " +
+      "on n.oid = c.relnamespace where n.nspname = $1 order by 1",
+    [context.S],
+  );
+  return rows.map((row) => row.name);
+}
+
 async function schemaExists(context: ICase, name: string): Promise<boolean> {
   const rows = await context.sql(
     "select 1 as found from pg_catalog.pg_namespace where nspname = $1",
@@ -1042,8 +1052,7 @@ suite("postgres warehouse", ({ before, after }) => {
         definition: 'config { type: "view", materialized: true }\nSELECT 1/0 AS id',
       },
     };
-    const notFailed: string[] = [];
-    const lost: string[] = [];
+    const problems: string[] = [];
     for (const name of Object.keys(runs)) {
       await inCase(async (context) => {
         const { S, sql } = context;
@@ -1059,27 +1068,30 @@ suite("postgres warehouse", ({ before, after }) => {
           ["--full-refresh"],
         );
         if (result.exitCode !== 1) {
-          notFailed.push(`${name}: exit code ${result.exitCode}: ${result.stderr}`);
+          problems.push(`${name}: exit code ${result.exitCode}: ${result.stderr}`);
         }
-        if (!(await relationExists(context, "t"))) {
-          lost.push(`${name}: S.t is gone`);
+        const names = await relationNames(context);
+        if (!names.includes("t")) {
+          problems.push(`${name}: S.t is gone; S holds ${JSON.stringify(names)}`);
           return;
         }
         const rows = JSON.stringify(await sql(`select id from ${S}.t`));
         if (rows !== '[{"id":7}]') {
-          lost.push(`${name}: S.t holds ${rows}`);
+          problems.push(`${name}: S.t holds ${rows}`);
+        }
+        const others = names.filter((other) => other !== "t");
+        if (others.length > 0) {
+          problems.push(`${name}: S also holds ${JSON.stringify(others)}`);
         }
       });
     }
-    // The symptom is about failed runs, so a run that did not fail is no part of it.
-    expect(notFailed).deep.equals([]);
-    if (lost.length > 0) {
-      throw new SymptomSeen(lost.join("; "));
-    }
+    expect(problems).deep.equals([]);
   };
 
-  test("@prd T-117.4 known-failing E-057 a rebuild that fails keeps the old relation and its rows", CASE, () =>
-    knownFailing("E-057", failingRebuilds),
+  test(
+    "@prd T-117.4 a rebuild that fails keeps the old relation and its rows",
+    CASE,
+    failingRebuilds,
   );
 
   test("@prd T-117.5 pre- and post-operations run outside the transaction", CASE, () =>
@@ -1107,6 +1119,86 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
+  /**
+   * Asks every 100 ms until another connection sleeps in a query on S, then reads S.t once and gives
+   * its rows and how long the read took. A failure is given as a text, never thrown.
+   */
+  const readDuringBuild = async ({ S, a }: ICase, finished: () => boolean): Promise<any> => {
+    try {
+      while (!finished()) {
+        const { rows } = await a.execute(
+          "select pid from pg_stat_activity where pid <> pg_backend_pid() and state = 'active' " +
+            "and wait_event = 'PgSleep' and strpos(query, $1) > 0",
+          { params: [S] },
+        );
+        if (rows.length > 0) {
+          const startedAt = Date.now();
+          const read = await a.execute(`select id from ${S}.t`);
+          return { rows: read.rows, millis: Date.now() - startedAt };
+        }
+        await sleep(100);
+      }
+      return { failure: "the run ended and no connection was seen sleeping in a query on S" };
+    } catch (e) {
+      return { failure: (e as Error).message };
+    }
+  };
+
+  test("@prd T-117.8 the old rows can be read while the new ones are computed", CASE, async () => {
+    const table = "create table S.t as select 7 as id";
+    const runs: { [name: string]: { before: string; definition: string } } = {
+      table: {
+        before: table,
+        definition: 'config { type: "table" }\nSELECT 8 AS id FROM pg_sleep(5)',
+      },
+      partitioned: {
+        before: table,
+        definition:
+          'config { type: "table", postgres: { partition: { kind: "range", columns: ["id"], ' +
+          "includeDefault: true } } }\nSELECT 8 AS id FROM pg_sleep(5)",
+      },
+      incremental: {
+        before: table,
+        definition: 'config { type: "incremental" }\nSELECT 8 AS id FROM pg_sleep(5)',
+      },
+      matview: {
+        before: "create materialized view S.t as select 7 as id",
+        definition:
+          'config { type: "view", materialized: true }\nSELECT 8 AS id FROM pg_sleep(5)',
+      },
+    };
+    for (const name of Object.keys(runs)) {
+      await inCase(async (context) => {
+        const { S, sql } = context;
+        await sql(runs[name].before.replace("S.t", `${S}.t`));
+        let finished = false;
+        const reading = readDuringBuild(context, () => finished);
+        let result: any;
+        let during: any;
+        try {
+          result = await runProject(
+            {
+              coreDir,
+              warehouse: "postgres",
+              dataset: S,
+              connection: connection(),
+              files: { "definitions/t.sqlx": runs[name].definition },
+            },
+            ["--full-refresh"],
+          );
+        } finally {
+          finished = true;
+          during = await reading;
+        }
+        expect(result.exitCode, `${name}: ${result.stderr}`).equals(0);
+        expect(during.failure, `${name}: the read during the run`).equals(undefined);
+        expect(during.rows, `${name}: rows during the run`).deep.equals([{ id: 7 }]);
+        expect(during.millis, `${name}: milliseconds of the read`).lte(2000);
+        expect(await sql(`select id from ${S}.t`), `${name}: rows after`).deep.equals([{ id: 8 }]);
+      });
+    }
+  });
+
   test("@prd T-119.6 a partitioned table holds the rows in its children", CASE, () =>
     inCase(async (context) => {
       const { S, a, sql } = context;
@@ -1123,16 +1215,20 @@ suite("postgres warehouse", ({ before, after }) => {
           },
         },
       };
-      await runTasks(
-        a,
-        warehouseGenerator().publishTasks(table, { fullRefresh: false }).build(),
-      );
+      const tasks: any[] = warehouseGenerator().publishTasks(table, { fullRefresh: false }).build();
+      await a.withClientLock(async (client: any) => {
+        for (const task of tasks) {
+          await client.execute(task.statement);
+        }
+      });
       const ids = async (name: string) =>
         (await sql(`select id from ${S}.${name} order by id`)).map((row) => row.id);
       expect(await ids("t")).deep.equals([1, 2, 3]);
       expect(await ids("t__low")).deep.equals([1, 2]);
       expect(await ids("t__default")).deep.equals([3]);
       expect(await relationExists(context, "t__sa_stage"), "S.t__sa_stage").equals(false);
+      const names = await relationNames(context);
+      expect(names.filter((name) => name.endsWith("__sa_new"))).deep.equals([]);
     }),
   );
 
