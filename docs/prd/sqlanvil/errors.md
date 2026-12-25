@@ -849,3 +849,17 @@ Evidence: sqlanvil 2.0.0 on PostgreSQL 15. probe.orders is a table that holds 1 
 Diagnosis: -
 Resolution: -
 Recurrence of: -
+
+### E-072 Unnamed indexes of two tables in one schema can get the same name
+Detected: 2026-12-24, probe for E-051 (sqlanvil run on PostgreSQL 15 @66598c2e)
+Classification: unclassified
+Touches: FR-118, FR-132
+Evidence: probe for E-051, 2026-12-24: `sqlanvil run p051`, CLI and core built from 66598c2e, PostgreSQL 15
+    table a_b with postgres.indexes [{columns: ["c"]}], table a with [{columns: ["b_c"]}], same schema
+    Table created:  p051.a_b [table]
+    Dataset creation failed:  p051.a [table]
+    alter index "p051"."a_b_c_idx__sa_new" rename to "a_b_c_idx"
+    postgres error: Error executing postgres query: relation "a_b_c_idx" already exists
+Diagnosis: -
+Resolution: -
+Recurrence of: -
