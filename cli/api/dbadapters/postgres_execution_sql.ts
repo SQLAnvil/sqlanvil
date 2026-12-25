@@ -197,7 +197,7 @@ export class PostgresExecutionSql implements IExecutionSql {
     if (table.enumType === sqlanvil.TableType.INCREMENTAL) {
       if (!this.shouldWriteIncrementally(table, runConfig, tableMetadata)) {
         // Full Refresh / Table doesn't exist yet: Create table fresh
-        this.tableBuildTasks(table, this.createTable(table), [
+        this.tableBuildTasks(table, this.fullBuild(table), [
           ...this.uniqueKeyIndexes(table),
           ...this.configuredIndexes(table),
         ]).forEach((task) => tasks.add(task));
@@ -243,15 +243,8 @@ export class PostgresExecutionSql implements IExecutionSql {
         tasks.add(Task.statement(this.createView(table)).inTransaction());
       }
     } else {
-      const partition = table.postgres?.partition;
-      const relation =
-        partition && (partition.columns || []).length > 0
-          ? // Partitioned table: CREATE TABLE AS can't PARTITION BY, so bridge via a
-            // staging table to learn column types, then build the partitioned parent.
-            this.createPartitionedTable(table)
-          : this.createTable(table);
-      this.tableBuildTasks(table, relation, this.configuredIndexes(table)).forEach((task) =>
-        tasks.add(task),
+      this.tableBuildTasks(table, this.fullBuild(table), this.configuredIndexes(table)).forEach(
+        (task) => tasks.add(task),
       );
     }
 
@@ -337,6 +330,13 @@ export class PostgresExecutionSql implements IExecutionSql {
   // The temporary name of the relation or index `finalName`, in the schema of `target`.
   private resolveTemporary(target: sqlanvil.ITarget, finalName: string): string {
     return this.resolveTarget({ ...target, name: temporaryName(finalName) });
+  }
+
+  private fullBuild(table: sqlanvil.ITable): IRelationBuild {
+    // CREATE TABLE AS can't PARTITION BY, so a partitioned table is bridged via a staging table.
+    return table.postgres?.partition?.columns?.length > 0
+      ? this.createPartitionedTable(table)
+      : this.createTable(table);
   }
 
   private createTable(table: sqlanvil.ITable): IRelationBuild {
@@ -447,7 +447,13 @@ export class PostgresExecutionSql implements IExecutionSql {
 
     // The single INSERT into the parent cascades through every level of the
     // partition hierarchy, so only leaf partitions need to exist beforehand.
-    const children = this.createChildPartitions(table.target, table.target.name, target, partition);
+    const children = this.createChildPartitions(
+      table.target,
+      table.target.name,
+      target,
+      partition,
+      !!table.postgres.unlogged,
+    );
     const statements = [
       `drop table if exists ${stage} cascade`,
       `create unlogged table ${stage} as ${table.query} with no data`,
@@ -463,13 +469,16 @@ export class PostgresExecutionSql implements IExecutionSql {
   // carrying its own `subPartition` becomes a partitioned table (PARTITION BY ...)
   // and recurses to create its sub-partitions; a leaf child holds rows directly.
   // `parentName` is the parent's name before any shortening, so that the hash in a
-  // shortened child name covers the whole path.
+  // shortened child name covers the whole path. Only the leaves hold rows, so only they
+  // are created unlogged.
   private createChildPartitions(
     baseTarget: sqlanvil.ITarget,
     parentName: string,
     parentSql: string,
     partition: sqlanvil.PostgresOptions.IPartition,
+    unlogged: boolean,
   ): IRelationBuild {
+    const createLeaf = unlogged ? "create unlogged table" : "create table";
     const statements: string[] = [];
     const partitionNames: string[] = [];
     for (const bound of partition.partitions || []) {
@@ -483,19 +492,19 @@ export class PostgresExecutionSql implements IExecutionSql {
         statements.push(
           `create table ${childSql} partition of ${parentSql} for values ${bound.values} partition by ${subKind} (${subColumns})`,
         );
-        const children = this.createChildPartitions(baseTarget, childName, childSql, sub);
+        const children = this.createChildPartitions(baseTarget, childName, childSql, sub, unlogged);
         statements.push(...children.statements);
         partitionNames.push(...children.partitionNames);
       } else {
         statements.push(
-          `create table ${childSql} partition of ${parentSql} for values ${bound.values}`,
+          `${createLeaf} ${childSql} partition of ${parentSql} for values ${bound.values}`,
         );
       }
     }
     if (partition.includeDefault) {
       const defaultName = fitIdentifier(`${parentName}__default`);
       const def = this.resolveTemporary(baseTarget, defaultName);
-      statements.push(`create table ${def} partition of ${parentSql} default`);
+      statements.push(`${createLeaf} ${def} partition of ${parentSql} default`);
       partitionNames.push(defaultName);
     }
     return { statements, partitionNames };

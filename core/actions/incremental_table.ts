@@ -38,6 +38,7 @@ import {
   validateNoMixedCompilationMode,
   validateQueryString,
   validateStorageUriFormat,
+  validateUniqueKeyCoversPartition,
 } from "sa/core/utils";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -619,6 +620,12 @@ export class IncrementalTable extends ActionBuilder<sqlanvil.Table> {
     if (this.proto.bigquery?.storageUri) {
       validateStorageUriFormat(this.proto.bigquery.storageUri);
     }
+
+    // As in the Supabase adapter, `supabase.postgres` counts only when there is no `postgres`.
+    validateUniqueKeyCoversPartition(
+      this.proto.uniqueKey,
+      (this.proto.postgres || this.proto.supabase?.postgres)?.partition,
+    );
 
     return verifyObjectMatchesProto(
       sqlanvil.Table,

@@ -621,6 +621,42 @@ function normalizePostgresPartition(
   };
 }
 
+function postgresPartitionColumns(
+  partition: sqlanvil.PostgresOptions.IPartition | null | undefined,
+): string[] {
+  // The generator ignores a partition without columns, and everything nested in it.
+  if (!partition?.columns?.length) {
+    return [];
+  }
+  return [
+    ...partition.columns,
+    ...(partition.partitions || []).flatMap((bound) =>
+      postgresPartitionColumns(bound.subPartition),
+    ),
+  ];
+}
+
+// Postgres can only enforce a unique key on a partitioned table when the key holds every
+// partition and sub-partition column.
+export function validateUniqueKeyCoversPartition(
+  uniqueKey: string[] | null | undefined,
+  partition: sqlanvil.PostgresOptions.IPartition | null | undefined,
+) {
+  if (!uniqueKey?.length) {
+    return;
+  }
+  const missing = new Set(
+    postgresPartitionColumns(partition).filter((column) => !uniqueKey.includes(column)),
+  );
+  if (missing.size > 0) {
+    const names = [...missing].map((column) => `"${column}"`).join(", ");
+    throw new Error(
+      `uniqueKey must include every postgres.partition column, sub-partitions included; ` +
+        `missing: ${names}. Postgres cannot enforce the key without them.`,
+    );
+  }
+}
+
 // Converts the enum names in a `postgres: {}` block (index method, partition kind).
 export function normalizePostgresOptions(
   postgres: sqlanvil.IPostgresOptions,
