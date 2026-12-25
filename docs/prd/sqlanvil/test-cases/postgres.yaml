@@ -1659,8 +1659,6 @@ T-118.5:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-051
-  symptom: 'the shortened index name does not end in `_idx`'
   environment: local
   identity: none
   preconditions: []
@@ -1685,8 +1683,6 @@ T-118.6:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-051
-  symptom: 'both indexes are named `t_id_idx`'
   environment: local
   identity: none
   preconditions: []
@@ -2246,8 +2242,6 @@ T-123.5:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-050
-  symptom: 'the unique index name is longer than 63 bytes'
   environment: local
   identity: none
   preconditions: []
@@ -2840,8 +2834,6 @@ T-132.5:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-051
-  symptom: 'the vector index is named `t_emb_idx`, as the first index is'
   environment: local
   identity: none
   preconditions: []
