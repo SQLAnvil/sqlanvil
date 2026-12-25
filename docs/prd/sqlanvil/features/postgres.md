@@ -253,10 +253,10 @@ Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-11
 Traces: -
 
 ### FR-118 Create the configured indexes
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:364 @1c49d7d9
-  cli/api/dbadapters/postgres_execution_sql.ts:387 @3ad95c2f
-  cli/api/dbadapters/postgres_execution_sql.ts:394 @3ad95c2f
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:373 @02522346
+  cli/api/dbadapters/postgres_execution_sql.ts:397 @f6e8a305
+  cli/api/dbadapters/postgres_execution_sql.ts:411 @f6e8a305
 Acceptance (EARS):
 - AC-118.1 When a table, an incremental table or a materialized view with `postgres.indexes` is created, the generator shall emit one `create index` statement per entry, in order, after the create statement and before the statement that drops the old relation.
 - AC-118.2 The generator shall write the index method as `btree`, `hash`, `gin`, `gist` or `brin`, and as `btree` where the entry sets none.
@@ -330,8 +330,8 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:194 @1c49d7d9
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @f6e8a305
 Acceptance (EARS):
 - AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
 - AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index` on the key columns, with the final name `pk_<schema>_<table>` (AC-117.6).
@@ -445,7 +445,7 @@ Tests: T-131.1 [integration], T-131.2 [integration], T-131.3 [integration], T-13
 Traces: -
 
 ### FR-132 Create the pgvector indexes of a table
-Status: approved
+Status: verified
 Source: cli/api/dbadapters/supabase_execution_sql.ts:51 @1c49d7d9
 Acceptance (EARS):
 - AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once, after the pre-operations and before the transaction of AC-117.4, and 1 `create index` per entry, after the configured indexes and before the statement that drops the old relation, with the final name `<table>_<column>_idx` (AC-117.6).
