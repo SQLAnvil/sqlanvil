@@ -895,3 +895,23 @@ Explanation: I built five incremental tables on PostgreSQL 15, added a row by ha
 Diagnosis: not a defect: `IncrementalTable.protected()` (core/actions/incremental_table.ts:402) turns an unset value into true, and its comment says "protected defaults to true if unspecified". The constructor calls it with `config.protected` of a decoded protobuf message (210), where an unset bool reads as false, so that default never applies. Upstream Dataform has the same code (aaf60eeb). AC-122.3: "When the run is a full refresh and the incremental table is not protected, the generator shall emit the full build." AC-122.4 leaves a protected one in place. The public CLI reference: "Rebuild incremental tables from scratch, except those marked protected". Run on PostgreSQL 15, CLI and core built from 154296c2, 2026-12-25: `sqlanvil run . --full-refresh`, expected `Table created` for the unmarked tables and `Table updated` for the marked ones, printed `Table created` for prot.dflt, prot.js and prot.no and `Table updated` for prot.yes and prot.jscall.
 Resolution: not a defect: AC-122.3: "When the run is a full refresh and the incremental table is not protected, the generator shall emit the full build." A table with no `protected` setting is not protected, as the public CLI reference says (owner, 2026-12-25)
 Recurrence of: -
+
+### E-074 An in-place refresh fails when the same run rebuilds a table the materialized view reads
+Detected: 2026-12-25, live check of the E-066 fix on PostgreSQL 15
+Classification: unclassified
+Touches: FR-117, FR-121
+Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
+    definitions/a.sqlx: config { type: "table" } SELECT 1 AS id
+    definitions/m.sqlx: config { type: "view", materialized: true, postgres: { refreshPolicy: "on_dependency_change" } } SELECT id FROM ${ref("a")}
+  `sqlanvil run . --no-artifacts`, three times in a row, with the published 2.0.0:
+    run 1: Table created: a, Table created: m, exit 0
+    run 2: Table created: a
+      Dataset creation failed: m [view]
+      > refresh materialized view "mvdep2"."m"
+      postgres error: Error executing postgres query: relation "mvdep2.m" does not exist
+      exit 1; afterwards the materialized view does not exist
+    run 3: Table created: a, Table created: m, exit 0
+  The build of e68f7ee7 gives the same three results.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
