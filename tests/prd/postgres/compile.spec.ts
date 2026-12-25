@@ -64,32 +64,27 @@ suite("postgres compile checks", ({ before, after }) => {
     'values: "FROM (0) TO (9)", subPartition: { kind: "list", columns: ["region"], ' +
     "partitions: [{ name: \"us\", values: \"IN ('us')\" }] } }] } }";
 
-  test("@prd T-123.4 known-failing E-047 a uniqueKey without a partition column fails compilation", () =>
-    knownFailing("E-047", async () => {
-      const columnMissing = await compile(
-        "definitions/i.sqlx",
-        'config { type: "incremental", uniqueKey: ["id"], postgres: { partition: { kind: "range", ' +
-          `columns: ["day"], includeDefault: true } } }\n${SELECT}`,
-      );
-      const subColumnMissing = await compile(
-        "definitions/i.sqlx",
-        `config { type: "incremental", uniqueKey: ["id", "day"], ${SUB_PARTITIONED} }\n${SELECT}`,
-      );
-      const complete = await compile(
-        "definitions/i.sqlx",
-        'config { type: "incremental", uniqueKey: ["id", "day", "region"], ' +
-          `${SUB_PARTITIONED} }\n${SELECT}`,
-      );
-      if (columnMissing.exitCode === 0) {
-        throw new SymptomSeen("compile with a uniqueKey that lacks the partition column exits 0");
-      }
-      expect(columnMissing.exitCode, `column_missing: ${columnMissing.stderr}`).equals(1);
-      expect(columnMissing.stderr).contains("uniqueKey");
-      expect(columnMissing.stderr).contains("day");
-      expect(subColumnMissing.exitCode, `sub_column_missing: ${subColumnMissing.stderr}`).equals(1);
-      expect(subColumnMissing.stderr).contains("uniqueKey");
-      expect(subColumnMissing.stderr).contains("region");
-      expect(complete.exitCode, `complete: ${complete.stderr}`).equals(0);
-    }),
-  );
+  test("@prd T-123.4 a uniqueKey without a partition column fails compilation", async () => {
+    const columnMissing = await compile(
+      "definitions/i.sqlx",
+      'config { type: "incremental", uniqueKey: ["id"], postgres: { partition: { kind: "range", ' +
+        `columns: ["day"], includeDefault: true } } }\n${SELECT}`,
+    );
+    const subColumnMissing = await compile(
+      "definitions/i.sqlx",
+      `config { type: "incremental", uniqueKey: ["id", "day"], ${SUB_PARTITIONED} }\n${SELECT}`,
+    );
+    const complete = await compile(
+      "definitions/i.sqlx",
+      'config { type: "incremental", uniqueKey: ["id", "day", "region"], ' +
+        `${SUB_PARTITIONED} }\n${SELECT}`,
+    );
+    expect(columnMissing.exitCode, `column_missing: ${columnMissing.stderr}`).equals(1);
+    expect(columnMissing.stderr).contains("uniqueKey");
+    expect(columnMissing.stderr).contains("day");
+    expect(subColumnMissing.exitCode, `sub_column_missing: ${subColumnMissing.stderr}`).equals(1);
+    expect(subColumnMissing.stderr).contains("uniqueKey");
+    expect(subColumnMissing.stderr).contains("region");
+    expect(complete.exitCode, `complete: ${complete.stderr}`).equals(0);
+  });
 });
