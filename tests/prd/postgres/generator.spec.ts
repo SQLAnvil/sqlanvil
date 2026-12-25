@@ -432,55 +432,88 @@ suite("postgres generator", () => {
     );
   });
 
-  test("@prd T-118.5 known-failing E-051 long derived names are shortened and stay different", () =>
-    knownFailing("E-051", () => {
-      const names = finalNames(
-        statements(G, {
-          enumType: TABLE,
-          target: { schema: "public", name: "t".repeat(60) },
-          query: "select 1 as id, 2 as n",
-          postgres: {
-            indexes: [{ columns: ["id"] }, { columns: ["n"] }, { columns: ["n"], unique: true }],
-          },
-        }),
-        "index",
-        INDEX_CREATED,
-      );
-      expect(names.length, "create index statements").equals(3);
-      if (bytes(names[0]) <= 63 && !names[0].endsWith("_idx")) {
-        throw new SymptomSeen(`the shortened index name ${names[0]} does not end in _idx`);
-      }
-      for (const name of names) {
-        expect(bytes(name), name).lte(63);
-        expect(name.startsWith("tttttttttt"), name).equals(true);
-      }
-      expect(names[0].endsWith("_idx"), names[0]).equals(true);
-      expect(names[1].endsWith("_idx"), names[1]).equals(true);
-      expect(names[2].endsWith("_key"), names[2]).equals(true);
-      expect(new Set(names).size, "different names").equals(3);
-    }),
-  );
-
-  test("@prd T-118.6 known-failing E-051 the later of 2 equal derived names gets a number", () =>
-    knownFailing("E-051", () => {
-      const actual = statements(G, {
+  test("@prd T-118.5 long derived names are shortened and stay different", () => {
+    const names = finalNames(
+      statements(G, {
         enumType: TABLE,
-        target: T,
+        target: { schema: "public", name: "t".repeat(60) },
+        query: "select 1 as id, 2 as n",
+        postgres: {
+          indexes: [{ columns: ["id"] }, { columns: ["n"] }, { columns: ["n"], unique: true }],
+        },
+      }),
+      "index",
+      INDEX_CREATED,
+    );
+    expect(names.length, "create index statements").equals(3);
+    for (const name of names) {
+      expect(bytes(name), name).lte(63);
+      expect(name.startsWith("tttttttttt"), name).equals(true);
+    }
+    expect(names[0].endsWith("_idx"), names[0]).equals(true);
+    expect(names[1].endsWith("_idx"), names[1]).equals(true);
+    expect(names[2].endsWith("_key"), names[2]).equals(true);
+    expect(new Set(names).size, "different names").equals(3);
+  });
+
+  test("@prd T-118.6 the later of 2 equal derived names gets a number", () => {
+    const actual = statements(G, {
+      enumType: TABLE,
+      target: T,
+      query: "select 1 as id",
+      postgres: { indexes: [{ columns: ["id"] }, { columns: ["id"], method: HASH }] },
+    });
+    expectInOrder(actual, [
+      'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
+      'create index "t_id_idx1__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")',
+      renameIndex("t_id_idx"),
+      renameIndex("t_id_idx1"),
+    ]);
+  });
+
+  test("@prd T-118.7 a shortened name has a stable hash that differs between tables", () => {
+    /** The final index names of a table, the same in 2 publishes by 2 new generators. */
+    const indexNames = (name: string, indexes: any[]): string[] => {
+      const table = {
+        enumType: TABLE,
+        target: { schema: "public", name },
         query: "select 1 as id",
-        postgres: { indexes: [{ columns: ["id"] }, { columns: ["id"], method: HASH }] },
-      });
-      const names = finalNames(actual, "index", INDEX_CREATED);
-      if (names.length === 2 && names.every((name) => name === "t_id_idx")) {
-        throw new SymptomSeen("both indexes are named t_id_idx");
+        postgres: { indexes },
+      };
+      const [first, second] = [generator(), generator()].map((gen) =>
+        finalNames(statements(gen, table), "index", INDEX_CREATED),
+      );
+      expect(first.length, `indexes of ${name}`).equals(indexes.length);
+      expect(second, `the second publish of ${name}`).deep.equals(first);
+      for (const indexName of first) {
+        expect(bytes(indexName), indexName).lte(63);
       }
-      expectInOrder(actual, [
-        'create index "t_id_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("id")',
-        'create index "t_id_idx1__sa_new" on "my_db"."public"."t__sa_new" using hash ("id")',
-        renameIndex("t_id_idx"),
-        renameIndex("t_id_idx1"),
-      ]);
-    }),
-  );
+      return first;
+    };
+
+    const [ofFirst] = indexNames(`${"u".repeat(60)}x`, [{ columns: ["id"] }]);
+    const [ofSecond] = indexNames(`${"u".repeat(60)}y`, [{ columns: ["id"] }]);
+    for (const name of [ofFirst, ofSecond]) {
+      expect(name.startsWith("uuuuuuuuuu"), name).equals(true);
+      expect(name.endsWith("_idx"), name).equals(true);
+    }
+    expect(ofFirst).not.equals(ofSecond);
+
+    const sameColumn = indexNames("t".repeat(60), [
+      { columns: ["id"] },
+      { columns: ["id"], method: HASH },
+    ]);
+    for (const name of sameColumn) {
+      expect(name.startsWith("tttttttttt"), name).equals(true);
+    }
+    expect(sameColumn[0].endsWith("_idx"), sameColumn[0]).equals(true);
+    expect(sameColumn[1].endsWith("_idx1"), sameColumn[1]).equals(true);
+
+    const [twoByteLetters] = indexNames("\u00e9".repeat(30), [{ columns: ["id"], unique: true }]);
+    expect(twoByteLetters.startsWith("\u00e9".repeat(10)), twoByteLetters).equals(true);
+    expect(twoByteLetters.endsWith("_key"), twoByteLetters).equals(true);
+    expect(twoByteLetters.includes("\ufffd"), twoByteLetters).equals(false);
+  });
 
   test("@prd T-119.1 a partitioned table is built through a staging table", () => {
     expectInOrder(
@@ -894,38 +927,33 @@ suite("postgres generator", () => {
     }),
   );
 
-  test("@prd T-123.5 known-failing E-050 a long unique index name is shortened with a stable hash", () =>
-    knownFailing("E-050", () => {
-      const uniqueIndexName = (name: string): string => {
-        const names = finalNames(
-          statements(G, {
-            enumType: INCREMENTAL,
-            target: { schema: "public", name },
-            query: "select 1 as id",
-            uniqueKey: ["id"],
-          }),
-          "index",
-          UNIQUE_INDEX_CREATED,
-        );
-        expect(names.length, "unique indexes").equals(1);
-        return names[0];
-      };
-      const first = `${"a".repeat(60)}x`;
-      const second = `${"a".repeat(60)}y`;
-      const ofFirst = [uniqueIndexName(first), uniqueIndexName(first)];
-      const ofSecond = [uniqueIndexName(second), uniqueIndexName(second)];
-      if (bytes(ofFirst[0]) > 63) {
-        throw new SymptomSeen(`the unique index name is ${bytes(ofFirst[0])} bytes long`);
-      }
-      for (const name of [...ofFirst, ...ofSecond]) {
-        expect(bytes(name), name).lte(63);
-        expect(name.startsWith("pk_public_aaaaaaaaaa"), name).equals(true);
-      }
-      expect(ofFirst[0]).equals(ofFirst[1]);
-      expect(ofSecond[0]).equals(ofSecond[1]);
-      expect(ofFirst[0]).not.equals(ofSecond[0]);
-    }),
-  );
+  test("@prd T-123.5 a long unique index name is shortened with a stable hash", () => {
+    const uniqueIndexName = (name: string): string => {
+      const names = finalNames(
+        statements(G, {
+          enumType: INCREMENTAL,
+          target: { schema: "public", name },
+          query: "select 1 as id",
+          uniqueKey: ["id"],
+        }),
+        "index",
+        UNIQUE_INDEX_CREATED,
+      );
+      expect(names.length, "unique indexes").equals(1);
+      return names[0];
+    };
+    const first = `${"a".repeat(60)}x`;
+    const second = `${"a".repeat(60)}y`;
+    const ofFirst = [uniqueIndexName(first), uniqueIndexName(first)];
+    const ofSecond = [uniqueIndexName(second), uniqueIndexName(second)];
+    for (const name of [...ofFirst, ...ofSecond]) {
+      expect(bytes(name), name).lte(63);
+      expect(name.startsWith("pk_public_aaaaaaaaaa"), name).equals(true);
+    }
+    expect(ofFirst[0]).equals(ofFirst[1]);
+    expect(ofSecond[0]).equals(ofSecond[1]);
+    expect(ofFirst[0]).not.equals(ofSecond[0]);
+  });
 
   test("@prd T-124.1 an append names the existing columns in metadata order", () => {
     expect(
@@ -1357,43 +1385,55 @@ suite("postgres generator", () => {
     );
   });
 
-  test("@prd T-132.5 known-failing E-051 vector index names are derived as the other index names are", () =>
-    knownFailing("E-051", () => {
-      const sameColumn = statements(GS, {
+  test("@prd T-132.5 vector index names are derived as the other index names are", () => {
+    const sameColumn = statements(GS, {
+      ...withVectors([{ column: "emb", indexType: HNSW }]),
+      postgres: { indexes: [{ columns: ["emb"] }] },
+    });
+    expectInOrder(
+      sameColumn,
+      [
+        'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("emb")',
+        'create index "t_emb_idx1__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
+          '("emb" vector_cosine_ops)',
+        renameIndex("t_emb_idx"),
+        renameIndex("t_emb_idx1"),
+      ],
+      "same_column:",
+    );
+    const names = finalNames(
+      statements(GS, {
         ...withVectors([{ column: "emb", indexType: HNSW }]),
-        postgres: { indexes: [{ columns: ["emb"] }] },
-      });
-      const sameColumnNames = finalNames(sameColumn, "index", INDEX_CREATED);
-      if (
-        sameColumnNames.length === 2 &&
-        sameColumnNames.every((name) => name === "t_emb_idx")
-      ) {
-        throw new SymptomSeen("the vector index is named t_emb_idx, as the first index is");
-      }
-      expectInOrder(
-        sameColumn,
-        [
-          'create index "t_emb_idx__sa_new" on "my_db"."public"."t__sa_new" using btree ("emb")',
-          'create index "t_emb_idx1__sa_new" on "my_db"."public"."t__sa_new" using hnsw ' +
-            '("emb" vector_cosine_ops)',
-          renameIndex("t_emb_idx"),
-          renameIndex("t_emb_idx1"),
-        ],
-        "same_column:",
-      );
+        target: { schema: "public", name: "t".repeat(60) },
+      }),
+      "index",
+      INDEX_CREATED,
+    );
+    expect(names.length, "long_name: indexes").equals(1);
+    expect(bytes(names[0]), names[0]).lte(63);
+    expect(names[0].endsWith("_idx"), names[0]).equals(true);
+  });
+
+  test("@prd T-132.6 shortened vector index names differ between tables", () => {
+    const [ofFirst, ofSecond] = ["x", "y"].map((last) => {
       const names = finalNames(
         statements(GS, {
           ...withVectors([{ column: "emb", indexType: HNSW }]),
-          target: { schema: "public", name: "t".repeat(60) },
+          target: { schema: "public", name: `${"u".repeat(60)}${last}` },
         }),
         "index",
         INDEX_CREATED,
       );
-      expect(names.length, "long_name: indexes").equals(1);
-      expect(bytes(names[0]), names[0]).lte(63);
-      expect(names[0].endsWith("_idx"), names[0]).equals(true);
-    }),
-  );
+      expect(names.length, `indexes of the table that ends in ${last}`).equals(1);
+      return names[0];
+    });
+    for (const name of [ofFirst, ofSecond]) {
+      expect(bytes(name), name).lte(63);
+      expect(name.startsWith("uuuuuuuuuu"), name).equals(true);
+      expect(name.endsWith("_idx"), name).equals(true);
+    }
+    expect(ofFirst).not.equals(ofSecond);
+  });
 
   test("@prd T-133.2 known-failing E-067 the unused functions are gone", () =>
     knownFailing("E-067", () => {
