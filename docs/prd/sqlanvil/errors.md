@@ -616,6 +616,7 @@ Recurrence of: -
 ### E-050 Two long table names can share one pk_ index name
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:159 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-24, "Yes, Code bug is confirmed for both"
 Touches: FR-123, FR-125
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-123.5: the unique index name is 71 bytes long
@@ -627,6 +628,7 @@ Recurrence of: -
 ### E-051 Derived index names lose their suffix and can clash
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:297 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-24, "Yes, Code bug is confirmed for both"
 Touches: FR-118, FR-132
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-118.5: the shortened index name does not end in `_idx`
