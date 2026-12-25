@@ -263,22 +263,22 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-114 | List relations | approved | features/postgres.md |  |
 | FR-115 | Delete a relation by its own kind | approved | features/postgres.md |  |
 | FR-116 | Write descriptions as comments | approved | features/postgres.md |  |
-| FR-117 | Build a table | approved | features/postgres.md |  |
-| FR-118 | Create the configured indexes | approved | features/postgres.md |  |
-| FR-119 | Build a partitioned table | approved | features/postgres.md |  |
+| FR-117 | Build a table | built | features/postgres.md |  |
+| FR-118 | Create the configured indexes | built | features/postgres.md |  |
+| FR-119 | Build a partitioned table | built | features/postgres.md |  |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | approved | features/postgres.md |  |
-| FR-122 | Decide between appending and rebuilding an incremental table | approved | features/postgres.md |  |
-| FR-123 | Build an incremental table in full | approved | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | built | features/postgres.md |  |
+| FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
+| FR-123 | Build an incremental table in full | built | features/postgres.md |  |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |
 | FR-125 | Upsert into an incremental table by its unique key | approved | features/postgres.md |  |
 | FR-126 | Place pre-operations and post-operations | approved | features/postgres.md |  |
 | FR-127 | Run an assertion | live | features/postgres.md | 5.2.0 |
 | FR-128 | Hand exports and imports to the runner | live | features/postgres.md | 5.2.0 |
 | FR-129 | Generate the shadow objects of validate | approved | features/postgres.md |  |
-| FR-130 | Accept Postgres options inside the supabase block | approved | features/postgres.md |  |
-| FR-131 | Apply the supabase block to a created table | approved | features/postgres.md |  |
-| FR-132 | Create the pgvector indexes of a table | approved | features/postgres.md |  |
+| FR-130 | Accept Postgres options inside the supabase block | verified | features/postgres.md |  |
+| FR-131 | Apply the supabase block to a created table | verified | features/postgres.md |  |
+| FR-132 | Create the pgvector indexes of a table | built | features/postgres.md |  |
 | FR-133 | Ship no unused Postgres or Supabase functions | approved | features/postgres.md |  |
 
 ## 12. Assumptions index

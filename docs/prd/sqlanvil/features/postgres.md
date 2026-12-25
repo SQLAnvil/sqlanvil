@@ -235,9 +235,9 @@ Tests: T-116.1 [warehouse], T-116.2 [warehouse], T-116.3 [warehouse], T-116.4 [w
 Traces: -
 
 ### FR-117 Build a table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:217 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:255 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:290 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:335 @3ad95c2f
 Acceptance (EARS):
 - AC-117.1 When a table is published, the generator shall emit `create table <new> as <query>`, then `drop table if exists <target> cascade`, then `alter table <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-117.2 Where the `postgres` block of an unpartitioned table sets `unlogged`, `fillfactor` or `tablespace`, the generator shall emit `create unlogged table`, `with (fillfactor=<n>)` or `tablespace "<name>"` in the create statement.
@@ -253,10 +253,10 @@ Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-11
 Traces: -
 
 ### FR-118 Create the configured indexes
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:267 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:293 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:300 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:364 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:387 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:394 @3ad95c2f
 Acceptance (EARS):
 - AC-118.1 When a table, an incremental table or a materialized view with `postgres.indexes` is created, the generator shall emit one `create index` statement per entry, in order, after the create statement and before the statement that drops the old relation.
 - AC-118.2 The generator shall write the index method as `btree`, `hash`, `gin`, `gist` or `brin`, and as `btree` where the entry sets none.
@@ -270,11 +270,11 @@ Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-11
 Traces: -
 
 ### FR-119 Build a partitioned table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:210 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:320 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:351 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:382 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:414 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:245 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:450 @3ad95c2f
+  cli/api/dbadapters/postgres_execution_sql.ts:487 @3ad95c2f
 Acceptance (EARS):
 - AC-119.1 When a table whose `postgres.partition` names at least 1 column is published, the generator shall drop a staging table `<name>__sa_stage` that an earlier version left, create that staging table empty from the query, create the new table like it with `partition by`, create the child partitions, insert the query's rows, drop the staging table, create the indexes, drop the old table and rename (AC-117.6), in that order.
 - AC-119.2 When a partition bound is configured, the generator shall create a child `<parent>__<bound name>` with `for values <values>`, and create the children of its `subPartition` the same way under it.
@@ -301,9 +301,9 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:180 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:400 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:223 @1c49d7d9
+  cli/api/dbadapters/postgres_execution_sql.ts:505 @3ad95c2f
 Acceptance (EARS):
 - AC-121.1 When a materialized view is published without an in-place refresh, the generator shall emit `create materialized view <new> as <query>`, then its indexes, then `drop materialized view if exists <target> cascade`, then `alter materialized view <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-121.2 Where `postgres.noData` is true, the generator shall end the create statement with `with no data`.
@@ -316,8 +316,8 @@ Tests: T-121.1 [integration], T-121.2 [integration], T-121.3 [integration], T-12
 Traces: -
 
 ### FR-122 Decide between appending and rebuilding an incremental table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:87 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:127 @3ad95c2f
 Acceptance (EARS):
 - AC-122.1 When an incremental table is published, a table exists at its target and the run is no full refresh, the generator shall write into the existing table and emit no drop or create statement.
 - AC-122.2 If no relation, or a relation other than a table, exists at the target, the generator shall emit the full build.
@@ -329,8 +329,8 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:152 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/postgres_execution_sql.ts:194 @1c49d7d9
 Acceptance (EARS):
 - AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
 - AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index` on the key columns, with the final name `pk_<schema>_<table>` (AC-117.6).
@@ -420,7 +420,7 @@ Tests: T-129.1 [integration], T-129.2 [integration], T-129.3 [integration]  (tes
 Traces: FR-084
 
 ### FR-130 Accept Postgres options inside the supabase block
-Status: approved
+Status: verified
 Source: cli/api/dbadapters/supabase_execution_sql.ts:19 @a3f9f10a
 Acceptance (EARS):
 - AC-130.1 Where a table has `supabase.postgres` and no `postgres` block, the Supabase generator shall apply `supabase.postgres` as the table's Postgres options.
@@ -430,10 +430,9 @@ Tests: T-130.1 [integration], T-130.2 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-131 Apply the supabase block to a created table
-Status: approved
+Status: verified
 Source: cli/api/dbadapters/supabase_execution_sql.ts:29 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:168 @a3f9f10a
-  cli/api/dbadapters/postgres_execution_sql.ts:225 @a3f9f10a
+  cli/api/dbadapters/postgres_execution_sql.ts:302 @3ad95c2f
 Acceptance (EARS):
 - AC-131.1 When a table, or an incremental table in a full build, has a `supabase` block, the Supabase generator shall emit, after the renames of AC-117.6 and before the post-operations and in this order: the owner change for `ownerRole`, `enable row level security` for `enableRls`, and for `publishToRealtime` `replica identity full` and `alter publication supabase_realtime add table <target>`.
 - AC-131.2 When an incremental table is appended to, the Supabase generator shall emit none of these statements.
@@ -445,8 +444,8 @@ Tests: T-131.1 [integration], T-131.2 [integration], T-131.3 [integration], T-13
 Traces: -
 
 ### FR-132 Create the pgvector indexes of a table
-Status: approved
-Source: cli/api/dbadapters/supabase_execution_sql.ts:42 @a3f9f10a
+Status: built
+Source: cli/api/dbadapters/supabase_execution_sql.ts:51 @1c49d7d9
 Acceptance (EARS):
 - AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once, after the pre-operations and before the transaction of AC-117.4, and 1 `create index` per entry, after the configured indexes and before the statement that drops the old relation, with the final name `<table>_<column>_idx` (AC-117.6).
 - AC-132.2 Where an entry sets `indexType` `IVFFLAT`, the Supabase generator shall write `using ivfflat`, and `using hnsw` for `HNSW`.
