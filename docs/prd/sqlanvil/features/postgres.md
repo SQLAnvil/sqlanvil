@@ -271,11 +271,11 @@ Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-11
 Traces: -
 
 ### FR-119 Build a partitioned table
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:431 @b57ced35
-  cli/api/dbadapters/postgres_execution_sql.ts:251 @b57ced35
-  cli/api/dbadapters/postgres_execution_sql.ts:467 @b57ced35
-  cli/api/dbadapters/postgres_execution_sql.ts:504 @b57ced35
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:335 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:431 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:474 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:513 @ed8e796f
 Acceptance (EARS):
 - AC-119.1 When a table whose `postgres.partition` names at least 1 column is published, the generator shall drop a staging table `<name>__sa_stage` that an earlier version left, create that staging table empty from the query, create the new table like it with `partition by`, create the child partitions, insert the query's rows, drop the staging table, create the indexes, drop the old table and rename (AC-117.6), in that order.
 - AC-119.2 When a partition bound is configured, the generator shall create a child `<parent>__<bound name>` with `for values <values>`, and create the children of its `subPartition` the same way under it.
@@ -330,8 +330,9 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @f6e8a305
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @ed8e796f
+  core/actions/incremental_table.ts:625 @ed8e796f
 Acceptance (EARS):
 - AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
 - AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index` on the key columns, with the final name `pk_<schema>_<table>` (AC-117.6).
