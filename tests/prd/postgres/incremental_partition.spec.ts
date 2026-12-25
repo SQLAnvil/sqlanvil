@@ -5,6 +5,11 @@ import { ExecutionSql } from "sa/cli/api/dbadapters/execution_sql";
 import { sqlanvil } from "sa/protos/ts";
 import { suite, test } from "sa/testing";
 
+/** The comparison form of a generated statement (the conventions of test-cases/postgres.yaml). */
+function normalise(statement: string): string {
+  return statement.replace(/\s+/g, " ").replace(/\s+\)/g, ")").trim();
+}
+
 /** Checks that each expected statement is emitted, whole, and that they come in the given order. */
 function expectInOrder(statements: string[], expected: string[]) {
   let from = 0;
@@ -71,7 +76,7 @@ suite("postgres incremental tables with a partition", ({ before, after }) => {
         { fullRefresh: false },
       )
       .build()
-      .map((task) => task.statement);
+      .map((task) => normalise(task.statement));
 
     expectInOrder(statements, [
       'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("day")',
