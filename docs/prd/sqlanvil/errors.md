@@ -899,6 +899,7 @@ Recurrence of: -
 ### E-074 An in-place refresh fails when the same run rebuilds a table the materialized view reads
 Detected: 2026-12-25, live check of the E-066 fix on PostgreSQL 15
 Classification: spec gap
+Confirmed: 2026-12-25, "Yes"
 Touches: FR-117, FR-120, FR-121
 Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
     definitions/a.sqlx: config { type: "table" } SELECT 1 AS id
