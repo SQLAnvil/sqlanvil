@@ -615,24 +615,28 @@ Recurrence of: -
 
 ### E-050 Two long table names can share one pk_ index name
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:159 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-24, "Yes, Code bug is confirmed for both"
 Touches: FR-123, FR-125
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-123.5: the unique index name is 71 bytes long
-Diagnosis: read from the code, and shown by the suite: the unique index is named `pk_<schema>_<table>` with no length cap and created with `if not exists`. Postgres cuts names to 63 bytes, so 2 tables of one schema whose names agree in the kept part get the same index name; the second create is skipped with a notice, and that table's next upsert fails because no unique index matches its `on conflict` columns. defaultIndexName (297) and the MySQL sibling (mysql_execution_sql.ts:114) handle the 63-character limit explicitly, though a plain cut would not prevent the clash either.
+Explanation: I ran the current code against a throwaway PostgreSQL 15 with 2 new incremental tables that each have a unique key. Their names are 61 characters long and differ only in the last one. The first table was built. The second failed with `already exists`, because PostgreSQL cuts long names to 63 bytes and both unique indexes ended up with the same cut name, so the second table was never created. The PRD says a name that is too long is shortened and gets a hash of the full name, so that it stays within 63 bytes and "differs between 2 tables". This is a code bug because the PRD already says what should happen, as you decided on 2026-12-24, and the code does not do it. It would be a spec gap only if the PRD were silent about long index names.
+Diagnosis: uniqueKeyIndexes (cli/api/dbadapters/postgres_execution_sql.ts:349 @66598c2e) names the index `pk_<schema>_<table>` with no length limit, so Postgres cuts the final name in the rename that ends the build. Run: `sqlanvil run p050` with the CLI and core packages built from 66598c2e, on PostgreSQL 15, with 2 incremental tables named 60 times `a` then `x` or `y`, each with `uniqueKey: ["id"]`. Expected by AC-123.5: "If `pk_<schema>_<table>` is longer than 63 bytes, the generator shall shorten it and add a hash of the full name, so that the name stays within 63 bytes, is the same in every run, and differs between 2 tables." Printed: `alter index … rename to "pk_p050_aaa…y"` and `relation "pk_p050_aaa…" already exists` (exit 1); the schema then held the first table only. T-123.5 shows the same in the generated SQL. Before PRD 6.0.0 the index was created with `if not exists`, so by the code of @a3f9f10a the second index was skipped and not reported; since then the whole build of the second table fails.
 Resolution: open, intended: `pk_<schema>_<table>` stays when it fits in 63 bytes; otherwise it is shortened and gets a hash of the full name (owner, 2026-12-24)
 Recurrence of: -
 
 ### E-051 Derived index names lose their suffix and can clash
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:297 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-24, "Yes, Code bug is confirmed for both"
 Touches: FR-118, FR-132
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-118.5: the shortened index name does not end in `_idx`
   T-118.6: both indexes are named `t_id_idx`
   T-132.5: the vector index is named `t_emb_idx`, as the first index is
-Diagnosis: read from the code, and shown by the suite: the whole name is cut to 63 characters, so a long table name drops the columns and the `_idx` or `_key` suffix, and 2 unnamed indexes on that table get one name. Two unnamed indexes on the same columns (for example btree and gin), or a vector index and an unnamed index on its column, clash at any length. The second `create index` then fails with "already exists". The comment on lines 289-291 says the name mirrors Postgres's own default, which shortens the parts, keeps the suffix and adds a number on a clash.
-Resolution: open, intended: the table and column parts are shortened, the `_idx` or `_key` suffix is kept, and a clash gets a number (owner, 2026-12-24)
+Explanation: I ran the current code against a throwaway PostgreSQL 15 with indexes that have no name of their own, so that sqlanvil names them. A table with 2 indexes on the same column, one btree and one hash, failed with `already exists`, because both got the name `t_id_idx`; the table was never created. On Supabase settings, a table with a normal index and a vector index on the same column failed in the same way. A table with a 60-character name was built, but its index names were cut off at the end: one ended in `_id` and the other in `_n_`, without `_idx`. The PRD says a long name keeps the `_idx` or `_key` at its end, and that the later of 2 equal names gets a number, as in `t_id_idx1`. This is a code bug because the PRD already says what should happen, as you decided on 2026-12-24, and the code does not do it. It would be a spec gap only if the PRD were silent about these names.
+Diagnosis: defaultIndexName (cli/api/dbadapters/postgres_execution_sql.ts:387 @66598c2e) cuts the whole name to 63 characters, suffix included, and names each index without looking at the others of its table; vectorIndexes (cli/api/dbadapters/supabase_execution_sql.ts:57) uses it too. Runs: `sqlanvil run p051` (warehouse postgres) and `sqlanvil run p051s` (warehouse supabase) with the CLI and core packages built from 66598c2e, on PostgreSQL 15 with pgvector. Expected by AC-118.6: "If 2 indexes of one table would get the same derived name, the generator shall add a number to the end of the later one, as in `t_id_idx1`." Printed: `relation "t_id_idx__sa_new" already exists`, and `relation "t_emb_idx__sa_new" already exists` for the vector index (AC-132.5). Expected by AC-118.5: "If a derived index name is longer than 63 bytes, the generator shall shorten its table and column parts, and keep the `_idx` or `_key` at its end." Printed by pg_indexes for a table named 60 times `t`: 60 times `t` then `_id`, and 60 times `t` then `_n_`. T-118.5, T-118.6 and T-132.5 show the same in the generated SQL. For the fix: cutting the table part to make room for the columns and the suffix would give 2 tables whose long names differ only at the end the same index name, where they differ today (tables of 60 times `u` then `x` or `y` both built in this run), so a shortened name needs a hash of the full name, which AC-118.5 does not state yet.
+Resolution: T-118.6 [integration], PRD 6.1.0, fixed in 02522346
 Recurrence of: -
 
 ### E-052 sslMode allow, prefer and verify-ca do not mean what libpq says
@@ -844,6 +848,20 @@ Evidence: sqlanvil 2.0.0 on PostgreSQL 15. probe.orders is a table that holds 1 
     Deleted existing table probe.orders to create view.
     postgres error: Error executing postgres query: column "no_such_column" does not exist
   Afterwards probe.orders does not exist: the old table and its row are gone.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
+
+### E-072 Unnamed indexes of two tables in one schema can get the same name
+Detected: 2026-12-24, probe for E-051 (sqlanvil run on PostgreSQL 15 @66598c2e)
+Classification: unclassified
+Touches: FR-118, FR-132
+Evidence: probe for E-051, 2026-12-24: `sqlanvil run p051`, CLI and core built from 66598c2e, PostgreSQL 15
+    table a_b with postgres.indexes [{columns: ["c"]}], table a with [{columns: ["b_c"]}], same schema
+    Table created:  p051.a_b [table]
+    Dataset creation failed:  p051.a [table]
+    alter index "p051"."a_b_c_idx__sa_new" rename to "a_b_c_idx"
+    postgres error: Error executing postgres query: relation "a_b_c_idx" already exists
 Diagnosis: -
 Resolution: -
 Recurrence of: -

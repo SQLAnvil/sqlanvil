@@ -11,20 +11,24 @@ import { sqlanvil } from "sa/protos/ts";
 // Postgres cuts a longer identifier to this many bytes, with only a notice.
 const MAX_IDENTIFIER_BYTES = 63;
 
-/** Returns `name`, or a prefix of it and a hash of all of it if Postgres would cut it. */
-function fitIdentifier(name: string): string {
+/**
+ * Returns `stem` and `suffix` joined. If Postgres would cut that name, `stem` is shortened and
+ * followed by a hash of the whole name; `suffix` is always kept.
+ */
+function fitIdentifier(stem: string, suffix: string = ""): string {
+  const name = stem + suffix;
   if (Buffer.byteLength(name) <= MAX_IDENTIFIER_BYTES) {
     return name;
   }
-  const hash = `_${createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
+  const ending = `_${createHash("sha256").update(name).digest("hex").slice(0, 12)}${suffix}`;
   let prefix = "";
-  for (const char of name) {
-    if (Buffer.byteLength(prefix + char + hash) > MAX_IDENTIFIER_BYTES) {
+  for (const char of stem) {
+    if (Buffer.byteLength(prefix + char + ending) > MAX_IDENTIFIER_BYTES) {
       break;
     }
     prefix += char;
   }
-  return prefix + hash;
+  return prefix + ending;
 }
 
 /** The name a relation or an index has until its build is swapped in under `finalName`. */
@@ -33,9 +37,11 @@ function temporaryName(finalName: string): string {
 }
 
 /** An index of a table that is being built. */
-export interface INamedIndex {
-  /** The index's final name. */
-  name: string;
+export interface IIndexBuild {
+  /** The index's final name. Without one, it is derived from the table and `columns`. */
+  name?: string;
+  columns: string[];
+  unique: boolean;
   /** The create statement, for a quoted index name and a resolved table. */
   createSql: (indexName: string, target: string) => string;
 }
@@ -282,7 +288,7 @@ export class PostgresExecutionSql implements IExecutionSql {
   }
 
   // Indexes to create on a new table after the ones of its `postgres.indexes` config.
-  protected vectorIndexes(table: sqlanvil.ITable): INamedIndex[] {
+  protected vectorIndexes(table: sqlanvil.ITable): IIndexBuild[] {
     return [];
   }
 
@@ -290,7 +296,7 @@ export class PostgresExecutionSql implements IExecutionSql {
   private tableBuildTasks(
     table: sqlanvil.ITable,
     relation: IRelationBuild,
-    indexes: INamedIndex[],
+    indexes: IIndexBuild[],
   ): Task[] {
     return [
       ...this.beforeTableBuild(table).map((statement) => Task.statement(statement)),
@@ -310,20 +316,21 @@ export class PostgresExecutionSql implements IExecutionSql {
     target: sqlanvil.ITarget,
     kind: "table" | "materialized view",
     relation: IRelationBuild,
-    indexes: INamedIndex[],
+    indexes: IIndexBuild[],
   ): string[] {
     const temporary = this.resolveTemporary(target, target.name);
+    const indexNames = this.indexNames(target.name, indexes);
     const rename = (renamedKind: string, finalName: string) =>
       `alter ${renamedKind} ${this.resolveTemporary(target, finalName)} rename to ${quotePostgresIdentifier(finalName)}`;
     return [
       ...relation.statements,
-      ...indexes.map((index) =>
-        index.createSql(quotePostgresIdentifier(temporaryName(index.name)), temporary),
+      ...indexes.map((index, i) =>
+        index.createSql(quotePostgresIdentifier(temporaryName(indexNames[i])), temporary),
       ),
       `drop ${kind} if exists ${this.resolveTarget(target)} cascade`,
       rename(kind, target.name),
       ...relation.partitionNames.map((name) => rename("table", name)),
-      ...indexes.map((index) => rename("index", index.name)),
+      ...indexNames.map((name) => rename("index", name)),
     ];
   }
 
@@ -346,14 +353,16 @@ export class PostgresExecutionSql implements IExecutionSql {
   }
 
   // The unique index that an incremental table's `on conflict` appends need.
-  private uniqueKeyIndexes(table: sqlanvil.ITable): INamedIndex[] {
+  private uniqueKeyIndexes(table: sqlanvil.ITable): IIndexBuild[] {
     if (!table.uniqueKey || table.uniqueKey.length === 0) {
       return [];
     }
     const columns = table.uniqueKey.map((k) => `"${k}"`).join(", ");
     return [
       {
-        name: `pk_${table.target.schema}_${table.target.name}`,
+        name: fitIdentifier(`pk_${table.target.schema}_${table.target.name}`),
+        columns: table.uniqueKey,
+        unique: true,
         createSql: (indexName, target) =>
           `create unique index ${indexName} on ${target} (${columns})`,
       },
@@ -361,7 +370,7 @@ export class PostgresExecutionSql implements IExecutionSql {
   }
 
   // The indexes of the table's `postgres.indexes` config.
-  private configuredIndexes(table: sqlanvil.ITable): INamedIndex[] {
+  private configuredIndexes(table: sqlanvil.ITable): IIndexBuild[] {
     return (table.postgres?.indexes || []).map((index) => {
       const unique = index.unique ? "unique " : "";
       const method = this.indexMethodAsSql(index.method);
@@ -373,22 +382,30 @@ export class PostgresExecutionSql implements IExecutionSql {
           : "";
       const where = index.where ? ` where (${index.where})` : "";
       return {
-        name: index.name || this.defaultIndexName(table.target.name, index.columns, !!index.unique),
+        name: index.name,
+        columns: index.columns || [],
+        unique: !!index.unique,
         createSql: (indexName, target) =>
           `create ${unique}index ${indexName} on ${target} using ${method} (${columns})${include}${where}`,
       };
     });
   }
 
-  // When an index config omits `name`, derive one from the table + columns
-  // (mirroring Postgres's own `<table>_<col>_idx` default), truncated to the
-  // 63-char identifier limit. Without this, an unnamed index emits
-  // `create index "" ...` -> "zero-length delimited identifier".
-  protected defaultIndexName(tableName: string, columns: string[], unique: boolean): string {
-    const parts = [tableName, ...(columns || [])].filter(Boolean);
-    const base = parts.join("_");
-    const suffix = unique ? "_key" : "_idx";
-    return `${base}${suffix}`.slice(0, 63);
+  // The final names of a table's indexes. An index without a name gets one from the table and
+  // its columns, as Postgres does (`<table>_<columns>_idx`): `create index ""` is an error.
+  // Equal derived names are numbered, so all of a table's indexes must be named together.
+  private indexNames(tableName: string, indexes: IIndexBuild[]): string[] {
+    const uses = new Map<string, number>();
+    return indexes.map((index) => {
+      if (index.name) {
+        return index.name;
+      }
+      const stem = [tableName, ...index.columns].filter(Boolean).join("_");
+      const suffix = index.unique ? "_key" : "_idx";
+      const earlier = uses.get(stem + suffix) || 0;
+      uses.set(stem + suffix, earlier + 1);
+      return fitIdentifier(stem, earlier > 0 ? `${suffix}${earlier}` : suffix);
+    });
   }
 
   private indexMethodAsSql(method?: sqlanvil.PostgresOptions.Index.Method): string {

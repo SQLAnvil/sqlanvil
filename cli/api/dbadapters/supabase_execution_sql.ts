@@ -1,4 +1,4 @@
-import { INamedIndex, PostgresExecutionSql } from "sa/cli/api/dbadapters/postgres_execution_sql";
+import { IIndexBuild, PostgresExecutionSql } from "sa/cli/api/dbadapters/postgres_execution_sql";
 import { Tasks } from "sa/cli/api/dbadapters/tasks";
 import { sqlanvil } from "sa/protos/ts";
 
@@ -54,7 +54,7 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
       : [];
   }
 
-  protected vectorIndexes(table: sqlanvil.ITable): INamedIndex[] {
+  protected vectorIndexes(table: sqlanvil.ITable): IIndexBuild[] {
     return (table.supabase?.vectors || []).map((vector) => {
       const params = vector.params || {};
       const indexType =
@@ -67,7 +67,8 @@ export class SupabaseExecutionSql extends PostgresExecutionSql {
         .map(([key, value]) => `${key} = ${value}`);
       const withClause = withOptions.length > 0 ? ` with (${withOptions.join(", ")})` : "";
       return {
-        name: this.defaultIndexName(table.target.name, [vector.column], false),
+        columns: [vector.column],
+        unique: false,
         createSql: (indexName, target) =>
           `create index ${indexName} on ${target} using ${indexType} ("${vector.column}" ${opclass})${withClause}`,
       };
