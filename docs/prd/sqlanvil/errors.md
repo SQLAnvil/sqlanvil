@@ -869,3 +869,23 @@ Evidence: probe for E-051, 2026-12-24: `sqlanvil run p051`, CLI and core built f
 Diagnosis: -
 Resolution: -
 Recurrence of: -
+
+### E-073 An incremental table with no `protected` setting is rebuilt by --full-refresh, though a code comment says it is protected
+Detected: 2026-12-25, live check of E-047 on PostgreSQL 15, repeated as a probe on 2026-12-25
+Classification: unclassified
+Touches: FR-122
+Evidence: probe, 2026-12-25: `sqlanvil run . --full-refresh`, CLI and core built from 154296c2, PostgreSQL 15
+  Five incremental tables, SELECT 1 AS id, built once; then a row with id 99 was inserted by hand into each.
+    Table created:  prot.dflt [incremental]      config block without protected
+    Table created:  prot.js [incremental]        publish("js", { type: "incremental" })
+    Table created:  prot.no [incremental]        protected: false
+    Table updated:  prot.jscall [incremental]    publish("jscall", { type: "incremental" }) ... .protected()
+    Table updated:  prot.yes [incremental]       protected: true
+    dflt: row 99 kept = 0
+    js: row 99 kept = 0
+    no: row 99 kept = 0
+    jscall: row 99 kept = 1
+    yes: row 99 kept = 1
+Diagnosis: -
+Resolution: -
+Recurrence of: -
