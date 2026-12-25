@@ -542,6 +542,7 @@ Recurrence of: -
 ### E-043 A double quote in a name breaks out of the quoted identifier
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres.ts:296 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-25, "Yes I confirm"
 Touches: FR-112, FR-115, FR-116, FR-117, FR-118, FR-119, FR-123, FR-124, FR-125, FR-129, FR-131, FR-132
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a and the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-112.4: createSchema is rejected with `syntax error at or near "q"`
@@ -788,6 +789,7 @@ Recurrence of: -
 ### E-066 An unknown refreshPolicy is ignored
 Detected: 2026-12-24, confirmation of FR-121 (open question Q-42)
 Classification: code bug
+Confirmed: 2026-12-25, "Yes I confirm"
 Touches: FR-121
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-121.5: compile with the unknown refreshPolicy exits 0
@@ -875,6 +877,7 @@ Recurrence of: -
 ### E-073 An incremental table with no `protected` setting is rebuilt by --full-refresh, though a code comment says it is protected
 Detected: 2026-12-25, live check of E-047 on PostgreSQL 15, repeated as a probe on 2026-12-25
 Classification: not a defect
+Confirmed: 2026-12-25, "Yes I confirm"
 Touches: FR-122
 Evidence: probe, 2026-12-25: `sqlanvil run . --full-refresh`, CLI and core built from 154296c2, PostgreSQL 15
   Five incremental tables, SELECT 1 AS id, built once; then a row with id 99 was inserted by hand into each.
