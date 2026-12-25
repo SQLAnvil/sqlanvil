@@ -258,16 +258,16 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-109 | Hold one connection, and survive losing one | live | features/postgres.md | 5.2.0 |
 | FR-110 | Return bigint values without losing digits | approved | features/postgres.md |  |
 | FR-111 | Evaluate SQL with EXPLAIN | live | features/postgres.md | 5.2.0 |
-| FR-112 | List and create schemas | approved | features/postgres.md |  |
+| FR-112 | List and create schemas | verified | features/postgres.md |  |
 | FR-113 | Describe one relation | approved | features/postgres.md |  |
 | FR-114 | List relations | approved | features/postgres.md |  |
-| FR-115 | Delete a relation by its own kind | approved | features/postgres.md |  |
-| FR-116 | Write descriptions as comments | approved | features/postgres.md |  |
-| FR-117 | Build a table | approved | features/postgres.md |  |
+| FR-115 | Delete a relation by its own kind | verified | features/postgres.md |  |
+| FR-116 | Write descriptions as comments | verified | features/postgres.md |  |
+| FR-117 | Build a table | verified | features/postgres.md |  |
 | FR-118 | Create the configured indexes | verified | features/postgres.md |  |
 | FR-119 | Build a partitioned table | verified | features/postgres.md |  |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | approved | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | verified | features/postgres.md |  |
 | FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
 | FR-123 | Build an incremental table in full | verified | features/postgres.md |  |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |
