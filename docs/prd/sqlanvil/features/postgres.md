@@ -253,7 +253,7 @@ Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-11
 Traces: -
 
 ### FR-118 Create the configured indexes
-Status: built
+Status: approved
 Source: cli/api/dbadapters/postgres_execution_sql.ts:364 @1c49d7d9
   cli/api/dbadapters/postgres_execution_sql.ts:387 @3ad95c2f
   cli/api/dbadapters/postgres_execution_sql.ts:394 @3ad95c2f
@@ -264,9 +264,10 @@ Acceptance (EARS):
 - AC-118.4 Where an entry has no name, the generator shall name the index `<table>_<columns joined by _>_idx`, or `_key` in place of `_idx` for a unique index.
 - AC-118.5 If a derived index name is longer than 63 bytes, the generator shall shorten its table and column parts, and keep the `_idx` or `_key` at its end.
 - AC-118.6 If 2 indexes of one table would get the same derived name, the generator shall add a number to the end of the later one, as in `t_id_idx1`.
+- AC-118.7 If a derived index name is shortened, the generator shall add a hash of the full name before the `_idx` or `_key`, so that the name, with the number of AC-118.6 where it has one, stays within 63 bytes, is the same in every run, and differs between 2 tables whose full derived names differ.
 Errors: -
-Edge cases: long and equal derived names → AC-118.5, AC-118.6 (E-051); a double quote in a name → AC-117.3 (E-043)
-Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-118.4 [integration], T-118.5 [integration], T-118.6 [integration]  (test-cases/postgres.yaml)
+Edge cases: long and equal derived names → AC-118.5, AC-118.6, AC-118.7 (E-051); 2 tables whose derived names are equal and fit in 63 bytes, as for `a_b` on `c` and `a` on `b_c` → E-072; a double quote in a name → AC-117.3 (E-043)
+Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-118.4 [integration], T-118.5 [integration], T-118.6 [integration], T-118.7 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-119 Build a partitioned table
@@ -329,7 +330,7 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: built
+Status: approved
 Source: cli/api/dbadapters/postgres_execution_sql.ts:194 @1c49d7d9
 Acceptance (EARS):
 - AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
@@ -444,17 +445,17 @@ Tests: T-131.1 [integration], T-131.2 [integration], T-131.3 [integration], T-13
 Traces: -
 
 ### FR-132 Create the pgvector indexes of a table
-Status: built
+Status: approved
 Source: cli/api/dbadapters/supabase_execution_sql.ts:51 @1c49d7d9
 Acceptance (EARS):
 - AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once, after the pre-operations and before the transaction of AC-117.4, and 1 `create index` per entry, after the configured indexes and before the statement that drops the old relation, with the final name `<table>_<column>_idx` (AC-117.6).
 - AC-132.2 Where an entry sets `indexType` `IVFFLAT`, the Supabase generator shall write `using ivfflat`, and `using hnsw` for `HNSW`.
 - AC-132.3 Where `params.opclass` is set, the Supabase generator shall write it as the operator class, and `vector_cosine_ops` where it is not.
 - AC-132.4 Where `params` has other keys, the Supabase generator shall write them as `with (<key> = <value>, …)`.
-- AC-132.5 The Supabase generator shall name a vector index by AC-118.5 and AC-118.6 too, counted together with the table's other derived index names.
+- AC-132.5 The Supabase generator shall name a vector index by AC-118.5, AC-118.6 and AC-118.7 too, counted together with the table's other derived index names.
 Errors: -
 Edge cases: a `create extension` inside a build's transaction would make every other build that needs the extension wait and then fail, so it runs before the transaction; 2 builds that create it at the same moment can still fail each other; long and equal derived names → AC-132.5 (E-051); a double quote in a column name → AC-117.3 (E-043)
-Tests: T-132.1 [integration], T-132.2 [integration], T-132.3 [integration], T-132.4 [integration], T-132.5 [integration]  (test-cases/postgres.yaml)
+Tests: T-132.1 [integration], T-132.2 [integration], T-132.3 [integration], T-132.4 [integration], T-132.5 [integration], T-132.6 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-133 Ship no unused Postgres or Supabase functions

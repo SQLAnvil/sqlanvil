@@ -1704,6 +1704,35 @@ T-118.6:
     effects: []
     errors: []
     leaks: none
+T-118.7:
+  ac: AC-118.7
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    tables_each:
+      first: {target: {schema: public, name: "the letter u 60 times, then x"}, postgres: {indexes: [{columns: [id]}]}}
+      second: {target: {schema: public, name: "the letter u 60 times, then y"}, postgres: {indexes: [{columns: [id]}]}}
+      same_column: {target: {schema: public, name: "the letter t 60 times"}, postgres: {indexes: [{columns: [id]}, {columns: [id], method: HASH}]}}
+      two_byte_letters: {target: {schema: public, name: "the letter é (U+00E9, 2 bytes in UTF-8) 30 times"}, postgres: {indexes: [{columns: [id], unique: true}]}}
+    common: {enumType: TABLE, query: "select 1 as id"}
+    runConfig: {fullRefresh: false}
+    repeat: each table is published twice, each time by a new generator
+  expect:
+    output:
+      index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` of that index gives'
+      each_index_name_bytes_at_most: 63
+      first_and_second_index_names: '2 different names that start with uuuuuuuuuu and end with _idx'
+      same_column_index_names: '2 names that start with tttttttttt; the first ends with _idx, the second with _idx1'
+      two_byte_letters_index_name: starts with éééééééééé, ends with _key and holds no U+FFFD
+      the_2_publishes_of_a_table_give: the same index names
+    effects: []
+    errors: []
+    leaks: none
 T-119.1:
   ac: AC-119.1
   level: integration
@@ -2832,6 +2861,29 @@ T-132.5:
       long_name_index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` gives'
       long_name_index_name_bytes_at_most: 63
       long_name_index_name_ends_with: _idx
+    effects: []
+    errors: []
+    leaks: none
+T-132.6:
+  ac: AC-132.5
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *GS
+    tables_each:
+      first: {target: {schema: public, name: "the letter u 60 times, then x"}}
+      second: {target: {schema: public, name: "the letter u 60 times, then y"}}
+    common: {enumType: TABLE, query: "select 1 as id", supabase: {vectors: [{column: emb, indexType: HNSW}]}}
+    runConfig: {fullRefresh: false}
+  expect:
+    output:
+      index_name_is: 'the final name, which the statement `alter index … rename to "<name>"` of that index gives'
+      each_index_name_bytes_at_most: 63
+      first_and_second_index_names: '2 different names that start with uuuuuuuuuu and end with _idx'
     effects: []
     errors: []
     leaks: none
