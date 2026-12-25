@@ -8,6 +8,7 @@ ts_test_suite(
         "connection.spec.ts",
         "generator.spec.ts",
         "helpers.ts",
+        "incremental_partition.spec.ts",
         "known_failing.ts",
         "stubs.ts",
     ],
