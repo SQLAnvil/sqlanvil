@@ -271,11 +271,11 @@ Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-11
 Traces: -
 
 ### FR-119 Build a partitioned table
-Status: built
-Source: cli/api/dbadapters/postgres_execution_sql.ts:414 @1c49d7d9
-  cli/api/dbadapters/postgres_execution_sql.ts:245 @3ad95c2f
-  cli/api/dbadapters/postgres_execution_sql.ts:450 @3ad95c2f
-  cli/api/dbadapters/postgres_execution_sql.ts:487 @3ad95c2f
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:335 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:431 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:474 @ed8e796f
+  cli/api/dbadapters/postgres_execution_sql.ts:513 @ed8e796f
 Acceptance (EARS):
 - AC-119.1 When a table whose `postgres.partition` names at least 1 column is published, the generator shall drop a staging table `<name>__sa_stage` that an earlier version left, create that staging table empty from the query, create the new table like it with `partition by`, create the child partitions, insert the query's rows, drop the staging table, create the indexes, drop the old table and rename (AC-117.6), in that order.
 - AC-119.2 When a partition bound is configured, the generator shall create a child `<parent>__<bound name>` with `for values <values>`, and create the children of its `subPartition` the same way under it.
@@ -330,8 +330,9 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: built
-Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @f6e8a305
+Status: verified
+Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @ed8e796f
+  core/actions/incremental_table.ts:625 @ed8e796f
 Acceptance (EARS):
 - AC-123.1 When an incremental table is built in full, the generator shall emit the statements of AC-117.1 with the full-build query.
 - AC-123.2 Where `uniqueKey` names at least 1 column, the generator shall emit, after the create statement and before the configured indexes, `create unique index` on the key columns, with the final name `pk_<schema>_<table>` (AC-117.6).
@@ -339,8 +340,8 @@ Acceptance (EARS):
 - AC-123.4 If an incremental table has both `uniqueKey` and `postgres.partition`, and `uniqueKey` lacks a partition or sub-partition column, compilation shall fail with an error that names that column.
 - AC-123.5 If `pk_<schema>_<table>` is longer than 63 bytes, the generator shall shorten it and add a hash of the full name, so that the name stays within 63 bytes, is the same in every run, and differs between 2 tables.
 Errors: COMPILATION_ERRORS (contracts/errors.yaml)
-Edge cases: `postgres.partition` → AC-123.3, AC-123.4 (E-047); a long index name → AC-123.5 (E-050); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
-Tests: T-123.1 [integration], T-123.2 [integration], T-123.3 [integration], T-123.4 [integration], T-123.5 [integration]  (test-cases/postgres.yaml)
+Edge cases: `postgres.partition` → AC-123.3, AC-123.4 (E-047); the options that AC-130.1 takes from `supabase.postgres` count as `postgres` options here; a long index name → AC-123.5 (E-050); a double quote in a name → AC-117.3 (E-043); a rebuild that fails part-way → AC-117.4 (E-057)
+Tests: T-123.1 [integration], T-123.2 [integration], T-123.3 [integration], T-123.4 [integration], T-123.5 [integration], T-123.6 [integration], T-123.7 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-124 Append to an incremental table without a unique key

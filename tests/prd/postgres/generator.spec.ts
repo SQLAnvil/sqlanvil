@@ -632,45 +632,37 @@ suite("postgres generator", () => {
     );
   });
 
-  test("@prd T-119.7 known-failing E-048 unlogged is on the leaf partitions only", () =>
-    knownFailing("E-048", () => {
-      const actual = statements(G, {
-        enumType: TABLE,
-        target: T,
-        query: "select 1 as id, 'us' as region",
-        postgres: {
-          unlogged: true,
-          partition: {
-            kind: Kind.RANGE,
-            columns: ["id"],
-            includeDefault: true,
-            partitions: [
-              { name: "p0", values: "FROM (0) TO (100)", subPartition: usRegion },
-              { name: "p1", values: "FROM (100) TO (200)" },
-            ],
-          },
+  test("@prd T-119.7 unlogged is on the leaf partitions only", () => {
+    const actual = statements(G, {
+      enumType: TABLE,
+      target: T,
+      query: "select 1 as id, 'us' as region",
+      postgres: {
+        unlogged: true,
+        partition: {
+          kind: Kind.RANGE,
+          columns: ["id"],
+          includeDefault: true,
+          partitions: [
+            { name: "p0", values: "FROM (0) TO (100)", subPartition: usRegion },
+            { name: "p1", values: "FROM (100) TO (200)" },
+          ],
         },
-      });
-      const logged = actual.find((statement) =>
-        statement.startsWith('create table "my_db"."public"."t__p0__us__sa_new" '),
-      );
-      if (logged) {
-        throw new SymptomSeen(logged);
-      }
-      expectInOrder(actual, [
-        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
-          'including defaults) partition by range ("id")',
-        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
-          'for values FROM (0) TO (100) partition by list ("region")',
-        'create unlogged table "my_db"."public"."t__p0__us__sa_new" partition of ' +
-          "\"my_db\".\"public\".\"t__p0__sa_new\" for values IN ('us')",
-        'create unlogged table "my_db"."public"."t__p1__sa_new" partition of ' +
-          '"my_db"."public"."t__sa_new" for values FROM (100) TO (200)',
-        'create unlogged table "my_db"."public"."t__default__sa_new" partition of ' +
-          '"my_db"."public"."t__sa_new" default',
-      ]);
-    }),
-  );
+      },
+    });
+    expectInOrder(actual, [
+      'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
+        'including defaults) partition by range ("id")',
+      'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
+        'for values FROM (0) TO (100) partition by list ("region")',
+      'create unlogged table "my_db"."public"."t__p0__us__sa_new" partition of ' +
+        "\"my_db\".\"public\".\"t__p0__sa_new\" for values IN ('us')",
+      'create unlogged table "my_db"."public"."t__p1__sa_new" partition of ' +
+        '"my_db"."public"."t__sa_new" for values FROM (100) TO (200)',
+      'create unlogged table "my_db"."public"."t__default__sa_new" partition of ' +
+        '"my_db"."public"."t__sa_new" default',
+    ]);
+  });
 
   test("@prd T-119.8 long staging and partition names are shortened and stay different", () => {
     /** Publishes a table twice and gives its staging name and the final names of its partitions. */
@@ -889,43 +881,35 @@ suite("postgres generator", () => {
     );
   });
 
-  test("@prd T-123.3 known-failing E-047 a partitioned incremental table is built as a partitioned table", () =>
-    knownFailing("E-047", () => {
-      const actual = statements(G, {
-        ...INC,
-        postgres: {
-          partition: {
-            kind: Kind.RANGE,
-            columns: ["id"],
-            partitions: [{ name: "p0", values: "FROM (0) TO (100)" }],
-          },
+  test("@prd T-123.3 a partitioned incremental table is built as a partitioned table", () => {
+    const actual = statements(G, {
+      ...INC,
+      postgres: {
+        partition: {
+          kind: Kind.RANGE,
+          columns: ["id"],
+          partitions: [{ name: "p0", values: "FROM (0) TO (100)" }],
         },
-      });
-      const plain = actual.find((statement) =>
-        statement.startsWith('create table "my_db"."public"."t__sa_new" as'),
-      );
-      if (plain && !actual.some((statement) => statement.includes("partition"))) {
-        throw new SymptomSeen(`no partition in the full build: ${plain}`);
-      }
-      expectInOrder(actual, [
-        'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data',
-        'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
-          'including defaults) partition by range ("id")',
-        'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
-          "for values FROM (0) TO (100)",
-        'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q',
-        'drop table if exists "my_db"."public"."t__sa_stage" cascade',
-        DROP_OLD,
-        RENAME_NEW,
-        renamePartition("t__p0"),
-      ]);
-      expectNone(actual, [
-        'create table "my_db"."public"."t" as',
-        'create table "my_db"."public"."t__sa_new" as',
-        "select 2 as id",
-      ]);
-    }),
-  );
+      },
+    });
+    expectInOrder(actual, [
+      'create unlogged table "my_db"."public"."t__sa_stage" as select 1 as id with no data',
+      'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" ' +
+        'including defaults) partition by range ("id")',
+      'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" ' +
+        "for values FROM (0) TO (100)",
+      'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id) as q',
+      'drop table if exists "my_db"."public"."t__sa_stage" cascade',
+      DROP_OLD,
+      RENAME_NEW,
+      renamePartition("t__p0"),
+    ]);
+    expectNone(actual, [
+      'create table "my_db"."public"."t" as',
+      'create table "my_db"."public"."t__sa_new" as',
+      "select 2 as id",
+    ]);
+  });
 
   test("@prd T-123.5 a long unique index name is shortened with a stable hash", () => {
     const uniqueIndexName = (name: string): string => {

@@ -1859,8 +1859,6 @@ T-119.7:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-048
-  symptom: 'the leaf partition t__p0__us is made with `create table` and not `create unlogged table`'
   environment: local
   identity: none
   preconditions: []
@@ -2184,8 +2182,6 @@ T-123.3:
   level: integration
   refs: *H
   target: *PUB
-  known-failing: E-047
-  symptom: 'the full build is a plain `create table … as` with no partition'
   environment: local
   identity: none
   preconditions: []
@@ -2214,8 +2210,6 @@ T-123.4:
   level: integration
   refs: *H
   target: code:sa/cli/commands/compile_command.compileCommand
-  known-failing: E-047
-  symptom: 'compile with a uniqueKey that lacks the partition column exits 0'
   environment: local
   identity: none
   preconditions: []
@@ -2262,6 +2256,59 @@ T-123.5:
       the_2_tables_give: different index names
     effects: []
     errors: []
+    leaks: none
+T-123.6:
+  ac: AC-123.3
+  level: integration
+  refs: *H
+  target: *PUB
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    generator: *G
+    table: {enumType: INCREMENTAL, target: {schema: public, name: t}, query: "select 1 as id, 1 as day", incrementalQuery: "select 2 as id, 2 as day", uniqueKey: [id, day], postgres: {partition: {kind: RANGE, columns: [day], partitions: [{name: p0, values: "FROM (0) TO (100)"}]}}}
+    runConfig: {fullRefresh: false}
+    tableMetadata: not passed
+  expect:
+    output:
+      statements_in_order:
+        - 'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("day")'
+        - 'create table "my_db"."public"."t__p0__sa_new" partition of "my_db"."public"."t__sa_new" for values FROM (0) TO (100)'
+        - 'insert into "my_db"."public"."t__sa_new" select * from (select 1 as id, 1 as day) as q'
+        - 'create unique index "pk_public_t__sa_new" on "my_db"."public"."t__sa_new" ("id", "day")'
+        - 'drop table if exists "my_db"."public"."t" cascade'
+        - 'alter table "my_db"."public"."t__sa_new" rename to "t"'
+        - 'alter table "my_db"."public"."t__p0__sa_new" rename to "t__p0"'
+        - 'alter index "my_db"."public"."pk_public_t__sa_new" rename to "pk_public_t"'
+      no_statement_containing: ['create table "my_db"."public"."t__sa_new" as', "select 2 as id"]
+    effects: []
+    errors: []
+    leaks: none
+T-123.7:
+  ac: AC-123.4
+  level: integration
+  refs: *H
+  target: code:sa/cli/commands/compile_command.compileCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: "P, as T-104.8's project, with `warehouse: supabase`, with `analytics` for <S> and no .df-credentials.json"
+    env: {NO_COLOR: "1"}
+    argv: [compile, P]
+    runs_each_in_its_own_P:
+      nested_column_missing: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\"], supabase: { postgres: { partition: { kind: \"range\", columns: [\"day\"], includeDefault: true } } } }\nSELECT 1 AS id, 1 AS day"}}
+      nested_complete: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\", \"day\"], supabase: { postgres: { partition: { kind: \"range\", columns: [\"day\"], includeDefault: true } } } }\nSELECT 1 AS id, 1 AS day"}}
+      nested_block_ignored: {files: {"definitions/i.sqlx": "config { type: \"incremental\", uniqueKey: [\"id\"], postgres: { fillfactor: 80 }, supabase: { postgres: { partition: { kind: \"range\", columns: [\"day\"], includeDefault: true } } } }\nSELECT 1 AS id, 1 AS day"}}
+  expect:
+    output:
+      nested_column_missing_exit_code: 1
+      nested_column_missing_stderr_contains: ["uniqueKey", "day"]
+      nested_complete_exit_code: 0
+      nested_block_ignored_exit_code: 0
+    effects: []
+    errors: [COMPILATION_ERRORS]
     leaks: none
 T-124.1:
   ac: AC-124.1
