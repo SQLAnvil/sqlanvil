@@ -10,6 +10,7 @@ ts_test_suite(
         "helpers.ts",
         "incremental_partition.spec.ts",
         "known_failing.ts",
+        "partition_quotes.spec.ts",
         "stubs.ts",
     ],
     data = [
