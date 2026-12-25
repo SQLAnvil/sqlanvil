@@ -585,6 +585,7 @@ Recurrence of: -
 ### E-047 postgres.partition is ignored on an incremental table
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:157 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-24, "Yes confirmed"
 Touches: FR-123
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-123.3: the full build is a plain `create table "my_db"."public"."t" as` with no partition
@@ -597,6 +598,7 @@ Recurrence of: -
 ### E-048 unlogged is ignored on a partitioned table
 Detected: 2026-12-24, adoption extract of postgres (cli/api/dbadapters/postgres_execution_sql.ts:336 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-24, "Yes confirmed"
 Touches: FR-119
 Evidence: characterization suite of postgres, 2026-12-24, `scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all` @a3f9f10a
   T-119.7: the leaf partition t__p0__us is made with `create table` and not `create unlogged table`
