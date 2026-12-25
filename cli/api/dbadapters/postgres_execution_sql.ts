@@ -110,11 +110,11 @@ export class PostgresExecutionSql implements IExecutionSql {
   }
 
   public createSchemaSql(schema: string): string {
-    return `create schema if not exists "${schema}"`;
+    return `create schema if not exists ${quotePostgresIdentifier(schema)}`;
   }
 
   public dropSchemaCascadeSql(schema: string): string {
-    return `drop schema if exists "${schema}" cascade`;
+    return `drop schema if exists ${quotePostgresIdentifier(schema)} cascade`;
   }
 
   public createExportTasks(exp: sqlanvil.IExport): sqlanvil.IExecutionTask[] {
@@ -345,7 +345,9 @@ export class PostgresExecutionSql implements IExecutionSql {
     const opts = table.postgres;
     const unlogged = opts?.unlogged ? "unlogged " : "";
     const withClause = opts?.fillfactor ? ` with (fillfactor=${opts.fillfactor})` : "";
-    const tablespace = opts?.tablespace ? ` tablespace "${opts.tablespace}"` : "";
+    const tablespace = opts?.tablespace
+      ? ` tablespace ${quotePostgresIdentifier(opts.tablespace)}`
+      : "";
     return {
       statements: [`create ${unlogged}table ${target}${withClause}${tablespace} as ${table.query}`],
       partitionNames: [],
@@ -357,7 +359,7 @@ export class PostgresExecutionSql implements IExecutionSql {
     if (!table.uniqueKey || table.uniqueKey.length === 0) {
       return [];
     }
-    const columns = table.uniqueKey.map((k) => `"${k}"`).join(", ");
+    const columns = table.uniqueKey.map(quotePostgresIdentifier).join(", ");
     return [
       {
         name: fitIdentifier(`pk_${table.target.schema}_${table.target.name}`),
@@ -375,10 +377,12 @@ export class PostgresExecutionSql implements IExecutionSql {
       const unique = index.unique ? "unique " : "";
       const method = this.indexMethodAsSql(index.method);
       const opclass = index.opclass ? ` ${index.opclass}` : "";
-      const columns = (index.columns || []).map((c) => `"${c}"${opclass}`).join(", ");
+      const columns = (index.columns || [])
+        .map((c) => `${quotePostgresIdentifier(c)}${opclass}`)
+        .join(", ");
       const include =
         index.include && index.include.length > 0
-          ? ` include (${index.include.map((c) => `"${c}"`).join(", ")})`
+          ? ` include (${index.include.map(quotePostgresIdentifier).join(", ")})`
           : "";
       const where = index.where ? ` where (${index.where})` : "";
       return {
@@ -438,11 +442,11 @@ export class PostgresExecutionSql implements IExecutionSql {
       name: fitIdentifier(`${table.target.name}__sa_stage`),
     });
     const kind = this.partitionKindAsSql(partition.kind);
-    const columns = (partition.columns || []).map((c) => `"${c}"`).join(", ");
+    const columns = (partition.columns || []).map(quotePostgresIdentifier).join(", ");
     // Tablespace on a partitioned parent sets the default placement inherited by
     // its child partitions (the parent itself stores no rows).
     const tablespace = table.postgres?.tablespace
-      ? ` tablespace "${table.postgres.tablespace}"`
+      ? ` tablespace ${quotePostgresIdentifier(table.postgres.tablespace)}`
       : "";
 
     // The single INSERT into the parent cascades through every level of the
@@ -488,7 +492,7 @@ export class PostgresExecutionSql implements IExecutionSql {
       const sub = bound.subPartition;
       if (sub && (sub.columns || []).length > 0) {
         const subKind = this.partitionKindAsSql(sub.kind);
-        const subColumns = (sub.columns || []).map((c) => `"${c}"`).join(", ");
+        const subColumns = (sub.columns || []).map(quotePostgresIdentifier).join(", ");
         statements.push(
           `create table ${childSql} partition of ${parentSql} for values ${bound.values} partition by ${subKind} (${subColumns})`,
         );
@@ -541,7 +545,7 @@ export class PostgresExecutionSql implements IExecutionSql {
   private insertInto(table: sqlanvil.ITable, tableMetadata?: sqlanvil.ITableMetadata) {
     // Postgres dialect: INSERT INTO target (col1, col2) SELECT col1, col2 FROM (query) AS insertions
     const target = this.resolveTarget(table.target);
-    const columns = tableMetadata?.fields.map((f) => `"${f.name}"`) || [];
+    const columns = tableMetadata?.fields.map((f) => quotePostgresIdentifier(f.name)) || [];
     const query = this.getIncrementalQuery(table);
     if (columns.length === 0) {
       return `insert into ${target} select * from (${query}) as insertions`;
@@ -555,17 +559,17 @@ export class PostgresExecutionSql implements IExecutionSql {
     const target = this.resolveTarget(table.target);
     const columns = tableMetadata?.fields.map((f) => f.name) || [];
     const query = this.getIncrementalQuery(table);
-    const uniqueKeys = table.uniqueKey.map((k) => `"${k}"`).join(", ");
+    const uniqueKeys = table.uniqueKey.map(quotePostgresIdentifier).join(", ");
 
     if (columns.length === 0) {
       // If columns are unknown, we default to standard inserts
       return `insert into ${target} select * from (${query}) as insertions`;
     }
 
-    const doubleQuotedCols = columns.map((c) => `"${c}"`);
+    const doubleQuotedCols = columns.map(quotePostgresIdentifier);
     const updateClauses = columns
       .filter((c) => !table.uniqueKey.includes(c))
-      .map((c) => `"${c}" = EXCLUDED."${c}"`)
+      .map((c) => `${quotePostgresIdentifier(c)} = EXCLUDED.${quotePostgresIdentifier(c)}`)
       .join(", ");
 
     const onConflict =

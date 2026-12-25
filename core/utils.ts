@@ -657,10 +657,28 @@ export function validateUniqueKeyCoversPartition(
   }
 }
 
-// Converts the enum names in a `postgres: {}` block (index method, partition kind).
+const IN_PLACE_REFRESH_POLICY = "on_dependency_change";
+
+// The generator takes any other text as unset, so a misspelled policy would rebuild the
+// materialized view on every run without a word.
+function validateRefreshPolicy(postgres: sqlanvil.IPostgresOptions) {
+  // An unset field of a protobufjs message reads as "" from its prototype.
+  const given = Object.prototype.hasOwnProperty.call(postgres, "refreshPolicy")
+    ? postgres.refreshPolicy
+    : undefined;
+  if (given !== undefined && given !== null && given !== IN_PLACE_REFRESH_POLICY) {
+    throw new Error(
+      `Unknown postgres refreshPolicy "${given}"; use "${IN_PLACE_REFRESH_POLICY}", or leave it out.`,
+    );
+  }
+}
+
+// Validates a `postgres: {}` block's refreshPolicy and converts its enum names (index method,
+// partition kind).
 export function normalizePostgresOptions(
   postgres: sqlanvil.IPostgresOptions,
 ): sqlanvil.PostgresOptions {
+  validateRefreshPolicy(postgres);
   return sqlanvil.PostgresOptions.create({
     ...postgres,
     indexes: (postgres.indexes || []).map((index) => ({
