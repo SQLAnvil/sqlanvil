@@ -966,8 +966,6 @@ T-112.4:
   level: warehouse
   refs: *H
   target: *CS
-  known-failing: E-043
-  symptom: 'createSchema is rejected with `syntax error at or near "q"`'
   environment: local
   identity: none
   preconditions: []
@@ -1198,8 +1196,6 @@ T-115.4:
   level: warehouse
   refs: *H
   target: *DEL
-  known-failing: E-043
-  symptom: 'deleteTable is rejected with `syntax error at or near "b"`'
   environment: local
   identity: none
   preconditions: []
@@ -1321,8 +1317,6 @@ T-116.7:
   level: warehouse
   refs: *H
   target: *META
-  known-failing: E-043
-  symptom: 'setMetadata is rejected with `syntax error at or near "b"`'
   environment: local
   identity: none
   preconditions: []
