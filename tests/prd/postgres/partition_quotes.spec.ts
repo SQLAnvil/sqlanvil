@@ -6,6 +6,11 @@ import { suite, test } from "sa/testing";
 
 const Kind = sqlanvil.PostgresOptions.Partition.Kind;
 
+/** The comparison form of a generated statement (the conventions of test-cases/postgres.yaml). */
+function normalise(statement: string): string {
+  return statement.replace(/\s+/g, " ").replace(/\s+\)/g, ")").trim();
+}
+
 suite("postgres generator: a double quote in the names of a partitioned table", () => {
   test("@prd T-117.9 a double quote in a partitioned table's tablespace and in its partition columns is doubled", () => {
     const generator = new ExecutionSql(
@@ -38,7 +43,7 @@ suite("postgres generator: a double quote in the names of a partitioned table", 
     const statements = generator
       .publishTasks(table, { fullRefresh: false })
       .build()
-      .map((task) => task.statement);
+      .map((task) => normalise(task.statement));
 
     const expected = [
       'create table "my_db"."public"."t__sa_new" (like "my_db"."public"."t__sa_stage" including defaults) partition by range ("c""d") tablespace "d""k"',
