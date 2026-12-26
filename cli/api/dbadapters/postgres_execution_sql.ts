@@ -217,11 +217,7 @@ export class PostgresExecutionSql implements IExecutionSql {
         // refresh_policy (faster, preserves the matview's indexes). Otherwise
         // drop + recreate — the safe default that also picks up definition changes,
         // which REFRESH does not.
-        const refreshInPlace =
-          !runConfig.fullRefresh &&
-          table.postgres?.refreshPolicy === "on_dependency_change" &&
-          tableMetadata?.type === sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW;
-        if (refreshInPlace) {
+        if (this.refreshesInPlace(table, runConfig, tableMetadata)) {
           tasks.add(
             Task.statement(`refresh materialized view ${this.resolveTarget(table.target)}`),
           );
@@ -254,6 +250,18 @@ export class PostgresExecutionSql implements IExecutionSql {
     return tasks;
   }
 
+  // An earlier action of the run may drop a materialized view after its refresh was planned: the
+  // rebuild of a relation that it reads ends in `drop ... cascade`. Then it has to be built.
+  public publishTasksIfMissing(
+    table: sqlanvil.ITable,
+    runConfig: sqlanvil.IRunConfig,
+    tableMetadata?: sqlanvil.ITableMetadata,
+  ): Tasks | undefined {
+    return this.refreshesInPlace(table, runConfig, tableMetadata)
+      ? this.publishTasks(table, runConfig)
+      : undefined;
+  }
+
   public assertTasks(
     assertion: sqlanvil.IAssertion,
     projectConfig: sqlanvil.IProjectConfig,
@@ -283,6 +291,21 @@ export class PostgresExecutionSql implements IExecutionSql {
   // Indexes to create on a new table after the ones of its `postgres.indexes` config.
   protected vectorIndexes(table: sqlanvil.ITable): IIndexBuild[] {
     return [];
+  }
+
+  // Whether the table is a materialized view that is refreshed rather than built again.
+  private refreshesInPlace(
+    table: sqlanvil.ITable,
+    runConfig: sqlanvil.IRunConfig,
+    tableMetadata?: sqlanvil.ITableMetadata,
+  ): boolean {
+    return (
+      table.enumType === sqlanvil.TableType.VIEW &&
+      table.materialized &&
+      !runConfig.fullRefresh &&
+      table.postgres?.refreshPolicy === "on_dependency_change" &&
+      tableMetadata?.type === sqlanvil.TableMetadata.Type.MATERIALIZED_VIEW
+    );
   }
 
   // The full build of a table. A failed statement leaves the old table as it was.

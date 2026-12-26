@@ -2,7 +2,12 @@ import EventEmitter from "events";
 
 import { substituteConnectionCredentials } from "sa/cli/api/commands/connection_credentials";
 import { runScript, ScriptRunArgs } from "sa/cli/api/commands/script_run";
-import { DELETE_TABLE_TASK_TYPE, prepareTarget } from "sa/cli/api/commands/target_type";
+import {
+  DELETE_TABLE_TASK_TYPE,
+  fetchExistingTarget,
+  prepareTarget,
+  targetTypeOf,
+} from "sa/cli/api/commands/target_type";
 import * as dbadapters from "sa/cli/api/dbadapters";
 import { IBigQueryExecutionOptions } from "sa/cli/api/dbadapters/bigquery";
 import { BigQueryExtractArgs, runBigQueryExtract } from "sa/cli/api/dbadapters/bigquery_extract";
@@ -619,17 +624,34 @@ export class Runner {
 
     let ready = true;
     let dryRunTypeConflict = false;
+    // Like the check below, this runs before the action takes its client.
+    let tasks = action.tasks;
+    let existingMetadata: sqlanvil.ITableMetadata | null | undefined;
+    if (action.tasksIfMissing) {
+      const choice = await this.chooseTasks(action, actionResult);
+      if (choice.status === "ok") {
+        tasks = choice.tasks;
+        existingMetadata = choice.existing;
+      } else {
+        actionResult.status =
+          choice.status === "cancelled"
+            ? sqlanvil.ActionResult.ExecutionStatus.CANCELLED
+            : sqlanvil.ActionResult.ExecutionStatus.FAILED;
+        ready = false;
+      }
+    }
     // Check the live object type right before the action runs, and delete a conflicting table,
     // view or materialized view first (upstream #2585). MySQL drops conflicting objects in its
     // own SQL. This runs before the action takes its client: on Postgres every lookup takes a
     // pooled client of its own, so running it under the action's client could exhaust the pool.
-    if (this.reconcilesTargetTypes) {
+    if (ready && this.reconcilesTargetTypes) {
       const prepareResult = await prepareTarget({
         action,
         actionResult,
         dbadapter: this.dbadapter,
         dryRun: this.executionOptions.bigquery?.dryRun,
         plannedType: this.plannedTypeIfSqlDependsOnIt(action),
+        existingMetadata,
         warehouse: this.graph.projectConfig?.warehouse,
         isStopped: () => this.stopped,
         isCancelled: () => this.cancelled,
@@ -649,23 +671,20 @@ export class Runner {
       if (!ready) {
         return;
       }
-      // Results of API steps (e.g. delete_table) have no counterpart in action.tasks.
+      // Results of API steps (e.g. delete_table) have no counterpart in `tasks`.
       let sqlTasksDone = actionResult.tasks.filter(
         (taskResult) => taskResult.type !== DELETE_TABLE_TASK_TYPE,
       ).length;
       // A run that stopped inside a transaction rolled it back, so its first tasks run again.
-      while (
-        action.tasks[sqlTasksDone]?.inTransaction &&
-        action.tasks[sqlTasksDone - 1]?.inTransaction
-      ) {
+      while (tasks[sqlTasksDone]?.inTransaction && tasks[sqlTasksDone - 1]?.inTransaction) {
         sqlTasksDone--;
         actionResult.tasks.pop();
       }
       // Start running tasks from the last executed SQL task (if any), onwards.
       let transactionOpen = false;
       try {
-        for (let index = sqlTasksDone; index < action.tasks.length; index++) {
-          const task = action.tasks[index];
+        for (let index = sqlTasksDone; index < tasks.length; index++) {
+          const task = tasks[index];
           if (
             actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
             !this.stopped &&
@@ -684,7 +703,7 @@ export class Runner {
             actionResult.status === sqlanvil.ActionResult.ExecutionStatus.RUNNING &&
             !this.cancelled
           ) {
-            const transactionStep = transactionStepOf(action.tasks, index);
+            const transactionStep = transactionStepOf(tasks, index);
             transactionOpen = !!transactionStep;
             const taskStatus = await this.executeTaskCreatingMissingSchema(
               client,
@@ -763,6 +782,56 @@ export class Runner {
     actionResult.timing = timer.end();
     this.notifyListeners();
     return actionResult;
+  }
+
+  /**
+   * Picks the tasks of an action that has `tasksIfMissing`: its planned `tasks` refresh the target,
+   * so they run only if an object of the target's type still exists. A resumed action goes on with
+   * the tasks it started with.
+   */
+  private async chooseTasks(
+    action: sqlanvil.IExecutionAction,
+    actionResult: sqlanvil.IActionResult,
+  ): Promise<
+    | {
+        status: "ok";
+        tasks: sqlanvil.IExecutionTask[];
+        /** The object at the target; undefined if it wasn't looked up. */
+        existing?: sqlanvil.ITableMetadata | null;
+      }
+    | { status: "failed" | "cancelled" }
+  > {
+    const tasks = action.tasks;
+    const tasksIfMissing = action.tasksIfMissing.tasks;
+    // Both start with the same pre-operations.
+    const firstDifference = tasks.findIndex(
+      (task, i) => task.statement !== tasksIfMissing[i]?.statement,
+    );
+    const started = actionResult.tasks.filter(
+      (taskResult) => taskResult.type !== DELETE_TABLE_TASK_TYPE,
+    )[firstDifference];
+    if (started) {
+      const builds = started.compiledSql === tasksIfMissing[firstDifference].statement;
+      return { status: "ok", tasks: builds ? tasksIfMissing : tasks };
+    }
+    if (this.stopped || this.cancelled) {
+      return { status: "ok", tasks };
+    }
+    const lookup = await fetchExistingTarget({
+      target: action.target,
+      dbadapter: this.dbadapter,
+      actionResult,
+      isCancelled: () => this.cancelled,
+    });
+    if (lookup.status !== "ok") {
+      return { status: lookup.status };
+    }
+    const { existing } = lookup;
+    return {
+      status: "ok",
+      tasks: existing?.type === targetTypeOf(action) ? tasks : tasksIfMissing,
+      existing,
+    };
   }
 
   /**

@@ -2048,6 +2048,37 @@ T-121.5:
     effects: []
     errors: [COMPILATION_ERRORS]
     leaks: none
+T-121.6:
+  ac: AC-121.6
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    sql: ["create table S.src (id int)", "insert into S.src values (1)", "create table S.log (what text)"]
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+    runs_each_in_its_own_S_and_P:
+      table: {files: {"definitions/a.sqlx": "config { type: \"table\" }\nSELECT id FROM <S>.src"}}
+      view: {files: {"definitions/a.sqlx": "config { type: \"view\" }\nSELECT id FROM <S>.src"}}
+      matview: {files: {"definitions/a.sqlx": "config { type: \"view\", materialized: true }\nSELECT id FROM <S>.src"}}
+      table_behind_a_view: {files: {"definitions/b.sqlx": "config { type: \"table\" }\nSELECT id FROM <S>.src", "definitions/a.sqlx": "config { type: \"view\" }\nSELECT id FROM ${ref(\"b\")}"}}
+      appended: {files: {"definitions/a.sqlx": "config { type: \"incremental\" }\nSELECT id FROM <S>.src ${when(incremental(), \"WHERE id = 2\")}"}}
+    common_file: {"definitions/m.sqlx": "config { type: \"view\", materialized: true, postgres: { refreshPolicy: \"on_dependency_change\", indexes: [{ name: \"ix\", columns: [\"id\"] }] } }\nSELECT id FROM ${ref(\"a\")}\npre_operations { INSERT INTO <S>.log VALUES ('pre') }\npost_operations { INSERT INTO <S>.log VALUES ('post') }"}
+    repeat: 'the CLI runs twice, one run after the other; between the runs the test reads the oid of S.m and runs `insert into S.src values (2)`'
+  expect:
+    output:
+      exit_code_of_each_run: 0
+    effects:
+      - "after the second run of each, S.m is a materialized view that holds exactly the rows id = 1 and id = 2 and has the index ix"
+      - "after the second run of each, S.log holds the row pre twice and the row post twice, and nothing else"
+      - "after the second run of appended, the oid of S.m is the one read between the runs"
+      - "after the second run of each, no relation of S has a name that ends in __sa_new"
+    errors: []
+    leaks: none
 T-122.1:
   ac: AC-122.1
   level: integration

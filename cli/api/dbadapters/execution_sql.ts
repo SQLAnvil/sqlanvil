@@ -20,6 +20,13 @@ export interface IExecutionSql {
     runConfig: sqlanvil.IRunConfig,
     tableMetadata?: sqlanvil.ITableMetadata,
   ): Tasks;
+  // The tasks to run in place of `publishTasks` if the target is gone by the time the action
+  // starts, or undefined if the tasks of `publishTasks` don't need it.
+  publishTasksIfMissing?(
+    table: sqlanvil.ITable,
+    runConfig: sqlanvil.IRunConfig,
+    tableMetadata?: sqlanvil.ITableMetadata,
+  ): Tasks | undefined;
   assertTasks(assertion: sqlanvil.IAssertion, projectConfig: sqlanvil.IProjectConfig): Tasks;
   dropIfExists(target: sqlanvil.ITarget, type: sqlanvil.TableMetadata.Type): string;
   createExportTasks(exp: sqlanvil.IExport): sqlanvil.IExecutionTask[];
@@ -69,6 +76,17 @@ export class ExecutionSql implements IExecutionSql {
     tableMetadata?: sqlanvil.ITableMetadata,
   ): sqlanvil.IExecutionTask[] {
     return table.disabled ? [] : this.publishTasks(table, runConfig, tableMetadata).build();
+  }
+
+  public createTableTasksIfMissing(
+    table: sqlanvil.ITable,
+    runConfig: sqlanvil.IRunConfig,
+    tableMetadata?: sqlanvil.ITableMetadata,
+  ): sqlanvil.IExecutionTask[] {
+    const tasks = table.disabled
+      ? undefined
+      : this.delegate.publishTasksIfMissing?.(table, runConfig, tableMetadata);
+    return tasks ? tasks.build() : [];
   }
 
   public createOperationTasks(operation: sqlanvil.IOperation): sqlanvil.IExecutionTask[] {

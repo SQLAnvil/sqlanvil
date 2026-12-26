@@ -117,13 +117,14 @@ export interface IProjectOptions {
 }
 
 /**
- * Makes a new project P as T-104.8 describes it, runs `sqlanvil run P` in it, scans what came out
- * for the password of the connection (testing.md, Leaks) and removes P.
+ * Makes a new project P as T-104.8 describes it, gives the callback a function that runs
+ * `sqlanvil run P` and scans what came out for the password of the connection (testing.md, Leaks),
+ * and removes P afterwards. The callback may run P as often as it needs.
  */
-export async function runProject(
+export async function withProject<Result>(
   options: IProjectOptions,
-  flags: string[] = [],
-): Promise<ICliResult> {
+  fn: (run: (flags?: string[]) => Promise<ICliResult>) => Promise<Result>,
+): Promise<Result> {
   const projectDir = makeTempDir("sa-prd-postgres-");
   try {
     fs.cpSync(path.join(options.coreDir, "node_modules"), path.join(projectDir, "node_modules"), {
@@ -143,21 +144,31 @@ export async function runProject(
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, files[relativePath]);
     }
-    const done = await getProcessResult(
-      execFile(nodePath, [cliEntryPointPath, "run", projectDir, ...flags], {
-        env: { ...process.env, NO_COLOR: "1" },
-      }),
-    );
-    const result = {
-      exitCode: done.exitCode,
-      stdout: `${done.stdout}`,
-      stderr: `${done.stderr}`,
-    };
-    await checkLeaks(projectDir, options.connection.password, result);
-    return result;
+    return await fn(async (flags: string[] = []) => {
+      const done = await getProcessResult(
+        execFile(nodePath, [cliEntryPointPath, "run", projectDir, ...flags], {
+          env: { ...process.env, NO_COLOR: "1" },
+        }),
+      );
+      const result = {
+        exitCode: done.exitCode,
+        stdout: `${done.stdout}`,
+        stderr: `${done.stderr}`,
+      };
+      await checkLeaks(projectDir, options.connection.password, result);
+      return result;
+    });
   } finally {
     removeDir(projectDir);
   }
+}
+
+/** Makes a new project P, runs `sqlanvil run P` once in it and removes P. */
+export async function runProject(
+  options: IProjectOptions,
+  flags: string[] = [],
+): Promise<ICliResult> {
+  return withProject(options, (run) => run(flags));
 }
 
 async function checkLeaks(projectDir: string, password: string, result: ICliResult) {
