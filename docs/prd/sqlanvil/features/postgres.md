@@ -53,7 +53,7 @@ Tests: T-103.1 [warehouse], T-103.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-104 Run one statement and limit its rows
-Status: approved
+Status: verified
 Source: cli/api/dbadapters/postgres.ts:84 @0ab1ce5a
   cli/api/dbadapters/postgres.ts:112 @0ab1ce5a
   cli/api/utils/postgres.ts:111 @0ab1ce5a
