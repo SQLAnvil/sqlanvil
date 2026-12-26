@@ -9,6 +9,7 @@ import {
   sleep,
   unique,
   waitUntil,
+  withProject,
 } from "./helpers";
 import { knownFailing, SymptomSeen, unlessRejectedWith } from "./known_failing";
 
@@ -1216,6 +1217,102 @@ suite("postgres warehouse", ({ before, after }) => {
       expect(names.filter((name) => name.endsWith("__sa_new"))).deep.equals([]);
     }),
   );
+
+  /** The oid of the materialized view S.m, as a text; a failure when S holds no such view. */
+  const matviewOid = async ({ S, sql }: ICase, what: string): Promise<string> => {
+    const rows = await sql(
+      "select c.oid::text as oid, c.relkind::text as kind from pg_catalog.pg_class c " +
+        "join pg_catalog.pg_namespace n on n.oid = c.relnamespace " +
+        "where n.nspname = $1 and c.relname = 'm'",
+      [S],
+    );
+    expect(
+      rows.map((row) => row.kind),
+      `${what}: the kind of S.m`,
+    ).deep.equals(["m"]);
+    return rows[0].oid;
+  };
+
+  test("@prd T-121.6 a view dropped earlier in the run is built, not refreshed", CASE, async () => {
+    const runs: { [name: string]: (S: string) => { [file: string]: string } } = {
+      table: (S) => ({
+        "definitions/a.sqlx": `config { type: "table" }\nSELECT id FROM ${S}.src`,
+      }),
+      view: (S) => ({
+        "definitions/a.sqlx": `config { type: "view" }\nSELECT id FROM ${S}.src`,
+      }),
+      matview: (S) => ({
+        "definitions/a.sqlx": `config { type: "view", materialized: true }\nSELECT id FROM ${S}.src`,
+      }),
+      table_behind_a_view: (S) => ({
+        "definitions/b.sqlx": `config { type: "table" }\nSELECT id FROM ${S}.src`,
+        "definitions/a.sqlx": `config { type: "view" }\nSELECT id FROM \${ref("b")}`,
+      }),
+      appended: (S) => ({
+        "definitions/a.sqlx":
+          `config { type: "incremental" }\nSELECT id FROM ${S}.src ` +
+          `\${when(incremental(), "WHERE id = 2")}`,
+      }),
+    };
+    for (const name of Object.keys(runs)) {
+      await inCase(async (context) => {
+        const { S, sql } = context;
+        await sql(`create table ${S}.src (id int)`);
+        await sql(`insert into ${S}.src values (1)`);
+        await sql(`create table ${S}.log (what text)`);
+        const files = {
+          ...runs[name](S),
+          "definitions/m.sqlx":
+            'config { type: "view", materialized: true, postgres: { ' +
+            'refreshPolicy: "on_dependency_change", ' +
+            'indexes: [{ name: "ix", columns: ["id"] }] } }\n' +
+            `SELECT id FROM \${ref("a")}\n` +
+            `pre_operations { INSERT INTO ${S}.log VALUES ('pre') }\n` +
+            `post_operations { INSERT INTO ${S}.log VALUES ('post') }`,
+        };
+        const project = {
+          coreDir,
+          warehouse: "postgres",
+          dataset: S,
+          connection: connection(),
+          files,
+        };
+        const oidBetween = await withProject(project, async (run) => {
+          const first = await run();
+          expect(first.exitCode, `${name}, run 1: ${first.stdout}\n${first.stderr}`).equals(0);
+          const oid = await matviewOid(context, `${name}, between the runs`);
+          await sql(`insert into ${S}.src values (2)`);
+          const second = await run();
+          expect(second.exitCode, `${name}, run 2: ${second.stdout}\n${second.stderr}`).equals(0);
+          return oid;
+        });
+
+        const oidAfter = await matviewOid(context, `${name}, after run 2`);
+        if (name === "appended") {
+          expect(oidAfter, `${name}: the oid of S.m`).equals(oidBetween);
+        }
+        expect(
+          await sql(`select id from ${S}.m order by id`),
+          `${name}: the rows of S.m`,
+        ).deep.equals([{ id: 1 }, { id: 2 }]);
+        expect(
+          await sql(
+            "select indexname::text as name from pg_catalog.pg_indexes " +
+              "where schemaname = $1 and tablename = 'm' and indexname = 'ix'",
+            [S],
+          ),
+          `${name}: the index ix of S.m`,
+        ).deep.equals([{ name: "ix" }]);
+        const logged = (await sql(`select what from ${S}.log`)).map((row) => row.what).sort();
+        expect(logged, `${name}: the rows of S.log`).deep.equals(["post", "post", "pre", "pre"]);
+        const names = await relationNames(context);
+        expect(
+          names.filter((other) => other.endsWith("__sa_new")),
+          `${name}: temporary names left in S`,
+        ).deep.equals([]);
+      });
+    }
+  });
 
   test("@prd T-125.4 an upsert keeps 1 row per key with the new values", CASE, () =>
     inCase(async ({ S, a, sql }) => {
