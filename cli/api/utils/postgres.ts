@@ -16,6 +16,12 @@ const maybeInitializePg = (() => {
   };
 })();
 
+/**
+ * How long a cancelled call waits for the server to handle its cancel request. The call has to be
+ * rejected within 5000 ms of the cancel, even if the server never answers the request.
+ */
+const CANCEL_REQUEST_TIMEOUT_MILLIS = 4000;
+
 export class PgPoolExecutor {
   private pool: pg.Pool;
   constructor(clientConfig: pg.ClientConfig, options?: { concurrencyLimit?: number }) {
@@ -193,19 +199,26 @@ export class PgPoolExecutor {
 
 /**
  * Asks the server to cancel the statement that `client` is running. PostgreSQL takes the request on
- * a connection of its own, which it closes once it has handled the request. Resolves then, or when
- * the request could not be delivered; never rejects.
+ * a connection of its own, which it closes once it has handled the request. Resolves then, when the
+ * request could not be delivered, or after CANCEL_REQUEST_TIMEOUT_MILLIS; never rejects.
  */
 function sendCancelRequest(client: pg.PoolClient): Promise<void> {
   // The typings of pg leave out the parts of its protocol API that are used here.
   const { host, port, ssl, processID, secretKey } = client as any;
   const connection = new pg.Connection({ ssl }) as any;
   return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timeout);
+      // A connection left open would keep the process alive.
+      connection.stream.destroy();
+      resolve();
+    };
+    const timeout = setTimeout(finish, CANCEL_REQUEST_TIMEOUT_MILLIS);
     const cancel = () => connection.cancel(processID, secretKey);
     connection.on("connect", () => (ssl ? connection.requestSsl() : cancel()));
     connection.on("sslconnect", cancel);
-    connection.on("error", () => resolve());
-    connection.on("end", () => resolve());
+    connection.on("error", finish);
+    connection.on("end", finish);
     if (host.startsWith("/")) {
       connection.connect(`${host}/.s.PGSQL.${port}`);
     } else {
