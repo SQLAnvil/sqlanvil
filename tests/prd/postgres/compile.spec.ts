@@ -39,16 +39,22 @@ suite("postgres compile checks", ({ before, after }) => {
     }
   };
 
-  const materializedView = (refreshPolicy: string) =>
-    'config { type: "view", materialized: true, postgres: { refreshPolicy: "' +
-    `${refreshPolicy}" } }\nSELECT 1 AS id`;
-
   test("@prd T-121.5 an unknown refreshPolicy fails compilation", async () => {
-    const unknown = await compile("definitions/m.sqlx", materializedView("always"));
-    const known = await compile("definitions/m.sqlx", materializedView("on_dependency_change"));
+    const unknown = await compile(
+      "definitions/m.sqlx",
+      'config { type: "view", materialized: true, postgres: { refreshPolicy: "always" } }\n' +
+        "SELECT 1 AS id",
+    );
     expect(unknown.exitCode, `unknown: ${unknown.stderr}`).equals(1);
-    expect(unknown.stderr).contains("always");
-    expect(unknown.stderr).contains("on_dependency_change");
+    for (const text of ["always", "on_dependency_change"]) {
+      expect(unknown.stderr, "unknown: stderr").contains(text);
+    }
+
+    const known = await compile(
+      "definitions/m.sqlx",
+      'config { type: "view", materialized: true, ' +
+        'postgres: { refreshPolicy: "on_dependency_change" } }\nSELECT 1 AS id',
+    );
     expect(known.exitCode, `known: ${known.stderr}`).equals(0);
   });
 
