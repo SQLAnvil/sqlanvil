@@ -87,12 +87,18 @@ export class Builder {
     tableMetadata: sqlanvil.ITableMetadata,
     runConfig: sqlanvil.IRunConfig,
   ) {
+    const tasksIfMissing = this.executionSql.createTableTasksIfMissing(
+      table,
+      runConfig,
+      tableMetadata,
+    );
     return {
       ...this.toPartialExecutionAction(table),
       type: "table",
       tableType: utils.tableTypeEnumToString(table.enumType),
       ...(table.materialized ? { materialized: true } : {}),
       tasks: this.executionSql.createTableTasks(table, runConfig, tableMetadata),
+      ...(tasksIfMissing.length > 0 ? { tasksIfMissing: { tasks: tasksIfMissing } } : {}),
       hermeticity: table.hermeticity || sqlanvil.ActionHermeticity.HERMETIC,
     };
   }
