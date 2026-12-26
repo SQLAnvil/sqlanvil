@@ -1,6 +1,6 @@
 ---
 prd: sqlanvil
-version: 6.1.2
+version: 6.2.0
 status: Approved
 owner: Ivan Histand
 updated: 2026-12-25
@@ -267,7 +267,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-118 | Create the configured indexes | verified | features/postgres.md |  |
 | FR-119 | Build a partitioned table | verified | features/postgres.md |  |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | verified | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | approved | features/postgres.md |  |
 | FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
 | FR-123 | Build an incremental table in full | verified | features/postgres.md |  |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |
@@ -330,3 +330,4 @@ None.
 | 6.1.0 | 2026-12-24 | postgres: a shortened index name gets a hash of its full name before `_idx` or `_key`, so that 2 long table names do not share one (E-051); regression tests for E-050 and E-051; dry run T-118.7, T-132.6, 0 open questions, 0 dismissed by quote (T-118.7 reworded after 1 question and run again) | FR-118, FR-123, FR-132, AC-118.7, AC-132.5, T-118.7, T-132.6 |
 | 6.1.1 | 2026-12-24 | regression tests for E-047 and E-048: a partitioned incremental table with a uniqueKey (T-123.6), and the same settings inside the supabase block (T-123.7); dry run T-123.6, T-123.7, 0 open questions, 0 dismissed by quote | FR-119, FR-123, T-123.6, T-123.7 |
 | 6.1.2 | 2026-12-25 | regression test for E-043: a double quote in the tablespace of a partitioned table and in a sub-partition column (T-117.9); FR-121 returns to approved for the fix of E-066; dry run T-117.9, 0 open questions, 0 dismissed by quote | FR-117, FR-121, T-117.9 |
+| 6.2.0 | 2026-12-25 | postgres: a materialized view that was to be refreshed in place is built in full when an earlier action of the same run dropped it (E-074); dry run T-121.6, 0 open questions, 0 dismissed by quote | FR-121, AC-121.6, T-121.6 |

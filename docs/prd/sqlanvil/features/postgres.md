@@ -302,7 +302,7 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: verified
+Status: approved
 Source: cli/api/dbadapters/postgres_execution_sql.ts:229 @4c83c3b8
   cli/api/dbadapters/postgres_execution_sql.ts:535 @1b7835fd
 Acceptance (EARS):
@@ -311,9 +311,10 @@ Acceptance (EARS):
 - AC-121.3 Where `postgres.refreshPolicy` is `on_dependency_change`, when a materialized view exists at the target and the run is no full refresh, the generator shall emit only `refresh materialized view <target>` between the pre-operations and the post-operations.
 - AC-121.4 If the run is a full refresh, or no materialized view exists at the target, the generator shall build the view as AC-121.1 says even where `postgres.refreshPolicy` is `on_dependency_change`.
 - AC-121.5 If `postgres.refreshPolicy` is set to any text but `on_dependency_change`, compilation shall fail with an error that names the value and `on_dependency_change`.
+- AC-121.6 When the action of a materialized view that the run plans to refresh in place (AC-121.3) starts, the runner shall run the refresh if a materialized view still exists at the target, and if none does, as after an earlier action of the run dropped it with `cascade`, shall build the view as AC-121.1 and AC-121.2 say in place of the refresh, between the same pre-operations and post-operations.
 Errors: COMPILATION_ERRORS (contracts/errors.yaml)
-Edge cases: an in-place refresh ignores changed `indexes`, which need a full refresh (owner, 2026-12-24); an unknown `refreshPolicy` → AC-121.5 (E-066); a query that ends in a line comment, with `noData` → AC-124.5 (E-049); a rebuild that fails part-way → AC-117.4 (E-057)
-Tests: T-121.1 [integration], T-121.2 [integration], T-121.3 [integration], T-121.4 [integration], T-121.5 [integration]  (test-cases/postgres.yaml)
+Edge cases: an in-place refresh ignores changed `indexes`, which need a full refresh (owner, 2026-12-24); an unknown `refreshPolicy` → AC-121.5 (E-066); a view that an earlier action of the same run dropped → AC-121.6 (E-074); a run that rebuilds a relation the view reads but leaves out the view's own action drops the view (the `cascade` of FR-117), and the next run that includes the view builds it; a query that ends in a line comment, with `noData` → AC-124.5 (E-049); a rebuild that fails part-way → AC-117.4 (E-057)
+Tests: T-121.1 [integration], T-121.2 [integration], T-121.3 [integration], T-121.4 [integration], T-121.5 [integration], T-121.6 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-122 Decide between appending and rebuilding an incremental table
