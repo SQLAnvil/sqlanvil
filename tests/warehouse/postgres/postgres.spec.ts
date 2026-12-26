@@ -373,6 +373,122 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
+  test("@prd T-104.9 pre- and post-operations that return rows run to the end", CASE, async () => {
+    const hook = (S: string, block: string, what: string) =>
+      `${block} { SELECT ${S}.log_it(g, ${what}) AS n FROM generate_series(1, 1000) AS g }`;
+    const model = (S: string, config: string, pre: string, post: string) =>
+      `config { ${config} }\nSELECT 1 AS id\n` +
+      `${hook(S, "pre_operations", pre)}\n${hook(S, "post_operations", post)}`;
+    const kinds: {
+      [name: string]: {
+        config: string;
+        pre: string;
+        post: string;
+        times: number;
+        logged: Array<{ what: string; rows: number }>;
+      };
+    } = {
+      table: {
+        config: 'type: "table"',
+        pre: "'pre'",
+        post: "'post'",
+        times: 1,
+        logged: [
+          { what: "post", rows: 1000 },
+          { what: "pre", rows: 1000 },
+        ],
+      },
+      view: {
+        config: 'type: "view"',
+        pre: "'pre'",
+        post: "'post'",
+        times: 1,
+        logged: [
+          { what: "post", rows: 1000 },
+          { what: "pre", rows: 1000 },
+        ],
+      },
+      matview: {
+        config:
+          'type: "view", materialized: true, postgres: { refreshPolicy: "on_dependency_change" }',
+        pre: "'pre'",
+        post: "'post'",
+        times: 2,
+        logged: [
+          { what: "post", rows: 2000 },
+          { what: "pre", rows: 2000 },
+        ],
+      },
+      incremental: {
+        config: 'type: "incremental"',
+        pre: `\${when(incremental(), "'inc pre'", "'pre'")}`,
+        post: `\${when(incremental(), "'inc post'", "'post'")}`,
+        times: 2,
+        logged: [
+          { what: "inc post", rows: 1000 },
+          { what: "inc pre", rows: 1000 },
+          { what: "post", rows: 1000 },
+          { what: "pre", rows: 1000 },
+        ],
+      },
+    };
+    for (const name of Object.keys(kinds)) {
+      const { config, pre, post, times, logged } = kinds[name];
+      await inCase(async ({ S, sql }) => {
+        await sql(`create table ${S}.log (n int, what text)`);
+        await sql(
+          `create function ${S}.log_it(n int, what text) returns int language sql volatile as ` +
+            `'insert into ${S}.log values (n, what) returning n'`,
+        );
+        const project = {
+          coreDir,
+          warehouse: "postgres",
+          dataset: S,
+          connection: connection(),
+          files: { "definitions/x.sqlx": model(S, config, pre, post) },
+        };
+        await withProject(project, async (run) => {
+          for (let i = 1; i <= times; i++) {
+            const { exitCode, stdout, stderr } = await run();
+            expect(exitCode, `${name}, run ${i}: ${stdout}\n${stderr}`).equals(0);
+          }
+        });
+        expect(
+          await sql(
+            `select what, count(*)::int as rows from ${S}.log group by what ` +
+              `order by what collate "C"`,
+          ),
+          `${name}: the rows of S.log`,
+        ).deep.equals(logged);
+      });
+    }
+  });
+
+  test("@prd T-104.10 an error in a late row of a hook fails the run", CASE, async () => {
+    for (const block of ["pre_operations", "post_operations"]) {
+      await inCase(async ({ S, sql }) => {
+        await sql(
+          `create function ${S}.check_it(n int) returns int language plpgsql as ` +
+            `'begin if n = 500 then raise exception ''number 500 is bad''; end if; return n; end'`,
+        );
+        const result = await runProject({
+          coreDir,
+          warehouse: "postgres",
+          dataset: S,
+          connection: connection(),
+          files: {
+            "definitions/x.sqlx":
+              'config { type: "table" }\nSELECT 1 AS id\n' +
+              `${block} { SELECT ${S}.check_it(g) AS n FROM generate_series(1, 1000) AS g }`,
+          },
+        });
+        expect(result.exitCode, `${block}: ${result.stdout}\n${result.stderr}`).equals(1);
+        expect(result.stderr, block).contains("Dataset creation failed:");
+        expect(result.stderr, block).contains("number 500 is bad");
+      });
+    }
+  });
+
   test("@prd T-105.1 a rejected statement gives the database's message", CASE, () =>
     inCase(async ({ a }) => {
       const error = await rejection(a.execute("selct 1"), "selct 1");
