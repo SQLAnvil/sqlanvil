@@ -1164,6 +1164,8 @@ export class Runner {
               client.execute(statement, {
                 onCancel: (handleCancel) => this.eEmitter.on(CANCEL_EVENT, handleCancel),
                 rowLimit: 1,
+                // An operation's statement may write as it returns its rows.
+                runToEnd: action?.type === "operation",
                 bigquery: options.bigquery,
               }),
             // A statement can't run again alone after its transaction was rolled back.

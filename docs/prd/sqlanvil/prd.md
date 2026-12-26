@@ -250,10 +250,10 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-101 | Fail on the first bad Postgres connection | approved | features/postgres.md |  |
 | FR-102 | Choose TLS from sslMode | approved | features/postgres.md |  |
 | FR-103 | Cap the connections of one adapter | live | features/postgres.md | 5.2.0 |
-| FR-104 | Run one statement and limit its rows | approved | features/postgres.md |  |
+| FR-104 | Run one statement and limit its rows | verified | features/postgres.md |  |
 | FR-105 | Report a failing statement | live | features/postgres.md | 5.2.0 |
 | FR-106 | Reject a result with two columns of one name | live | features/postgres.md | 5.2.0 |
-| FR-107 | Reject a cancelled statement | approved | features/postgres.md |  |
+| FR-107 | Reject a cancelled statement | verified | features/postgres.md |  |
 | FR-108 | Run a raw statement | approved | features/postgres.md |  |
 | FR-109 | Hold one connection, and survive losing one | live | features/postgres.md | 5.2.0 |
 | FR-110 | Return bigint values without losing digits | approved | features/postgres.md |  |

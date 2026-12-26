@@ -677,12 +677,14 @@ Recurrence of: -
 
 ### E-055 Cancelling a statement does not stop it on the server
 Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:116 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-25, "Yes"
 Touches: FR-107
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-107.2: the call was rejected 19518 ms after the cancel
   probe on PostgreSQL 15, 2026-12-24, with the same driver calls as cli/api/utils/postgres.ts: `create table … as select 1 as id from pg_sleep(4)`, cancelled after 500 ms, was rejected after 4011 ms, and the table existed after 8 s (T-107.3)
-Diagnosis: read from the code, and shown by the suite: the cancel handler destroys the query stream. The stream closes its cursor, which queues a close and a sync message and waits for the server to be ready again (pg-query-stream `_destroy`, pg-cursor `close`; read at pg-cursor 2.22.1 in another checkout). No cancel request is sent and the connection is not closed first. So the call rejects only after the running statement has finished, and a `create table as` or an insert still commits, though the error says "Query cancelled.". The BigQuery sibling rejects at once when cancelled (bigquery.ts:569-572).
+Explanation: What was run: two statements on a live PostgreSQL 15, each cancelled half a second after it started. One only sleeps for 20 seconds; the other creates a table after 4 seconds. What it printed: the first call came back 19.5 seconds after the cancel, so SQLAnvil waited for the statement to finish by itself. The second was reported as cancelled, but its table was there afterwards. What the PRD says: on a cancel, SQLAnvil asks the server to stop the statement and returns without waiting for its end, and a write that the server cancelled leaves nothing behind. Why this class: the PRD states exactly the behaviour you asked for on 2026-12-24, and the code does something else, so the PRD is right and the code is wrong. It is not a spec gap, because the PRD does cover this case.
+Diagnosis: AC-107.2: "When a statement is cancelled, the adapter shall ask the server to cancel it and reject the call without waiting for the statement to end by itself." AC-107.3: "When the server has cancelled a statement that writes, the database shall hold none of its changes." Root cause: the cancel handler (cli/api/utils/postgres.ts:123) only destroys the query stream. The stream closes its cursor (pg-query-stream 4.17.1 `_destroy`), which queues a close and a sync message and calls back at the next `readyForQuery` (pg-cursor 2.22.1 `close`), and the server sends that only when the running statement has ended. No cancel request is sent, so the statement runs on and commits. Run: `scripts/bazel-ci test //tests/warehouse/postgres:postgres.spec --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH --test_output=all --nocache_test_results` @cce12a4e, PostgreSQL 15. T-107.2 expected a rejection within `5000` ms of the cancel; printed `the call was rejected 19516 ms after the cancel`. T-107.3 expected that `the table S.t does not exist`; printed `the table S.t exists 8 s after the statement started`.
 Resolution: open, intended: a cancel request goes to the server and the call rejects promptly; the statement does not commit after a successful cancel (owner, 2026-12-24)
 Recurrence of: -
 
@@ -768,11 +770,13 @@ Recurrence of: -
 
 ### E-064 A row limit stops an operation part-way
 Detected: 2026-12-24, confirmation of FR-104 (open question Q-37)
-Classification: unclassified
+Classification: code bug
+Confirmed: 2026-12-25, "Yes"
 Touches: FR-104
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-104.8: S.log holds 100 rows
-Diagnosis: read from the code, and shown by the suite: the runner passes `rowLimit: 1` for every task (cli/api/commands/run.ts:1041), and the executor closes the cursor once the limit is reached (cli/api/utils/postgres.ts:125-129), so `select my_function(id) from t` handles only the first batch of rows it fetched, and the run reports success.
+Explanation: What was run: a project with one operation that calls a function for each of 1,000 numbers; the function writes one row to a log table each time. It ran once on a live PostgreSQL 15. What it printed: the log table held 100 rows, not 1,000. The recorded diagnosis adds that the run reports success. What the PRD says: the database runs an operation to its end, however few of its rows SQLAnvil reads. Why this class: the PRD states exactly the behaviour you asked for on 2026-12-24, and the code stops the statement early, so the PRD is right and the code is wrong. It is not a spec gap, because the PRD does cover this case.
+Diagnosis: AC-104.8: "When a run executes an operation whose statement returns rows, the database shall run that statement to its end, however few of its rows the runner reads." Root cause: the runner passes `rowLimit: 1` for every task (cli/api/commands/run.ts:1166 and :1183), and the executor closes the cursor as soon as a row does not fit the limit (cli/api/utils/postgres.ts:132-135). The stream fetches 100 rows at a time (pg-query-stream 4.17.1, `highWaterMark = 100`), and PostgreSQL works out the rows of a cursor only as they are fetched, so the statement ends after the first 100. Run: `scripts/bazel-ci test //tests/warehouse/postgres:postgres.spec --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH --test_output=all --nocache_test_results` @cce12a4e, PostgreSQL 15. T-104.8 expected `S.log holds 1000 rows`; printed `S.log holds 100 rows`.
 Resolution: open, intended: an operation's statement runs to completion; only the rows returned are limited (owner, 2026-12-24)
 Recurrence of: -
 
@@ -915,5 +919,20 @@ Evidence: PostgreSQL 15 (pgvector/pgvector:0.8.7-pg15), project with two files:
   The build of e68f7ee7 gives the same three results.
 Explanation: What was run: six small projects on PostgreSQL 15, each with a materialized view set to refresh in place, three runs in a row. What it printed: when the view reads a table, a plain view or another materialized view that the project rebuilds, directly or one step further away, the first run works, the second fails with `relation "m" does not exist` and leaves no view behind, and the third builds it again. When the view reads an incremental table that only gets new rows, every run works. What the PRD says: an existing materialized view is refreshed, and a missing one is built. SQLAnvil chooses between the two before the run starts, while the view still exists; then rebuilding the table drops the view, and the planned refresh has nothing to refresh. Why this class: the PRD does not say what should happen when an earlier step of the same run removes the view, so this is a spec gap. It is not a code bug, because the generator does what the line on refreshing says for a view that exists when the run is planned; and it is not an invalid requirement, because both lines stay right as they are.
 Diagnosis: AC-121.3: "Where `postgres.refreshPolicy` is `on_dependency_change`, when a materialized view exists at the target and the run is no full refresh, the generator shall emit only `refresh materialized view <target>` between the pre-operations and the post-operations." AC-121.4 builds the view when none exists. No AC, edge case or test case of FR-117, FR-120 or FR-121 says what happens when the view is dropped between the plan and its turn. Root cause: `Builder.build` (cli/api/commands/build.ts:62) creates the statements of every action before the run, from the warehouse state read at the start; `createTableTasks` (cli/api/dbadapters/postgres_execution_sql.ts:229) picks the refresh from that state. The rebuild of an upstream relation ends in `drop ... cascade` (AC-117.1, AC-120.1, AC-121.1), which removes the view; `prepareTarget` (cli/api/commands/target_type.ts) looks up the live object just before the action but goes on when nothing exists, so the planned refresh runs. Run: `sqlanvil run . --no-artifacts`, 3 times per project, build of e68f7ee7, PostgreSQL 15; expected on run 2 `exit=0` and the view present; printed `relation "rtable.m" does not exist`, `exit=1`, view absent, for an upstream table, view and materialized view and for a table behind a view; `exit=0` on all 3 runs for an upstream incremental table.
+Resolution: -
+Recurrence of: -
+
+### E-075 A row limit stops a pre-operation or post-operation part-way
+Detected: 2026-12-25, end-to-end check of the E-064 fix on PostgreSQL 15
+Classification: unclassified
+Touches: FR-104, FR-126
+Evidence: PostgreSQL 15, the CLI built from 0ab1ce5a, `sqlanvil run . --no-artifacts`, one file definitions/x.sqlx:
+    config { type: "table" }
+    pre_operations { select pre_rows.log_it(g) as n from generate_series(1, 1000) as g }
+    select 1 as id
+  where pre_rows.log_it(n) inserts n into pre_rows.log and returns it.
+  printed: Table created: pre_rows.x [table], exit 0; afterwards pre_rows.log holds 100 rows, not 1000
+  The same statement in a file of type "operations" leaves 1000 rows since the fix of E-064.
+Diagnosis: -
 Resolution: -
 Recurrence of: -

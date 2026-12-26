@@ -516,8 +516,6 @@ T-104.8:
   level: warehouse
   refs: *H
   target: code:sa/cli/commands/run_command.runCommand
-  known-failing: E-064
-  symptom: 'S.log holds 100 rows'
   environment: local
   identity: none
   preconditions: []
@@ -631,8 +629,6 @@ T-107.2:
   level: warehouse
   refs: *H
   target: *EXEC
-  known-failing: E-055
-  symptom: 'the call is rejected only when the statement has run to its end, more than 5000 ms after the cancel'
   environment: local
   identity: none
   preconditions: []
@@ -654,8 +650,6 @@ T-107.3:
   level: warehouse
   refs: *H
   target: *EXEC
-  known-failing: E-055
-  symptom: 'the table S.t exists 8 s after the statement started'
   environment: local
   identity: none
   preconditions: []
