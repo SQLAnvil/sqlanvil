@@ -349,33 +349,28 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
-  test("@prd T-104.8 known-failing E-064 an operation that returns rows runs to its end", CASE, () =>
-    knownFailing("E-064", () =>
-      inCase(async ({ S, sql }) => {
-        await sql(`create table ${S}.log (n int)`);
-        await sql(
-          `create function ${S}.log_it(n int) returns int language sql volatile as ` +
-            `'insert into ${S}.log values (n) returning n'`,
-        );
-        const result = await runProject({
-          coreDir,
-          warehouse: "postgres",
-          dataset: S,
-          connection: connection(),
-          files: {
-            "definitions/op.sqlx":
-              'config { type: "operations" }\n' +
-              `SELECT ${S}.log_it(g) AS n FROM generate_series(1, 1000) AS g`,
-          },
-        });
-        const [{ rows }] = await sql(`select count(*)::int as rows from ${S}.log`);
-        if (rows === 100) {
-          throw new SymptomSeen("S.log holds 100 rows");
-        }
-        expect(result.exitCode, result.stderr).equals(0);
-        expect(rows, "rows of S.log").equals(1000);
-      }),
-    ),
+  test("@prd T-104.8 an operation that returns rows runs to its end", CASE, () =>
+    inCase(async ({ S, sql }) => {
+      await sql(`create table ${S}.log (n int)`);
+      await sql(
+        `create function ${S}.log_it(n int) returns int language sql volatile as ` +
+          `'insert into ${S}.log values (n) returning n'`,
+      );
+      const result = await runProject({
+        coreDir,
+        warehouse: "postgres",
+        dataset: S,
+        connection: connection(),
+        files: {
+          "definitions/op.sqlx":
+            'config { type: "operations" }\n' +
+            `SELECT ${S}.log_it(g) AS n FROM generate_series(1, 1000) AS g`,
+        },
+      });
+      const [{ rows }] = await sql(`select count(*)::int as rows from ${S}.log`);
+      expect(result.exitCode, result.stderr).equals(0);
+      expect(rows, "rows of S.log").equals(1000);
+    }),
   );
 
   test("@prd T-105.1 a rejected statement gives the database's message", CASE, () =>
@@ -460,40 +455,30 @@ suite("postgres warehouse", ({ before, after }) => {
     }),
   );
 
-  test("@prd T-107.2 known-failing E-055 a cancel stops the statement on the server", CASE, () =>
-    knownFailing("E-055", () =>
-      inCase(async ({ a, adapter }) => {
-        const statement = "select pg_sleep(20) as s107";
-        const { error, millisAfterStart, millisAfterCancel } = await cancelled(a, statement, 500);
-        // The statement sleeps for 20 s, so a rejection that late waited for its end.
-        if (millisAfterCancel > 5000 && millisAfterStart >= 20000) {
-          throw new SymptomSeen(`the call was rejected ${millisAfterCancel} ms after the cancel`);
-        }
-        expect(error.message).equals("Error executing postgres query: Query cancelled.");
-        expect(millisAfterCancel).lte(5000);
-        await sleep(2000);
-        const second = await adapter();
-        const { rows } = await second.execute(
-          "select count(*)::int as n from pg_stat_activity where state = 'active' and query = $1",
-          { params: [statement] },
-        );
-        expect(rows).deep.equals([{ n: 0 }]);
-      }),
-    ),
+  test("@prd T-107.2 a cancel stops the statement on the server", CASE, () =>
+    inCase(async ({ a, adapter }) => {
+      const statement = "select pg_sleep(20) as s107";
+      const { error, millisAfterCancel } = await cancelled(a, statement, 500);
+      expect(error.message).equals("Error executing postgres query: Query cancelled.");
+      expect(millisAfterCancel).lte(5000);
+      await sleep(2000);
+      const second = await adapter();
+      const { rows } = await second.execute(
+        "select count(*)::int as n from pg_stat_activity where state = 'active' and query = $1",
+        { params: [statement] },
+      );
+      expect(rows).deep.equals([{ n: 0 }]);
+    }),
   );
 
-  test("@prd T-107.3 known-failing E-055 a cancelled write leaves nothing behind", CASE, () =>
-    knownFailing("E-055", () =>
-      inCase(async (context) => {
-        const { S, a } = context;
-        const started = Date.now();
-        await cancelled(a, `create table ${S}.t as select 1 as id from pg_sleep(4)`, 500);
-        await sleep(Math.max(0, started + 8000 - Date.now()));
-        if (await relationExists(context, "t")) {
-          throw new SymptomSeen("the table S.t exists 8 s after the statement started");
-        }
-      }),
-    ),
+  test("@prd T-107.3 a cancelled write leaves nothing behind", CASE, () =>
+    inCase(async (context) => {
+      const { S, a } = context;
+      const started = Date.now();
+      await cancelled(a, `create table ${S}.t as select 1 as id from pg_sleep(4)`, 500);
+      await sleep(Math.max(0, started + 8000 - Date.now()));
+      expect(await relationExists(context, "t"), "the table S.t exists").equals(false);
+    }),
   );
 
   test("@prd T-108.1 executeRaw gives rows, an empty schema and empty metadata", CASE, () =>
