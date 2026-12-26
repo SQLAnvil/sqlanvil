@@ -32,7 +32,7 @@ below before authoring a `warehouse: mysql` project.
 warehouse: postgres            # flat string ("postgres" or "supabase") — NOT nested
 defaultDataset: public         # the Postgres SCHEMA
 defaultAssertionDataset: sqlanvil_assertions
-sqlanvilCoreVersion: 2.0.0     # sqlanvil's OWN SemVer line (NOT dataformCoreVersion); pin the current release
+sqlanvilCoreVersion: 2.1.0     # sqlanvil's OWN SemVer line (NOT dataformCoreVersion); pin the current release
 vars:
   someVar: value
 ```
@@ -85,6 +85,12 @@ Index fields: `name`, `columns[]`(array), `method`, `where`(partial predicate),
 `unique`(bool), `include[]`(array, covering), `opclass`(**single string** applied to every indexed
 column — `opclass: "gin_trgm_ops"`, **not** an array).
 
+**Rebuilds (>=2.1):** a table, a matview and the full build of an incremental are built beside the old
+one as `<name>__sa_new` and swapped in within one transaction, so a failed query keeps the old rows
+(older CLIs dropped the old table first). It needs disk space for both copies, and
+`--action-retry-limit` does not retry those statements. A model that changes type (table -> view)
+still loses the old object before the new one is built.
+
 ### 4. Native partitioning via `postgres.partition` (not `partitionBy`/`clusterBy`)
 ```sqlx
 postgres: {
@@ -100,6 +106,9 @@ postgres: {
 ```
 `values` is the raw `FOR VALUES` body matching `kind`. No `clusterBy` — use `indexes`.
 Below 1.33 a `kind` name silently became RANGE; on an older pin use the number.
+On an **incremental** the block works from 2.1 (ignored before): its `uniqueKey` must hold every
+partition and sub-partition column, or compilation fails. An existing incremental stays unpartitioned
+until `--full-refresh`. `unlogged: true` reaches the partitions from 2.1 (ignored before).
 
 ### 5. Materialized views: `type: "view", materialized: true`
 Emits `CREATE MATERIALIZED VIEW`. Default = **drop + recreate every run** (also picks up
@@ -117,6 +126,9 @@ config {
 ```
 `refreshPolicy: "on_dependency_change"` runs `REFRESH MATERIALIZED VIEW` in place — but in-place
 refresh does **not** pick up definition (SQL) changes; omit it for the safe drop+recreate default.
+Any other `refreshPolicy` value is a compile error (>=2.1; silently ignored before). If the same run
+rebuilds a table the view reads, the view is built in full instead of refreshed (>=2.1; that run
+failed before).
 
 ### 6. Statement separator is `---`, never `;`
 Three dashes on their own line separate statements in `operations`/`pre_operations`/
@@ -135,6 +147,8 @@ $$
 ---
 CALL marts.recalc()
 ```
+A statement that returns rows (`SELECT marts.recalc(id) FROM ...`), here or in a pre-/post-operation,
+runs to its end from 2.1; older CLIs stopped it after about 100 rows and reported success.
 
 ### 8. Two different `uniqueKey`s — do not confuse them
 - Top-level `uniqueKey: ["id"]` on an **incremental** = upsert/merge key (`INSERT ... ON
