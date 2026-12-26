@@ -53,7 +53,7 @@ Tests: T-103.1 [warehouse], T-103.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-104 Run one statement and limit its rows
-Status: verified
+Status: approved
 Source: cli/api/dbadapters/postgres.ts:84 @0ab1ce5a
   cli/api/dbadapters/postgres.ts:112 @0ab1ce5a
   cli/api/utils/postgres.ts:111 @0ab1ce5a
@@ -66,9 +66,10 @@ Acceptance (EARS):
 - AC-104.6 Where `params` is an array, the adapter shall bind its values to `$1`, `$2` and so on, in order.
 - AC-104.7 While a statement runs, the adapter shall set no time limit on it.
 - AC-104.8 When a run executes an operation whose statement returns rows, the database shall run that statement to its end, however few of its rows the runner reads.
+- AC-104.9 When a run executes a pre-operation or a post-operation whose statement returns rows, the database shall run that statement to its end, however few of its rows the runner reads.
 Errors: -
-Edge cases: a row limit that stops an operation part-way → AC-104.8 (E-064)
-Tests: T-104.1 [warehouse], T-104.2 [warehouse], T-104.3 [warehouse], T-104.4 [warehouse], T-104.5 [warehouse], T-104.6 [warehouse], T-104.7 [warehouse], T-104.8 [warehouse]  (test-cases/postgres.yaml)
+Edge cases: a row limit that stops an operation part-way → AC-104.8 (E-064); a row limit that stops a pre-operation or a post-operation part-way, and hides an error of its later rows → AC-104.9 (E-075); a pre-operation or a post-operation that selects many rows takes as long as reading them all
+Tests: T-104.1 [warehouse], T-104.2 [warehouse], T-104.3 [warehouse], T-104.4 [warehouse], T-104.5 [warehouse], T-104.6 [warehouse], T-104.7 [warehouse], T-104.8 [warehouse], T-104.9 [warehouse], T-104.10 [warehouse]  (test-cases/postgres.yaml)
 Traces: FR-023
 
 ### FR-105 Report a failing statement
