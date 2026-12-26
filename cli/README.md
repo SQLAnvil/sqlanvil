@@ -15,7 +15,7 @@ authority for the version you have installed: `sqlanvil help` lists the commands
 
 ```bash
 npm install -g @sqlanvil/cli
-sqlanvil --version    # sqlanvil 2.0.0 (Dataform core 3.3.0)
+sqlanvil --version    # sqlanvil 2.1.0 (Dataform core 3.3.0)
 ```
 
 Requires Node.js 24.15+ (the CLI refuses to start on an older Node). `--version`
@@ -373,6 +373,10 @@ Restrictions on `--graph`:
 - It can't be combined with `--dry-run` on Postgres, Supabase or MySQL, because validation
   recompiles from source. Run `validate` on the project instead.
 - If the graph was compiled by a different minor version of sqlanvil, `run` warns but still runs.
+
+On Postgres and Supabase, `--action-retry-limit` does not retry the statements that build a table or
+view. They run in one transaction, so a statement can't run again on its own after a failure. The
+old table stays as it was.
 
 ### `query`
 
