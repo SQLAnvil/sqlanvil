@@ -921,3 +921,18 @@ Explanation: What was run: six small projects on PostgreSQL 15, each with a mate
 Diagnosis: AC-121.3: "Where `postgres.refreshPolicy` is `on_dependency_change`, when a materialized view exists at the target and the run is no full refresh, the generator shall emit only `refresh materialized view <target>` between the pre-operations and the post-operations." AC-121.4 builds the view when none exists. No AC, edge case or test case of FR-117, FR-120 or FR-121 says what happens when the view is dropped between the plan and its turn. Root cause: `Builder.build` (cli/api/commands/build.ts:62) creates the statements of every action before the run, from the warehouse state read at the start; `createTableTasks` (cli/api/dbadapters/postgres_execution_sql.ts:229) picks the refresh from that state. The rebuild of an upstream relation ends in `drop ... cascade` (AC-117.1, AC-120.1, AC-121.1), which removes the view; `prepareTarget` (cli/api/commands/target_type.ts) looks up the live object just before the action but goes on when nothing exists, so the planned refresh runs. Run: `sqlanvil run . --no-artifacts`, 3 times per project, build of e68f7ee7, PostgreSQL 15; expected on run 2 `exit=0` and the view present; printed `relation "rtable.m" does not exist`, `exit=1`, view absent, for an upstream table, view and materialized view and for a table behind a view; `exit=0` on all 3 runs for an upstream incremental table.
 Resolution: -
 Recurrence of: -
+
+### E-075 A row limit stops a pre-operation or post-operation part-way
+Detected: 2026-12-25, end-to-end check of the E-064 fix on PostgreSQL 15
+Classification: unclassified
+Touches: FR-104, FR-126
+Evidence: PostgreSQL 15, the CLI built from 0ab1ce5a, `sqlanvil run . --no-artifacts`, one file definitions/x.sqlx:
+    config { type: "table" }
+    pre_operations { select pre_rows.log_it(g) as n from generate_series(1, 1000) as g }
+    select 1 as id
+  where pre_rows.log_it(n) inserts n into pre_rows.log and returns it.
+  printed: Table created: pre_rows.x [table], exit 0; afterwards pre_rows.log holds 100 rows, not 1000
+  The same statement in a file of type "operations" leaves 1000 rows since the fix of E-064.
+Diagnosis: -
+Resolution: -
+Recurrence of: -
