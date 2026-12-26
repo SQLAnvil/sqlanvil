@@ -24,6 +24,10 @@ export interface IDbClient {
       interactive?: boolean;
       rowLimit?: number;
       byteLimit?: number;
+      // Runs the statement to its end even when a limit is reached; the limits then only bound the
+      // rows returned. For Postgres and Supabase, which otherwise stop the statement at the limit;
+      // the other adapters never stop it.
+      runToEnd?: boolean;
       bigquery?: {
         labels?: { [label: string]: string };
         location?: string;

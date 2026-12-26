@@ -61,6 +61,7 @@ export class PgPoolExecutor {
           onCancel?: (handleCancel: () => void) => void;
           rowLimit?: number;
           byteLimit?: number;
+          runToEnd?: boolean;
         },
       ): Promise<any[]>;
     }) => Promise<T>,
@@ -108,6 +109,7 @@ export class PgPoolExecutor {
             onCancel?: (handleCancel: () => void) => void;
             rowLimit?: number;
             byteLimit?: number;
+            runToEnd?: boolean;
           } = { rowLimit: 1000, byteLimit: 1024 * 1024 },
         ) => {
           if (closedBy) {
@@ -120,7 +122,32 @@ export class PgPoolExecutor {
               rowLimit: options?.rowLimit,
               byteLimit: options?.byteLimit,
             });
-            options?.onCancel?.(() => query.destroy(new Error("Query cancelled.")));
+            let settled = false;
+            let cancelError: Error | undefined;
+            const fail = (err: Error) => {
+              if (settled) {
+                return;
+              }
+              settled = true;
+              // Errored connections cause issues when released back to the pool. Instead, close the
+              // connection by passing the error to release().
+              // https://github.com/dataform-co/dataform/issues/914
+              releaseOnce(err);
+              reject(err);
+            };
+            options?.onCancel?.(() => {
+              // Callers may keep the handler after the statement has ended, when the connection may
+              // already be running another one.
+              if (settled || cancelError) {
+                return;
+              }
+              const err = new Error("Query cancelled.");
+              cancelError = err;
+              // Don't destroy the stream here: closing its cursor sends a sync message, which
+              // commits the statement if it ends before the cancel request arrives. Closing the
+              // connection without one rolls the statement back, even if the request got lost.
+              void sendCancelRequest(client).then(() => fail(err));
+            });
             query.on("data", (row: any) => {
               try {
                 verifyUniqueColumnNames((query as any).cursor._result.fields);
@@ -129,20 +156,22 @@ export class PgPoolExecutor {
                 query.destroy(e);
                 return;
               }
-              if (!results.push(row)) {
+              if (!results.push(row) && !options?.runToEnd) {
                 // The correct way to stop processing data is to close the cursor itself.
                 // This results in "end" firing below. https://node-postgres.com/api/cursor#close
                 (query as any).cursor.close();
               }
             });
             query.on("error", (err) => {
-              // Errors don't cause "end" to fire, additionally errored connections
-              // cause issues when released back to the pool. Instead, close the connection
-              // by passing the error to release(). https://github.com/dataform-co/dataform/issues/914
-              releaseOnce(err);
-              reject(err);
+              // Errors don't cause "end" to fire.
+              fail(cancelError || err);
             });
             query.on("end", () => {
+              if (cancelError) {
+                fail(cancelError);
+                return;
+              }
+              settled = true;
               resolve(results.rows);
             });
           });
@@ -160,6 +189,29 @@ export class PgPoolExecutor {
   public async close() {
     await this.pool.end();
   }
+}
+
+/**
+ * Asks the server to cancel the statement that `client` is running. PostgreSQL takes the request on
+ * a connection of its own, which it closes once it has handled the request. Resolves then, or when
+ * the request could not be delivered; never rejects.
+ */
+function sendCancelRequest(client: pg.PoolClient): Promise<void> {
+  // The typings of pg leave out the parts of its protocol API that are used here.
+  const { host, port, ssl, processID, secretKey } = client as any;
+  const connection = new pg.Connection({ ssl }) as any;
+  return new Promise<void>((resolve) => {
+    const cancel = () => connection.cancel(processID, secretKey);
+    connection.on("connect", () => (ssl ? connection.requestSsl() : cancel()));
+    connection.on("sslconnect", cancel);
+    connection.on("error", () => resolve());
+    connection.on("end", () => resolve());
+    if (host.startsWith("/")) {
+      connection.connect(`${host}/.s.PGSQL.${port}`);
+    } else {
+      connection.connect(port, host);
+    }
+  });
 }
 
 function verifyUniqueColumnNames(fields: pg.FieldDef[]) {

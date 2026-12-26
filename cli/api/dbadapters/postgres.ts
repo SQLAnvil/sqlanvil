@@ -88,6 +88,7 @@ export class PostgresDbAdapter implements IDbAdapter {
       onCancel?: OnCancel;
       rowLimit?: number;
       byteLimit?: number;
+      runToEnd?: boolean;
       includeQueryInError?: boolean;
     } = { rowLimit: 1000, byteLimit: 1024 * 1024 },
   ): Promise<IExecutionResult> {
@@ -115,6 +116,7 @@ export class PostgresDbAdapter implements IDbAdapter {
             onCancel?: OnCancel;
             rowLimit?: number;
             byteLimit?: number;
+            runToEnd?: boolean;
             includeQueryInError?: boolean;
           } = { rowLimit: 1000, byteLimit: 1024 * 1024 },
         ): Promise<IExecutionResult> => {
