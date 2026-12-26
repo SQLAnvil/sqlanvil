@@ -267,7 +267,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-118 | Create the configured indexes | verified | features/postgres.md |  |
 | FR-119 | Build a partitioned table | verified | features/postgres.md |  |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | approved | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | verified | features/postgres.md |  |
 | FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
 | FR-123 | Build an incremental table in full | verified | features/postgres.md |  |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |

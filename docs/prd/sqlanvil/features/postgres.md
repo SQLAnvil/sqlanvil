@@ -302,9 +302,10 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: approved
-Source: cli/api/dbadapters/postgres_execution_sql.ts:229 @4c83c3b8
-  cli/api/dbadapters/postgres_execution_sql.ts:535 @1b7835fd
+Status: verified
+Source: cli/api/commands/run.ts:630 @0dec5935
+  cli/api/dbadapters/postgres_execution_sql.ts:225 @0dec5935
+  cli/api/dbadapters/postgres_execution_sql.ts:558 @0dec5935
 Acceptance (EARS):
 - AC-121.1 When a materialized view is published without an in-place refresh, the generator shall emit `create materialized view <new> as <query>`, then its indexes, then `drop materialized view if exists <target> cascade`, then `alter materialized view <new> rename to "<name>"`, where `<new>` is the target under its temporary name (AC-117.6).
 - AC-121.2 Where `postgres.noData` is true, the generator shall end the create statement with `with no data`.
