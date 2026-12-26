@@ -53,10 +53,10 @@ Tests: T-103.1 [warehouse], T-103.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-104 Run one statement and limit its rows
-Status: approved
-Source: cli/api/dbadapters/postgres.ts:79 @a3f9f10a
-  cli/api/dbadapters/postgres.ts:106 @a3f9f10a
-  cli/api/utils/postgres.ts:101 @a3f9f10a
+Status: verified
+Source: cli/api/dbadapters/postgres.ts:84 @0ab1ce5a
+  cli/api/dbadapters/postgres.ts:112 @0ab1ce5a
+  cli/api/utils/postgres.ts:111 @0ab1ce5a
 Acceptance (EARS):
 - AC-104.1 When a statement returns rows, the adapter shall resolve `rows` with one plain object per row, keyed by column name, and `metadata` as an empty object.
 - AC-104.2 Where the caller passes no options, the adapter shall return at most 1000 rows, and stop earlier once the measured size of the rows reaches 1048576 bytes.
@@ -96,8 +96,8 @@ Tests: T-106.1 [warehouse], T-106.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-107 Reject a cancelled statement
-Status: approved
-Source: cli/api/utils/postgres.ts:116 @a3f9f10a
+Status: verified
+Source: cli/api/utils/postgres.ts:144 @0ab1ce5a
 Acceptance (EARS):
 - AC-107.1 When the caller calls the handler it received through `onCancel` while the statement runs, the adapter shall reject the call with `Error executing postgres query: Query cancelled.`.
 - AC-107.2 When a statement is cancelled, the adapter shall ask the server to cancel it and reject the call without waiting for the statement to end by itself.
