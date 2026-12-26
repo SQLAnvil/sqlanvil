@@ -925,6 +925,7 @@ Recurrence of: -
 ### E-075 A row limit stops a pre-operation or post-operation part-way
 Detected: 2026-12-25, end-to-end check of the E-064 fix on PostgreSQL 15
 Classification: spec gap
+Confirmed: 2026-12-26, "Yes, I confirm spec gap for E-075"
 Touches: FR-104, FR-126
 Evidence: PostgreSQL 15, the CLI built from 0ab1ce5a, `sqlanvil run . --no-artifacts`, one file definitions/x.sqlx:
     config { type: "table" }
