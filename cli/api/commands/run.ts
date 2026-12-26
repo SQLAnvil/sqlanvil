@@ -1164,8 +1164,9 @@ export class Runner {
               client.execute(statement, {
                 onCancel: (handleCancel) => this.eEmitter.on(CANCEL_EVENT, handleCancel),
                 rowLimit: 1,
-                // An operation's statement may write as it returns its rows.
-                runToEnd: action?.type === "operation",
+                // The statement of an operation, a pre-operation or a post-operation may write as it
+                // returns its rows. The statements that build a table return none.
+                runToEnd: isWarehouseStatement(task),
                 bigquery: options.bigquery,
               }),
             // A statement can't run again alone after its transaction was rolled back.
