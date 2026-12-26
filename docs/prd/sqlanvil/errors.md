@@ -678,6 +678,7 @@ Recurrence of: -
 ### E-055 Cancelling a statement does not stop it on the server
 Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:116 @a3f9f10a)
 Classification: code bug
+Confirmed: 2026-12-25, "Yes"
 Touches: FR-107
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-107.2: the call was rejected 19518 ms after the cancel
@@ -770,6 +771,7 @@ Recurrence of: -
 ### E-064 A row limit stops an operation part-way
 Detected: 2026-12-24, confirmation of FR-104 (open question Q-37)
 Classification: code bug
+Confirmed: 2026-12-25, "Yes"
 Touches: FR-104
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-104.8: S.log holds 100 rows
