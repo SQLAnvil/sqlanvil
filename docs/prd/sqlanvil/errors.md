@@ -677,12 +677,13 @@ Recurrence of: -
 
 ### E-055 Cancelling a statement does not stop it on the server
 Detected: 2026-12-24, adoption extract of postgres (cli/api/utils/postgres.ts:116 @a3f9f10a)
-Classification: unclassified
+Classification: code bug
 Touches: FR-107
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-107.2: the call was rejected 19518 ms after the cancel
   probe on PostgreSQL 15, 2026-12-24, with the same driver calls as cli/api/utils/postgres.ts: `create table … as select 1 as id from pg_sleep(4)`, cancelled after 500 ms, was rejected after 4011 ms, and the table existed after 8 s (T-107.3)
-Diagnosis: read from the code, and shown by the suite: the cancel handler destroys the query stream. The stream closes its cursor, which queues a close and a sync message and waits for the server to be ready again (pg-query-stream `_destroy`, pg-cursor `close`; read at pg-cursor 2.22.1 in another checkout). No cancel request is sent and the connection is not closed first. So the call rejects only after the running statement has finished, and a `create table as` or an insert still commits, though the error says "Query cancelled.". The BigQuery sibling rejects at once when cancelled (bigquery.ts:569-572).
+Explanation: What was run: two statements on a live PostgreSQL 15, each cancelled half a second after it started. One only sleeps for 20 seconds; the other creates a table after 4 seconds. What it printed: the first call came back 19.5 seconds after the cancel, so SQLAnvil waited for the statement to finish by itself. The second was reported as cancelled, but its table was there afterwards. What the PRD says: on a cancel, SQLAnvil asks the server to stop the statement and returns without waiting for its end, and a write that the server cancelled leaves nothing behind. Why this class: the PRD states exactly the behaviour you asked for on 2026-12-24, and the code does something else, so the PRD is right and the code is wrong. It is not a spec gap, because the PRD does cover this case.
+Diagnosis: AC-107.2: "When a statement is cancelled, the adapter shall ask the server to cancel it and reject the call without waiting for the statement to end by itself." AC-107.3: "When the server has cancelled a statement that writes, the database shall hold none of its changes." Root cause: the cancel handler (cli/api/utils/postgres.ts:123) only destroys the query stream. The stream closes its cursor (pg-query-stream 4.17.1 `_destroy`), which queues a close and a sync message and calls back at the next `readyForQuery` (pg-cursor 2.22.1 `close`), and the server sends that only when the running statement has ended. No cancel request is sent, so the statement runs on and commits. Run: `scripts/bazel-ci test //tests/warehouse/postgres:postgres.spec --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH --test_output=all --nocache_test_results` @cce12a4e, PostgreSQL 15. T-107.2 expected a rejection within `5000` ms of the cancel; printed `the call was rejected 19516 ms after the cancel`. T-107.3 expected that `the table S.t does not exist`; printed `the table S.t exists 8 s after the statement started`.
 Resolution: open, intended: a cancel request goes to the server and the call rejects promptly; the statement does not commit after a successful cancel (owner, 2026-12-24)
 Recurrence of: -
 
@@ -768,11 +769,12 @@ Recurrence of: -
 
 ### E-064 A row limit stops an operation part-way
 Detected: 2026-12-24, confirmation of FR-104 (open question Q-37)
-Classification: unclassified
+Classification: code bug
 Touches: FR-104
 Evidence: characterization suite of postgres, 2026-12-24, the warehouse command of testing.md with `--keep_going` @a3f9f10a
   T-104.8: S.log holds 100 rows
-Diagnosis: read from the code, and shown by the suite: the runner passes `rowLimit: 1` for every task (cli/api/commands/run.ts:1041), and the executor closes the cursor once the limit is reached (cli/api/utils/postgres.ts:125-129), so `select my_function(id) from t` handles only the first batch of rows it fetched, and the run reports success.
+Explanation: What was run: a project with one operation that calls a function for each of 1,000 numbers; the function writes one row to a log table each time. It ran once on a live PostgreSQL 15. What it printed: the log table held 100 rows, not 1,000. The recorded diagnosis adds that the run reports success. What the PRD says: the database runs an operation to its end, however few of its rows SQLAnvil reads. Why this class: the PRD states exactly the behaviour you asked for on 2026-12-24, and the code stops the statement early, so the PRD is right and the code is wrong. It is not a spec gap, because the PRD does cover this case.
+Diagnosis: AC-104.8: "When a run executes an operation whose statement returns rows, the database shall run that statement to its end, however few of its rows the runner reads." Root cause: the runner passes `rowLimit: 1` for every task (cli/api/commands/run.ts:1166 and :1183), and the executor closes the cursor as soon as a row does not fit the limit (cli/api/utils/postgres.ts:132-135). The stream fetches 100 rows at a time (pg-query-stream 4.17.1, `highWaterMark = 100`), and PostgreSQL works out the rows of a cursor only as they are fetched, so the statement ends after the first 100. Run: `scripts/bazel-ci test //tests/warehouse/postgres:postgres.spec --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH --test_output=all --nocache_test_results` @cce12a4e, PostgreSQL 15. T-104.8 expected `S.log holds 1000 rows`; printed `S.log holds 100 rows`.
 Resolution: open, intended: an operation's statement runs to completion; only the rows returned are limited (owner, 2026-12-24)
 Recurrence of: -
 
