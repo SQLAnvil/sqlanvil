@@ -19,21 +19,23 @@ a version number is never reused.
 ## Runbook
 
 1. Approve the release (actor: human) (env: npm)
-   Do: check that `SQLANVIL_VERSION` in `version.bzl` is the version to release and that the sqlanvil-com `whats-new.md` has its `## X.Y.Z` entry, then reply "release X.Y.Z"
+   Do: check that `SQLANVIL_VERSION` in `version.bzl` is the version to release, that the sqlanvil-com `whats-new.md` has its `## X.Y.Z` entry, that Docker runs and that this checkout holds `test_credentials/bigquery.json` for step 2, then reply "release X.Y.Z"
    Check: the reply names the version in `version.bzl`
-2. Build the package tarballs (actor: agent) (env: npm)
+2. Test against live databases (actor: agent) (env: npm)
+   Run: tests warehouse
+3. Build the package tarballs (actor: agent) (env: npm)
    Run: `bazel build //packages/@sqlanvil/cli:package_tar //packages/@sqlanvil/core:package_tar`
    Check: `tar tzf bazel-bin/packages/@sqlanvil/cli/package.tar.gz` prints `package/package.json`
-3. Publish @sqlanvil/core (actor: human) (env: npm)
+4. Publish @sqlanvil/core (actor: human) (env: npm)
    Do: run `npm login`, then `npm publish` on the core tarball with `--access public`, and wait until `npm view @sqlanvil/core@X.Y.Z version --prefer-online` prints the version
    Check: the owner reports that the core version is listed on the registry
-4. Publish @sqlanvil/cli (actor: human) (env: npm)
+5. Publish @sqlanvil/cli (actor: human) (env: npm)
    Do: run `npm publish` on the cli tarball with `--access public`
    Check: the owner reports that `npm view @sqlanvil/cli@X.Y.Z version --prefer-online` prints the version
-5. Tag and create the GitHub release (actor: agent) (env: npm)
+6. Tag and create the GitHub release (actor: agent) (env: npm)
    Run: `./scripts/release_github`
    Check: `test "$(gh api repos/SQLAnvil/sqlanvil/releases/latest --jq .tag_name)" = "v$(sed -n 's/^SQLANVIL_VERSION = "\(.*\)"$/\1/p' version.bzl)" && echo latest` prints `latest`
-6. Release sync (actor: human) (env: npm)
+7. Release sync (actor: human) (env: npm)
    Do: update the five places that move with every release (sqlanvil-com docs, `AGENTS.md` version pins, SQLAnvil/agent-skills, the sqlanvil-toolkit plugin, SQLAnvil Cloud's pins), per `npm_publishing.md` §3.6
    Check: the owner reports each of the five is done
 

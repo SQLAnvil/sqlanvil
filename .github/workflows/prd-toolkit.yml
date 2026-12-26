@@ -2,12 +2,14 @@
 name: prd-toolkit
 on:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   prd-lint:
+    if: "github.event_name == 'pull_request'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +22,7 @@ jobs:
       - run: "sh .prd-toolkit/prd links check --ci docs/prd/sqlanvil"
 
   prd-trace:
+    if: "github.event_name == 'pull_request'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +33,7 @@ jobs:
       - run: "sh .prd-toolkit/prd trace docs/prd/sqlanvil --range ${{ github.event.pull_request.base.sha }}..HEAD"
 
   standards-1:
+    if: "github.event_name == 'pull_request'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +44,7 @@ jobs:
       - run: "git ls-files -z --format='./%(path)' -- ':(glob)**/*.ts' ':(exclude).prd-toolkit' | xargs -0 -r scripts/bazel-ci run //:prettier -- --ignore-path .prettierignore --check"
 
   test-unit:
+    if: "github.event_name == 'pull_request'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +55,7 @@ jobs:
       - run: "scripts/bazel-ci test //... --test_tag_filters=-integration --build_tests_only"
 
   test-integration:
+    if: "github.event_name == 'pull_request'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,3 +64,14 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
       - run: "scripts/bazel-ci test //tests/prd/... --test_tag_filters=integration --build_tests_only --test_output=all"
+
+  test-deploy-npm:
+    if: "github.event_name == 'workflow_dispatch'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - run: "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile"
+      - run: "export PRD_ENV=npm TEST_ENV=npm; scripts/bazel-ci test //tests/integration/... //tests/api/... //tests/warehouse/... //cli/... --test_tag_filters=integration --build_tests_only --test_env=HOME --test_env=PATH"
