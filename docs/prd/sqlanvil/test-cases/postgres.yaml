@@ -2053,8 +2053,6 @@ T-121.6:
   level: warehouse
   refs: *H
   target: code:sa/cli/commands/run_command.runCommand
-  known-failing: E-074
-  symptom: 'the second run of `table` exits 1 and its output holds `relation "<S>.m" does not exist`'
   environment: local
   identity: none
   preconditions: []
