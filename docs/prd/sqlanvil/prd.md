@@ -1,9 +1,9 @@
 ---
 prd: sqlanvil
-version: 6.2.0
+version: 6.3.0
 status: Approved
 owner: Ivan Histand
-updated: 2026-12-25
+updated: 2026-12-26
 language: en
 sql-dialect: duckdb
 ---
@@ -331,3 +331,4 @@ None.
 | 6.1.1 | 2026-12-24 | regression tests for E-047 and E-048: a partitioned incremental table with a uniqueKey (T-123.6), and the same settings inside the supabase block (T-123.7); dry run T-123.6, T-123.7, 0 open questions, 0 dismissed by quote | FR-119, FR-123, T-123.6, T-123.7 |
 | 6.1.2 | 2026-12-25 | regression test for E-043: a double quote in the tablespace of a partitioned table and in a sub-partition column (T-117.9); FR-121 returns to approved for the fix of E-066; dry run T-117.9, 0 open questions, 0 dismissed by quote | FR-117, FR-121, T-117.9 |
 | 6.2.0 | 2026-12-25 | postgres: a materialized view that was to be refreshed in place is built in full when an earlier action of the same run dropped it (E-074); dry run T-121.6, 0 open questions, 0 dismissed by quote | FR-121, AC-121.6, T-121.6 |
+| 6.3.0 | 2026-12-26 | postgres: the statement of a pre-operation or a post-operation runs to its end, as the one of an operation does (E-075); dry run T-104.9, T-104.10, 0 open questions, 0 dismissed by quote | FR-104, AC-104.9, T-104.9, T-104.10 |

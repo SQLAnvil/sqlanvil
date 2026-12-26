@@ -531,6 +531,57 @@ T-104.8:
     effects: ["S.log holds 1000 rows"]
     errors: []
     leaks: none
+T-104.9:
+  ac: AC-104.9
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    sql: ["create table S.log (n int, what text)", "create function S.log_it(n int, what text) returns int language sql volatile as 'insert into S.log values (n, what) returning n'"]
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+    runs_each_in_its_own_S_and_P:
+      table: {files: {"definitions/x.sqlx": "config { type: \"table\" }\nSELECT 1 AS id\npre_operations { SELECT <S>.log_it(g, 'pre') AS n FROM generate_series(1, 1000) AS g }\npost_operations { SELECT <S>.log_it(g, 'post') AS n FROM generate_series(1, 1000) AS g }"}}
+      view: {files: {"definitions/x.sqlx": "config { type: \"view\" }\nSELECT 1 AS id\npre_operations { SELECT <S>.log_it(g, 'pre') AS n FROM generate_series(1, 1000) AS g }\npost_operations { SELECT <S>.log_it(g, 'post') AS n FROM generate_series(1, 1000) AS g }"}}
+      matview: {files: {"definitions/x.sqlx": "config { type: \"view\", materialized: true, postgres: { refreshPolicy: \"on_dependency_change\" } }\nSELECT 1 AS id\npre_operations { SELECT <S>.log_it(g, 'pre') AS n FROM generate_series(1, 1000) AS g }\npost_operations { SELECT <S>.log_it(g, 'post') AS n FROM generate_series(1, 1000) AS g }"}}
+      incremental: {files: {"definitions/x.sqlx": "config { type: \"incremental\" }\nSELECT 1 AS id\npre_operations { SELECT <S>.log_it(g, ${when(incremental(), \"'inc pre'\", \"'pre'\")}) AS n FROM generate_series(1, 1000) AS g }\npost_operations { SELECT <S>.log_it(g, ${when(incremental(), \"'inc post'\", \"'post'\")}) AS n FROM generate_series(1, 1000) AS g }"}}
+    repeat: the CLI runs twice for matview and for incremental, one run after the other, and once for table and for view
+  expect:
+    output:
+      exit_code_of_each_run: 0
+    effects:
+      - "after the run of table, and after the run of view, S.log holds 1000 rows with what = pre and 1000 rows with what = post, and nothing else"
+      - "after the second run of matview, S.log holds 2000 rows with what = pre and 2000 rows with what = post, and nothing else"
+      - "after the second run of incremental, S.log holds 1000 rows each with what = pre, post, inc pre and inc post, and nothing else"
+    errors: []
+    leaks: none
+T-104.10:
+  ac: AC-104.9
+  level: warehouse
+  refs: *H
+  target: code:sa/cli/commands/run_command.runCommand
+  environment: local
+  identity: none
+  preconditions: []
+  input:
+    project_dir: *PRJ
+    sql: ["create function S.check_it(n int) returns int language plpgsql as 'begin if n = 500 then raise exception ''number 500 is bad''; end if; return n; end'"]
+    env: {NO_COLOR: "1"}
+    argv: [run, P]
+    runs_each_in_its_own_S_and_P:
+      pre: {files: {"definitions/x.sqlx": "config { type: \"table\" }\nSELECT 1 AS id\npre_operations { SELECT <S>.check_it(g) AS n FROM generate_series(1, 1000) AS g }"}}
+      post: {files: {"definitions/x.sqlx": "config { type: \"table\" }\nSELECT 1 AS id\npost_operations { SELECT <S>.check_it(g) AS n FROM generate_series(1, 1000) AS g }"}}
+  expect:
+    output:
+      exit_code_of_each_run: 1
+      stderr_of_each_run_contains: ["Dataset creation failed:", "number 500 is bad"]
+    effects: []
+    errors: [POSTGRES_QUERY_FAILED, RUN_FAILED]
+    leaks: none
 T-105.1:
   ac: AC-105.1
   level: warehouse

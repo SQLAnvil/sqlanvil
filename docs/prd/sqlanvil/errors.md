@@ -924,7 +924,8 @@ Recurrence of: -
 
 ### E-075 A row limit stops a pre-operation or post-operation part-way
 Detected: 2026-12-25, end-to-end check of the E-064 fix on PostgreSQL 15
-Classification: unclassified
+Classification: spec gap
+Confirmed: 2026-12-26, "Yes, I confirm spec gap for E-075"
 Touches: FR-104, FR-126
 Evidence: PostgreSQL 15, the CLI built from 0ab1ce5a, `sqlanvil run . --no-artifacts`, one file definitions/x.sqlx:
     config { type: "table" }
@@ -933,6 +934,7 @@ Evidence: PostgreSQL 15, the CLI built from 0ab1ce5a, `sqlanvil run . --no-artif
   where pre_rows.log_it(n) inserts n into pre_rows.log and returns it.
   printed: Table created: pre_rows.x [table], exit 0; afterwards pre_rows.log holds 100 rows, not 1000
   The same statement in a file of type "operations" leaves 1000 rows since the fix of E-064.
-Diagnosis: -
+Explanation: What was run: small projects on a live PostgreSQL 15, each with a pre-operation and a post-operation that call a function for each of 1,000 numbers; the function writes one row to a log table each time. They sat on a table, a view, a materialized view (built, then refreshed) and an incremental table (first build, then an append). One more project had a pre-operation whose function raises an error at number 500. What it printed: every hook wrote 100 rows, not 1,000, and every run reported success. The hook that should have failed at number 500 also reported success, because it was stopped before it got there. The same statement as an operation wrote all 1,000 rows. What the PRD says: that the database runs the statement of an operation to its end. An operation is a kind of action of its own there; for pre-operations and post-operations the PRD says only where they go, and nothing about how far their statements run. Why this class: the PRD is silent about hooks, so it is a spec gap and the PRD gets a new rule first. It would be a code bug if the PRD already said that hooks run to their end.
+Diagnosis: no line of the PRD states how far the statement of a hook runs. AC-104.8: "When a run executes an operation whose statement returns rows, the database shall run that statement to its end, however few of its rows the runner reads." names the action type `operation` of the glossary (prd.md:58); AC-126.1 to AC-126.3 and AC-117.5 state only the place and the choice of hooks; searched: prd.md, features/, contracts/, test-cases/. Root cause: the runner asks for `runToEnd` only where the action is an operation (cli/api/commands/run.ts:1168), and hooks are tasks of a table action (cli/api/dbadapters/postgres_execution_sql.ts:145 and :161), so with `rowLimit: 1` the executor closes the cursor after its first fetch of 100 rows (cli/api/utils/postgres.ts:165). Only a `select` is cut short; PostgreSQL runs an `insert`, `update` or `delete` with `returning` to its end before it returns a row. Runs: `sqlanvil run <project> --no-artifacts` @d03a90c0, PostgreSQL 15, statement `select <S>.log_it(g, tag) as n from generate_series(1, 1000) as g`; intended `1000` rows in `<S>.log` for each hook; printed table `pre=100 post=100`, view `pre=100 post=100`, materialized view `pre=100 post=100` built and refreshed, incremental `pre=100 post=100` on the first build and `inc_pre=100 inc_post=100` on the append, operation `op=1000`, all `exit=0`; the pre-operation that raises at row 500 printed `Table created: hf.x [table]` and `exit=0`.
 Resolution: -
 Recurrence of: -
