@@ -545,7 +545,7 @@ Tests: T-086.1 [integration], T-086.2 [integration], T-086.3 [integration], T-08
 Traces: -
 
 ### FR-087 Answer prompts from DATAFORM_CLI_TEST_INPUTS
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/console.ts:84 @56f9e54f
   cli/console.ts:64 @56f9e54f
   cli/console.ts:126 @56f9e54f

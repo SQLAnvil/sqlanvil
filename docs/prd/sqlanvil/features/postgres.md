@@ -53,7 +53,7 @@ Tests: T-103.1 [warehouse], T-103.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-104 Run one statement and limit its rows
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres.ts:84 @0ab1ce5a
   cli/api/dbadapters/postgres.ts:112 @0ab1ce5a
   cli/api/utils/postgres.ts:111 @0ab1ce5a
@@ -97,7 +97,7 @@ Tests: T-106.1 [warehouse], T-106.2 [warehouse]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-107 Reject a cancelled statement
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/utils/postgres.ts:144 @0ab1ce5a
 Acceptance (EARS):
 - AC-107.1 When the caller calls the handler it received through `onCancel` while the statement runs, the adapter shall reject the call with `Error executing postgres query: Query cancelled.`.
@@ -163,7 +163,7 @@ Tests: T-111.1 [warehouse], T-111.2 [warehouse], T-111.3 [warehouse], T-111.4 [w
 Traces: FR-024, FR-084
 
 ### FR-112 List and create schemas
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres.ts:306 @1b7835fd
   cli/api/dbadapters/postgres.ts:315 @1b7835fd
 Acceptance (EARS):
@@ -206,7 +206,7 @@ Tests: T-114.1 [warehouse], T-114.2 [warehouse], T-114.3 [warehouse]  (test-case
 Traces: -
 
 ### FR-115 Delete a relation by its own kind
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres.ts:287 @1b7835fd
   cli/api/dbadapters/postgres.ts:32 @1b7835fd
 Acceptance (EARS):
@@ -220,7 +220,7 @@ Tests: T-115.1 [warehouse], T-115.2 [warehouse], T-115.3 [warehouse], T-115.4 [w
 Traces: -
 
 ### FR-116 Write descriptions as comments
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres.ts:321 @1b7835fd
 Acceptance (EARS):
 - AC-116.1 When an action has a description, the adapter shall set it as the comment of its table, view or materialized view, with single quotes kept in the text.
@@ -236,7 +236,7 @@ Tests: T-116.1 [warehouse], T-116.2 [warehouse], T-116.3 [warehouse], T-116.4 [w
 Traces: -
 
 ### FR-117 Build a table
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres_execution_sql.ts:289 @4c83c3b8
   cli/api/dbadapters/postgres_execution_sql.ts:342 @4c83c3b8
 Acceptance (EARS):
@@ -254,7 +254,7 @@ Tests: T-117.1 [integration], T-117.2 [integration], T-117.3 [integration], T-11
 Traces: -
 
 ### FR-118 Create the configured indexes
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres_execution_sql.ts:373 @02522346
   cli/api/dbadapters/postgres_execution_sql.ts:397 @f6e8a305
   cli/api/dbadapters/postgres_execution_sql.ts:411 @f6e8a305
@@ -272,7 +272,7 @@ Tests: T-118.1 [integration], T-118.2 [integration], T-118.3 [integration], T-11
 Traces: -
 
 ### FR-119 Build a partitioned table
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres_execution_sql.ts:335 @ed8e796f
   cli/api/dbadapters/postgres_execution_sql.ts:431 @ed8e796f
   cli/api/dbadapters/postgres_execution_sql.ts:474 @ed8e796f
@@ -303,7 +303,7 @@ Tests: T-120.1 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-121 Build or refresh a materialized view
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/commands/run.ts:630 @0dec5935
   cli/api/dbadapters/postgres_execution_sql.ts:225 @0dec5935
   cli/api/dbadapters/postgres_execution_sql.ts:558 @0dec5935
@@ -320,7 +320,7 @@ Tests: T-121.1 [integration], T-121.2 [integration], T-121.3 [integration], T-12
 Traces: -
 
 ### FR-122 Decide between appending and rebuilding an incremental table
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres_execution_sql.ts:127 @3ad95c2f
 Acceptance (EARS):
 - AC-122.1 When an incremental table is published, a table exists at its target and the run is no full refresh, the generator shall write into the existing table and emit no drop or create statement.
@@ -333,7 +333,7 @@ Tests: T-122.1 [integration], T-122.2 [integration], T-122.3 [integration], T-12
 Traces: FR-078
 
 ### FR-123 Build an incremental table in full
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/postgres_execution_sql.ts:200 @ed8e796f
   core/actions/incremental_table.ts:625 @ed8e796f
 Acceptance (EARS):
@@ -425,7 +425,7 @@ Tests: T-129.1 [integration], T-129.2 [integration], T-129.3 [integration]  (tes
 Traces: FR-084
 
 ### FR-130 Accept Postgres options inside the supabase block
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/supabase_execution_sql.ts:19 @a3f9f10a
 Acceptance (EARS):
 - AC-130.1 Where a table has `supabase.postgres` and no `postgres` block, the Supabase generator shall apply `supabase.postgres` as the table's Postgres options.
@@ -435,7 +435,7 @@ Tests: T-130.1 [integration], T-130.2 [integration]  (test-cases/postgres.yaml)
 Traces: -
 
 ### FR-131 Apply the supabase block to a created table
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/supabase_execution_sql.ts:29 @a3f9f10a
   cli/api/dbadapters/postgres_execution_sql.ts:302 @3ad95c2f
 Acceptance (EARS):
@@ -449,7 +449,7 @@ Tests: T-131.1 [integration], T-131.2 [integration], T-131.3 [integration], T-13
 Traces: -
 
 ### FR-132 Create the pgvector indexes of a table
-Status: verified
+Status: live (since 6.3.1)
 Source: cli/api/dbadapters/supabase_execution_sql.ts:51 @1c49d7d9
 Acceptance (EARS):
 - AC-132.1 When `supabase.vectors` has at least 1 entry, the Supabase generator shall emit `create extension if not exists vector cascade` once, after the pre-operations and before the transaction of AC-117.4, and 1 `create index` per entry, after the configured indexes and before the statement that drops the old relation, with the final name `<table>_<column>_idx` (AC-117.6).
