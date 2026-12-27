@@ -233,7 +233,7 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-084 | Validate the project with the validate command | live | features/cli.md | 5.1.0 |
 | FR-085 | Create a project with init | live | features/cli.md | 5.1.0 |
 | FR-086 | Prompt for an Iceberg configuration with init --iceberg | approved | features/cli.md |  |
-| FR-087 | Answer prompts from DATAFORM_CLI_TEST_INPUTS | verified | features/cli.md |  |
+| FR-087 | Answer prompts from DATAFORM_CLI_TEST_INPUTS | live | features/cli.md | 6.3.1 |
 | FR-088 | Refuse interactive init without a terminal | live | features/cli.md | 5.1.0 |
 | FR-089 | Start a fresh project with init --interactive | approved | features/cli.md |  |
 | FR-090 | Convert a Dataform project with init --interactive | live | features/cli.md | 5.1.0 |
@@ -250,35 +250,35 @@ The CLI's interface is its commands, flags and output, documented in `cli/README
 | FR-101 | Fail on the first bad Postgres connection | approved | features/postgres.md |  |
 | FR-102 | Choose TLS from sslMode | approved | features/postgres.md |  |
 | FR-103 | Cap the connections of one adapter | live | features/postgres.md | 5.2.0 |
-| FR-104 | Run one statement and limit its rows | verified | features/postgres.md |  |
+| FR-104 | Run one statement and limit its rows | live | features/postgres.md | 6.3.1 |
 | FR-105 | Report a failing statement | live | features/postgres.md | 5.2.0 |
 | FR-106 | Reject a result with two columns of one name | live | features/postgres.md | 5.2.0 |
-| FR-107 | Reject a cancelled statement | verified | features/postgres.md |  |
+| FR-107 | Reject a cancelled statement | live | features/postgres.md | 6.3.1 |
 | FR-108 | Run a raw statement | approved | features/postgres.md |  |
 | FR-109 | Hold one connection, and survive losing one | live | features/postgres.md | 5.2.0 |
 | FR-110 | Return bigint values without losing digits | approved | features/postgres.md |  |
 | FR-111 | Evaluate SQL with EXPLAIN | live | features/postgres.md | 5.2.0 |
-| FR-112 | List and create schemas | verified | features/postgres.md |  |
+| FR-112 | List and create schemas | live | features/postgres.md | 6.3.1 |
 | FR-113 | Describe one relation | approved | features/postgres.md |  |
 | FR-114 | List relations | approved | features/postgres.md |  |
-| FR-115 | Delete a relation by its own kind | verified | features/postgres.md |  |
-| FR-116 | Write descriptions as comments | verified | features/postgres.md |  |
-| FR-117 | Build a table | verified | features/postgres.md |  |
-| FR-118 | Create the configured indexes | verified | features/postgres.md |  |
-| FR-119 | Build a partitioned table | verified | features/postgres.md |  |
+| FR-115 | Delete a relation by its own kind | live | features/postgres.md | 6.3.1 |
+| FR-116 | Write descriptions as comments | live | features/postgres.md | 6.3.1 |
+| FR-117 | Build a table | live | features/postgres.md | 6.3.1 |
+| FR-118 | Create the configured indexes | live | features/postgres.md | 6.3.1 |
+| FR-119 | Build a partitioned table | live | features/postgres.md | 6.3.1 |
 | FR-120 | Build a view | approved | features/postgres.md |  |
-| FR-121 | Build or refresh a materialized view | verified | features/postgres.md |  |
-| FR-122 | Decide between appending and rebuilding an incremental table | verified | features/postgres.md |  |
-| FR-123 | Build an incremental table in full | verified | features/postgres.md |  |
+| FR-121 | Build or refresh a materialized view | live | features/postgres.md | 6.3.1 |
+| FR-122 | Decide between appending and rebuilding an incremental table | live | features/postgres.md | 6.3.1 |
+| FR-123 | Build an incremental table in full | live | features/postgres.md | 6.3.1 |
 | FR-124 | Append to an incremental table without a unique key | approved | features/postgres.md |  |
 | FR-125 | Upsert into an incremental table by its unique key | approved | features/postgres.md |  |
 | FR-126 | Place pre-operations and post-operations | approved | features/postgres.md |  |
 | FR-127 | Run an assertion | live | features/postgres.md | 5.2.0 |
 | FR-128 | Hand exports and imports to the runner | live | features/postgres.md | 5.2.0 |
 | FR-129 | Generate the shadow objects of validate | approved | features/postgres.md |  |
-| FR-130 | Accept Postgres options inside the supabase block | verified | features/postgres.md |  |
-| FR-131 | Apply the supabase block to a created table | verified | features/postgres.md |  |
-| FR-132 | Create the pgvector indexes of a table | verified | features/postgres.md |  |
+| FR-130 | Accept Postgres options inside the supabase block | live | features/postgres.md | 6.3.1 |
+| FR-131 | Apply the supabase block to a created table | live | features/postgres.md | 6.3.1 |
+| FR-132 | Create the pgvector indexes of a table | live | features/postgres.md | 6.3.1 |
 | FR-133 | Ship no unused Postgres or Supabase functions | approved | features/postgres.md |  |
 
 ## 12. Assumptions index
